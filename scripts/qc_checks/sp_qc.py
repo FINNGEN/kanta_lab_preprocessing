@@ -52,22 +52,34 @@ the flags of all runs); TSVs per run (_uln, _lln for the scaled ones).
 so labs on different assays compare; rows without that limit are left out; outputs and caches get _uln / _lln.
 
 --omop defaults to the QC-thread concepts (creatinine, ALT, ferritin, HDL, TPO-Ab, TSH, holo-TC, CRP, sodium); --all runs
-every OMOP in the input with >= --min-rows rows (counted first, then extracted --extract-batch OMOPs per pass over
-the input; one run at a time per cache, a lock file guards it). Writes into --out:
+every OMOP in the input with >= --min-rows rows, every row counted (with a value or not, as omop_ref_audit.py; then
+extracted --extract-batch OMOPs per pass over the input; one run at a time per cache, a lock file guards it). Writes
+into --out:
   sp_qc_<omop>_<name>.pdf      (1) the --top-sp SPs by rows, (2) the next --top-sp most deviating SPs (largest yearly
                                median vs national, >= --min-dev-rows rows): per SP its name, rows, median vs national
                                per year and its values (p5-p95); (3) adult reference ranges of the top SPs by rows and
                                of the most deviating others, one row per lab: its limits per year over the national
                                band, and upright bars of its typical ranges next to the national ones; (4) when the
                                samples are taken: share of each top lab's rows per hour and weekday, and the median
-                               value per hour / weekday nationally; (5+) the flags, most important first
-                               (--table-rows), with a key to the kinds, what we see in plain words and the likely cause
+                               value per hour / weekday nationally; (5) where the results are, when >= 1% of the rows
+                               are not numbers or a location flag fired: per lab x year the % of rows without a number,
+                               each lab's split (number / outcome text / pos-neg / nothing) with its main texts, and its
+                               % positive per year; (5 or 6+) the flags, most important first (--table-rows), with a
+                               key to the kinds, what we see in plain words and the likely cause. A concept without
+                               numbers to check (e.g. a pos / neg test) gets the where-the-results-are page and its
+                               flags only
   sp_qc_<omop>_flags.tsv       that OMOP's flags
   sp_qc_<omop>_sp_year.tsv     per SP x year: rows with a value, shift, % above ULN / below LLN, outliers O/E, QC fail %,
                                outcome mismatch %, person-jump O/E, typical upper limit
   sp_qc_<omop>_ranges.tsv      per limit x sex x minor/adult x SP: rows, the SP's typical limit and its share, national
   sp_qc_<omop>_timing.tsv      per SP and for all labs: % of rows per hour of the day and per weekday; for all labs the
                                median value per hour / weekday vs all (same sex x age)
+  sp_qc_<omop>_locations.tsv   for all labs (overall, per year), per SP (its shown years) and per SP x year: % of every
+                               row with a number, an outcome text, pos / neg, nothing; % positive; an SP's 3 main texts.
+                               Shares only. From outcomes_sp_year.parquet (one pass over the input, every row)
+Flags from where the results are: location_shift (an SP's share of rows with a number changes by >= --loc-step between
+two consecutive years: a reporting change, also given as the likely cause of a value flag of that SP around then) and
+pos_rate (an SP's % positive >= --pos-x off national in years with >= --min-cell pos / neg rows).
 SERVICE_PROVIDER is a pseudonym in R15: SPs are labelled by the organisation most of their rows' coding systems belong to
 (CODING_SYSTEM_MAP), plus the end of the pseudonym.
 
@@ -143,6 +155,9 @@ COLUMNS = {
     "org": ("CODING_SYSTEM_MAP", "CODING_SYSTEM_ORG"),  # organisation of the row's coding system: names the SP
     "mk": ("CODING_SYSTEM_MAAKUNTA", None),  # that organisation's maakunta (NA: private, or serving several regions)
     "h_unit": ("harmonization_omop::MEASUREMENT_UNIT", "MEASUREMENT_UNIT_HARMONIZED"),
+    # results outside the value columns (outcome_counts only, not in the row cache): a '<x' / '>x' text, pos / neg
+    "out_text": ("extracted::TEST_OUTCOME_TEXT", "TEST_OUTCOME_TEXT_EXTRACTED"),
+    "is_pos": ("extracted::IS_POS", "OUTCOME_POS_EXTRACTED"),
 }
 REQUIRED = {"omop", "sp", "f", "dt", "sex", "age", "v", "v_raw"}  # the rest is left null when the input lacks it
 BELOW = "BELOW_THRESHOLD"
@@ -166,14 +181,19 @@ KIND_TEXT = {  # one line per kind, for the report
     "outcome": "TEST_OUTCOME (H/L/N) disagrees with the row's own reference limits",
     "range": "the lab's typical adult limits differ from national by >= the range margin",
     "range_change": "the lab's typical limit changed from one year to the next",
+    "location_shift": "the lab moved its results between numbers and outcome texts / pos-neg from one year to the next "
+                      "(e.g. '<3' instead of a value): its numeric series changes for a reporting reason",
+    "pos_rate": "the lab's share of positive results (extracted::IS_POS) differs from national by >= --pos-x",
 }
-KINDS = ["step", "episode", "shift", "range", "outliers", "person_jump", "qc_fail", "outcome", "range_change"]
+KINDS = ["step", "episode", "shift", "range", "outliers", "person_jump", "qc_fail", "outcome", "range_change",
+         "location_shift", "pos_rate"]
 
 INK, MUTED, LINE, SURFACE = "#0b0b0b", "#52514e", "#d6d4cc", "#fcfcfb"
 NEG, POS = "#2a78d6", "#eb6834"  # diverging poles (below / above national)
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
 KIND_COLOR = {"step": "#d03b3b", "episode": "#ec835a", "shift": "#fab219", "range": "#6250d6", "outliers": "#e87ba4",
-              "person_jump": "#8f8e86", "qc_fail": "#52514e", "outcome": "#1baf7a", "range_change": "#86b6ef"}
+              "person_jump": "#8f8e86", "qc_fail": "#52514e", "outcome": "#1baf7a", "range_change": "#86b6ef",
+              "location_shift": "#eb6834", "pos_rate": "#008300"}
 
 t0 = time.time()
 
@@ -437,6 +457,67 @@ def omop_counts(args, con):
         log(f"Rows: counting the rows per OMOP in {inp.name} ...")
         copy_atomic(con, f"select omop, count(*) n from ({extract_query(inp, types, None)}) group by omop", p)
     return pd.read_parquet(p)
+
+
+OUTCOMES = "outcomes_test.parquet"  # per OMOP x test name (omop_ref_audit.py, qc_portal.py)
+OMOP_PEOPLE = "omop_people.parquet"  # rows and exact people per OMOP over every row (qc_portal.py)
+OUTCOMES_SP = "outcomes_sp_year.parquet"  # per OMOP x SP x year (this script's "where the results are, by lab")
+
+
+def outcome_counts(args, con, by_sp=False):
+    """Where each OMOP's results are found, over every row of --input (the row cache keeps only rows with a value):
+    per OMOP x test name (x SP x year with by_sp, not by test) x location pattern x outcome text x pos/neg, rows n and
+    a people sketch p; without by_sp also OMOP_PEOPLE: rows and exact people per OMOP (two-stage, no distinct state). A
+    row's pattern combines "number" (a harmonized value) or "raw number" (a raw value only), "text"
+    (extracted::TEST_OUTCOME_TEXT, e.g. '<3') and "pos/neg" (extracted::IS_POS 0 / 1), e.g. "number + text"; "nothing"
+    when it has none. One pass over the input in two plain group-bys (per person first, then the sketch: no distinct
+    state), sorted by OMOP (so that one OMOP's slice is read alone), cached next to the rows and rebuilt when the input
+    changes (as the rows are). Returns the whole table, or with by_sp its path (read it per OMOP: location_data)."""
+    root = ensure_rows([], args, con)  # checks the cache against the input (drops it when the input changed)
+    p = root / (OUTCOMES_SP if by_sp else OUTCOMES)
+    if not parquet_ok(p):
+        inp = Path(args.input).resolve()
+        types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
+        col = {k: next((c for c in cols if c and c in types), None) for k, cols in COLUMNS.items()}
+
+        def s(k):
+            return (f"""nullif(nullif(trim(cast("{col[k]}" as varchar)), ''), 'NA')""" if col[k]
+                    else "cast(null as varchar)")
+        num = lambda k: f"try_cast(replace({s(k)}, ',', '.') as double)"  # noqa: E731
+        omop = f"try_cast({s('omop')} as bigint)"
+        keys = ", k_sp, \"year\"" if by_sp else ", test"
+        sp_cols = (f", {s('sp')} k_sp, try_cast(substr({s('dt')}, 1, 4) as smallint) \"year\"" if by_sp
+                   else f", coalesce({s('test')}, 'NA') test")
+        log(f"Rows: where the results are (value, raw value, outcome text, pos/neg) per OMOP"
+            f"{' x lab x year' if by_sp else ''} in {inp.name} ...")
+        con.sql("set enable_progress_bar = true")
+        copy_atomic(con, f"""
+with r as (select {omop} omop{sp_cols}, case when {s('f')} is not null then hash({s('f')}) end f,
+                  {num('v')} is not null hv, {num('v_raw')} is not null hr, lower({s('out_text')}) t,
+                  try_cast({s('is_pos')} as tinyint) pos
+           from read_parquet({sql_str(inp)}) where {omop} > 0),
+d as (select omop{keys}, concat_ws(' + ', case when hv then 'number' when hr then 'raw number' end,
+                             case when t is not null then 'text' end,
+                             case when pos in (0, 1) then 'pos/neg' end) pattern,
+             t, case when pos in (0, 1) then pos end pos, f, count(*) n
+      from r group by all)
+select omop{keys}, coalesce(nullif(pattern, ''), 'nothing') pattern, t, pos, f, n from d""", p.with_suffix(".tmp.parquet"))
+        tmp = f"read_parquet({sql_str(str(p.with_suffix('.tmp.parquet')))})"
+        if not by_sp:  # rows and exact people per OMOP, from the per-person stage (no distinct state)
+            copy_atomic(con, f"""select omop, sum(r)::bigint "rows", count(f)::bigint people
+                                 from (select omop, f, sum(n) r from {tmp} group by all) group by omop""",
+                        root / OMOP_PEOPLE)
+        copy_atomic(con, f"""select omop{keys}, pattern, t, pos, sum(n)::bigint n,
+                                    min(f, {SKETCH}) filter (where f is not null) p
+                             from {tmp} group by all order by omop""", p)
+        p.with_suffix(".tmp.parquet").unlink()
+        log(f"Rows: where the results are -> {p}")
+    return p if by_sp else pd.read_parquet(p)
+
+
+def location_data(omop, path, con):
+    """One OMOP's slice of outcomes_sp_year.parquet (sorted by OMOP: the other row groups are skipped)."""
+    return con.sql(f"select * from read_parquet({sql_str(str(path))}) where omop = {int(omop)}").df()
 
 
 def sp_composition(args, con):
@@ -1264,15 +1345,33 @@ def detect(omop, data, args, labels, raw_cy=None):
     ctx = cause_context(dims)
     for fl in flags:
         fl["cause"] = cause(fl, ctx, labels, args)
+    fdf = flag_frame(flags, labels)
+    cy["sp"] = cy["k_sp"].map(labels.sp)
+    cs["sp"] = cs["k_sp"].map(labels.sp)
+    ranges = pd.DataFrame(range_rows)
+    if len(ranges):
+        ranges["sp"] = ranges["k_sp"].map(labels.sp)
+    return fdf, cy, ranges, nat, series, cs
+
+
+FLAG_COLS = ["omop", "kind", "sp", "period", "rows", "effect_x", "detail", "cause", "score", "show", "rows_show",
+             "rank", "k_sp", "start", "end"]
+FX_KINDS = ("shift", "step", "episode", "range", "range_change")  # effect as a factor (x1.2, /1.3)
+
+
+def flag_frame(flags, labels):
+    """Flag dicts -> the flags table: lab names, the effect as text, the score (|effect| x log10 rows) and its rank,
+    most important first; hidden where a flag's counts or rows cover too few people (show / rows_show)."""
     fdf = pd.DataFrame(flags)
-    cols = ["omop", "kind", "sp", "period", "rows", "effect_x", "detail", "cause", "score", "show", "rows_show",
-            "rank", "k_sp", "start", "end"]
+    cols = FLAG_COLS
     if len(fdf):
         for c in ("show", "rows_show"):
             fdf[c] = fdf[c].fillna(True).astype(bool) if c in fdf.columns else True
+        if "cause" not in fdf.columns:
+            fdf["cause"] = ""
         fdf["sp"] = fdf["k_sp"].map(labels.sp)
-        fdf["effect_x"] = fdf.apply(lambda r: fx(r["effect"]) if r["kind"] in ("shift", "step", "episode", "range",
-                                                                              "range_change") else
+        fdf["effect_x"] = fdf.apply(lambda r: fx(r["effect"]) if r["kind"] in FX_KINDS else
+                                    f"{100 * r['effect']:+.0f} pts" if r["kind"] == "location_shift" else
                                     f"{10 ** r['effect']:.1f}x", axis=1)
         fdf["score"] = (fdf["effect"].abs() * np.log10(fdf["rows"].clip(lower=1) + 1)).round(3)
         fdf["rank"] = fdf["score"]  # internal sort key, never written
@@ -1282,15 +1381,11 @@ def detect(omop, data, args, labels, raw_cy=None):
         fdf["effect_x"] = fdf["effect_x"].where(fdf["show"], BELOW)
         fdf["rows"] = fdf["rows"].astype(object).where(fdf["rows_show"], BELOW)
         fdf["score"] = fdf["score"].astype(object).where(fdf["show"] & fdf["rows_show"], BELOW)
-        fdf = fdf[cols]
-    else:
-        fdf = pd.DataFrame(columns=cols)
-    cy["sp"] = cy["k_sp"].map(labels.sp)
-    cs["sp"] = cs["k_sp"].map(labels.sp)
-    ranges = pd.DataFrame(range_rows)
-    if len(ranges):
-        ranges["sp"] = ranges["k_sp"].map(labels.sp)
-    return fdf, cy, ranges, nat, series, cs
+        for c in ("start", "end"):
+            if c not in fdf.columns:
+                fdf[c] = None
+        return fdf[cols]
+    return pd.DataFrame(columns=cols)
 
 
 def cause_context(dims):
@@ -1688,10 +1783,10 @@ def pages_flags(pdf, title, fdf, args, first_page=4):
     one_page = not args.table_rows  # default: as many as fit on one page
     f = fdf if one_page else fdf.head(args.table_rows)
     counts = fdf["kind"].value_counts()
-    widths = {"kind": 12, "lab": 32, "period": 16, "rows": 7, "effect": 8, "what we see": 80, "likely cause": 52}
+    widths = {"kind": 15, "lab": 31, "period": 16, "rows": 9, "effect": 11, "what we see": 72, "likely cause": 52}
     if "values" in fdf.columns:
-        widths = {"kind": 12, "values": 7, **{k: v for k, v in widths.items() if k != "kind"}}
-        widths["what we see"] = 74
+        widths = {"kind": 15, "values": 7, **{k: v for k, v in widths.items() if k != "kind"}}
+        widths["what we see"] = 66
     cols = list(widths)
     # wrap each column to the characters its drawn width holds (the table is 0.97 x 0.98 of the 17 in page)
     pad = 0.012  # cell padding, as a share of the table width (matplotlib's default is 10% of each cell: wasteful)
@@ -1918,7 +2013,16 @@ def page_values_multi(pdf, title, subtitle, order, runs, vol, h_unit, args):
     plt.close(fig)
 
 
-def report_multi(omop, title, runs, args, path, h_unit=None, raw=None):
+def report_locations(omop, title, lt, fdf, labels, args, path):
+    """The PDF of a concept without numbers to check (e.g. a pos / neg test): where its results are, by lab, and the
+    location / pos-rate flags."""
+    with PdfPages(path) as pdf:
+        page_locations(pdf, title, lt, labels, args, 1)
+        pages_flags(pdf, title, fdf, args, first_page=2)
+    log(f"Wrote {path}")
+
+
+def report_multi(omop, title, runs, args, path, h_unit=None, raw=None, lt=None, labels=None):
     """5+ pages: (1) the top SPs by rows and (2) the most deviating others, each with its raw values and as multiples
     of ULN and LLN, one under the other; (3) reference ranges; (4) when the samples are taken; (5) the flags of all
     runs. raw: the raw run (ranges and times), also when it is not drawn itself."""
@@ -1932,9 +2036,11 @@ def report_multi(omop, title, runs, args, path, h_unit=None, raw=None):
                           f"national, in any of the rows; >= {args.min_dev_rows} rows)", dev, runs, vol, h_unit, args)
         page_ranges(pdf, title, raw["ranges"], ref_src_share(raw["dims"]), h_unit, args, raw.get("rng"))
         page_timing(pdf, title, top, raw, args)
+        if lt is not None:
+            page_locations(pdf, title, lt, labels, args, 5)
         parts = [runs[s]["fdf"].assign(values=RUN[s]["tag"]) for s in runs]  # range flags: raw run only
         pages_flags(pdf, title, pd.concat(parts, ignore_index=True).sort_values("rank", ascending=False), args,
-                    first_page=5)
+                    first_page=6 if lt is not None else 5)
     log(f"Wrote {path}")
 
 
@@ -2062,6 +2168,354 @@ def page_timing(pdf, title, labs, raw, args):
                else "per weekday")
     pdf.savefig(fig, facecolor=SURFACE)
     plt.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# Where the results are, by lab: numbers, outcome texts ('<3'), pos / neg (every row, not only rows with a value)
+# ---------------------------------------------------------------------------
+
+LOC_CLASSES = ["number", "text", "pos/neg", "nothing"]
+LOC_COLOR = {"number": "#2a78d6", "text": "#eb6834", "pos/neg": "#1baf7a", "nothing": "#d6d4cc"}
+LOC_NAME = {"number": "a number", "text": "an outcome text", "pos/neg": "pos / neg", "nothing": "nothing"}
+
+
+def loc_class(pattern):
+    """A row's main location: a number when it has one (harmonized or raw), else pos / neg, else an outcome text."""
+    p = str(pattern)
+    return "number" if "number" in p else "pos/neg" if "pos/neg" in p else "text" if "text" in p else "nothing"
+
+
+def share_cells(c, keys, top=None):
+    """Shares within each `keys` group of cells (n, p sketch): a group is published (pub) when it covers >= MIN_N
+    people; a cell's share when it and the rest of its group are each nobody or >= MIN_N people (and, with `top`, it is
+    among the group's `top` largest), then secondary suppression within the group (the hidden cells together nobody or
+    >= MIN_N people), so that no hidden share is 100 minus the shown ones."""
+    out = []
+    for _, g in c.groupby(keys, sort=False) if keys else [(None, c)]:
+        g = g.sort_values("n", ascending=False).reset_index(drop=True)
+        sets = [pset([x]) for x in g["p"]]
+        tot = g["n"].sum()
+        if len(set().union(*sets)) < MIN_N:
+            out.append(g.assign(ok=False, pct=np.nan, pub=False))
+            continue
+        ok = [bool(share_ok(g["n"].iloc[i], len(sets[i]), tot - g["n"].iloc[i],
+                            len(set().union(*(sets[:i] + sets[i + 1:]))))) and (top is None or i < top)
+              for i in range(len(g))]
+        out.append(g.assign(ok=suppress_group(g[["n", "p"]], np.array(ok, dtype=bool)), pct=100 * g["n"] / tot,
+                            pub=True))
+    return pd.concat(out, ignore_index=True) if out else c.assign(ok=False, pct=np.nan, pub=False)
+
+
+def location_tables(loc):
+    """Gated tables of where an OMOP's results are (outcomes_sp_year.parquet, every row), or None when they cover
+    fewer than MIN_N people. Rows without a lab or a year are left out.
+      year   per SP x year x location (number / text / pos/neg / nothing): rows, % of the SP-year's rows, ok
+      lab    per SP over its published SP-years (a sum of shown years only), the same
+      nat    all labs (all published SP-years); nat_year: all labs per year
+      pos    per SP x year (level year), per SP (lab), all labs per year (all_year) and overall (all): pos and neg
+             rows, % positive, ok
+      texts  per SP (published years): its 3 largest outcome texts, % of its text rows"""
+    if loc is None or loc.empty:
+        return None
+    d = loc[loc["k_sp"].notna() & loc["year"].notna()].copy()
+    if d.empty or not has_people(d["p"], MIN_N):
+        return None
+    d["year"] = d["year"].astype(int)
+    d["cls"] = d["pattern"].map(loc_class)
+
+    def cells(df, keys):
+        c = df.groupby(keys, as_index=False)["n"].sum()
+        c["p"] = merge_sketch(df, keys).reindex(pd.MultiIndex.from_frame(c[keys]) if len(keys) > 1
+                                                 else c[keys[0]]).to_numpy()
+        return c
+
+    year = share_cells(cells(d, ["k_sp", "year", "cls"]), ["k_sp", "year"])
+    pub_y = year.loc[year["pub"], ["k_sp", "year"]].drop_duplicates()
+    dp = d.merge(pub_y, on=["k_sp", "year"])
+    lab = share_cells(cells(dp, ["k_sp", "cls"]), ["k_sp"])
+    nat = share_cells(cells(dp, ["cls"]), [])
+    pn = dp[dp["pos"].notna()].assign(pv=lambda x: np.where(x["pos"] == 1, "pos", "neg"))
+    pos = []
+    for keys, level in ((["k_sp", "year"], "year"), (["k_sp"], "lab"), (["year"], "all_year"), ([], "all")):
+        if pn.empty:
+            break
+        c = share_cells(cells(pn, keys + ["pv"]), keys)
+        for key, g in (c.groupby(keys, sort=False) if keys else [((), c)]):
+            key = key if isinstance(key, tuple) else (key,)
+            np_, nn = int(g.loc[g["pv"] == "pos", "n"].sum()), int(g.loc[g["pv"] == "neg", "n"].sum())
+            pos.append({"k_sp": "__all__", "year": None, **dict(zip(keys, key)), "pos": np_, "neg": nn,
+                        "ok": bool(g["pub"].all() and g["ok"].all()), "pct_pos": 100 * np_ / max(np_ + nn, 1),
+                        "level": level})
+    pos = pd.DataFrame(pos, columns=["k_sp", "year", "pos", "neg", "ok", "pct_pos", "level"])
+    nat_year = share_cells(cells(dp, ["year", "cls"]), ["year"]).assign(k_sp="__all__")
+    tx = dp[dp["t"].notna()]
+    texts = share_cells(cells(tx, ["k_sp", "t"]), ["k_sp"], top=3) if len(tx) else pd.DataFrame(
+        columns=["k_sp", "t", "n", "p", "ok", "pct", "pub"])
+    return {"year": year, "lab": lab, "nat": nat, "nat_year": nat_year, "pos": pos, "texts": texts}
+
+
+def number_share(t, keys):
+    """Per `keys` group of a location table: its rows, the % of them with a number and whether that share is shown
+    (no number cell at all: 0 %, shown when the group is)."""
+    g = t.groupby(keys, as_index=False).agg(rows=("n", "sum"), pub=("pub", "first"))
+    num = t[t["cls"] == "number"][keys + ["pct", "ok"]]
+    g = g.merge(num, on=keys, how="left")
+    g["ok"] = g["pub"] & g["ok"].fillna(True).astype(bool)
+    g["pct"] = g["pct"].fillna(0.0)
+    return g
+
+
+def location_flags(omop, lt, args):
+    """location_shift: an SP's share of rows with a number changes by >= --loc-step between two consecutive published
+    years (both shares shown, both years >= --min-cell rows). pos_rate: an SP's % positive is >= --pos-x off national
+    (or under 1 / --pos-x of it) in a year with >= --min-cell pos / neg rows; consecutive years of the same sign merged
+    into one flag (the shown years' totals). Both need every share they quote to be shown."""
+    flags = []
+    if lt is None:
+        return flags
+    y = number_share(lt["year"], ["k_sp", "year"]).sort_values(["k_sp", "year"])
+    yt = lt["year"].set_index(["k_sp", "year", "cls"])
+    for sp, g in y.groupby("k_sp"):
+        for a, b in zip(g.itertuples(), list(g.itertuples())[1:]):
+            if b.year != a.year + 1 or not (a.ok and b.ok) or min(a.rows, b.rows) < args.min_cell:
+                continue
+            d = (b.pct - a.pct) / 100
+            if abs(d) < args.loc_step:
+                continue
+            # the location that took over (or gave way), when both its shares are shown
+            other = []
+            for cls in LOC_CLASSES[1:]:
+                pa, pb = (yt["pct"].get((sp, yr, cls), 0.0) for yr in (a.year, b.year))
+                oa, ob = (bool(yt["ok"].get((sp, yr, cls), True)) for yr in (a.year, b.year))
+                if oa and ob and abs(pb - pa) >= 100 * args.loc_step / 2:
+                    other.append(f"{LOC_NAME[cls]} {pa:.0f}% -> {pb:.0f}%")
+            flags.append({"omop": omop, "kind": "location_shift", "k_sp": sp, "rows": int(b.rows), "effect": d,
+                          "start": int(b.year) * 12, "end": int(b.year) * 12 + 11,
+                          "period": f"{int(a.year)}->{int(b.year)}", "cause": "",
+                          "detail": f"results with a number {a.pct:.0f}% -> {b.pct:.0f}% of its rows"
+                                    + (f" ({'; '.join(other)})" if other else "")
+                                    + ": a reporting change, not a change in values"})
+    p = lt["pos"]
+    nat = p[p["level"] == "all"]
+    if len(nat) and bool(nat["ok"].iloc[0]) and 0 < nat["pct_pos"].iloc[0] < 100:
+        rate = nat["pct_pos"].iloc[0] / 100
+        py = p[(p["level"] == "year") & p["ok"] & ((p["pos"] + p["neg"]) >= args.min_cell)].copy()
+        py["ratio"] = ((py["pos"] + 0.5) / (py["pos"] + py["neg"] + 1)) / rate
+        py = py[(py["ratio"] >= args.pos_x) | (py["ratio"] <= 1 / args.pos_x)].sort_values(["k_sp", "year"])
+        for sp, g in py.groupby("k_sp"):
+            run = []
+            for r in list(g.itertuples()) + [None]:
+                if r is not None and run and r.year == run[-1].year + 1 and (r.ratio > 1) == (run[-1].ratio > 1):
+                    run.append(r)
+                    continue
+                if run:
+                    pos_, n_ = sum(x.pos for x in run), sum(x.pos + x.neg for x in run)
+                    ratio = ((pos_ + 0.5) / (n_ + 1)) / rate
+                    y0, y1 = int(run[0].year), int(run[-1].year)
+                    flags.append({"omop": omop, "kind": "pos_rate", "k_sp": sp, "rows": int(n_),
+                                  "effect": math.log10(ratio), "start": y0 * 12, "end": y1 * 12 + 11,
+                                  "period": str(y0) if y0 == y1 else f"{y0}..{y1}", "cause": "",
+                                  "detail": f"positive in {int(pos_)} of its {int(n_)} pos / neg results "
+                                            f"({100 * pos_ / n_:.1f}%); nationally {100 * rate:.1f}%"})
+                run = [r] if r is not None else []
+    return flags
+
+
+def location_causes(fdf, lflags):
+    """A value flag (step, episode, shift, outliers, ...) of a lab that moved its results between numbers and outcome
+    texts / pos-neg in or next to the flagged period gets that as (part of) its likely cause."""
+    if not len(fdf) or not lflags:
+        return fdf
+    moves = {}
+    for f in lflags:
+        if f["kind"] == "location_shift":
+            moves.setdefault(f["k_sp"], []).append((f["start"] // 12, f["period"]))
+    if not moves:
+        return fdf
+    fdf = fdf.copy()
+    for i, r in fdf.iterrows():
+        if r["kind"] in ("location_shift", "pos_rate", "range", "range_change") or r["k_sp"] not in moves \
+                or r["start"] is None or pd.isna(r["start"]):
+            continue
+        y0, y1 = int(r["start"]) // 12, int(r["end"]) // 12
+        hit = [per for y, per in moves[r["k_sp"]] if y0 - 1 <= y <= y1 + 1]
+        if hit:
+            note = f"the lab moved results between numbers and outcome texts / pos-neg ({', '.join(hit)})"
+            fdf.at[i, "cause"] = f"{r['cause']}; {note}" if r["cause"] else note
+    return fdf
+
+
+def has_locations(lt, lflags=()):
+    """Worth a page: >= 1% of the rows (all labs) are not numbers, or a location / pos-rate flag fired."""
+    if lt is None:
+        return False
+    n = lt["nat"]
+    return bool(lflags) or bool(n.loc[n["cls"] != "number", "n"].sum() >= 0.01 * n["n"].sum())
+
+
+def page_locations(pdf, title, lt, labels, args, page_no):
+    """Where the results are, by lab: the % of each lab-year's rows without a number (heatmap), each lab's split over
+    its years (number / text / pos-neg / nothing) with its main outcome texts, and its % positive per year. The labs:
+    the --top-sp largest (all rows) and the --top-sp with the most rows without a number."""
+    lab = number_share(lt["lab"], ["k_sp"])
+    lab = lab[lab["pub"]]
+    vol = lab.set_index("k_sp")["rows"].sort_values(ascending=False)
+    top = list(vol.head(args.top_sp).index)
+    rest = lab[lab["ok"] & ~lab["k_sp"].isin(top) & (lab["rows"] >= args.min_dev_rows)]
+    rest = rest.assign(non=100 - rest["pct"]).sort_values(["non", "rows"], ascending=False)
+    rows = top + [k for k in rest["k_sp"].head(args.top_sp) if (100 - rest.set_index("k_sp")["pct"][k]) > 0]
+    rows = rows + ["__all__"]
+    names = {k: labels.sp(k) for k in rows if k != "__all__"} | {"__all__": "all labs"}
+    y = number_share(lt["year"], ["k_sp", "year"])
+    years = sorted(y.loc[y["pub"], "year"].unique())
+    p = lt["pos"]
+    # % positive: only for a concept with pos / neg results (>= 1% of its rows) and a cell to show on this page
+    nat_ = lt["nat"]
+    pn_share = nat_.loc[nat_["cls"] == "pos/neg", "n"].sum() / max(nat_["n"].sum(), 1)
+    has_pos = bool(len(p) and pn_share >= 0.01 and (p["ok"] & p["level"].isin(["year", "all_year"])
+                                                    & p["k_sp"].isin(rows)).any())
+    fig = plt.figure(figsize=(17, 3.6 + 0.36 * len(rows)), facecolor=SURFACE)
+    H = fig.get_figheight()
+    fig.suptitle(title, fontsize=13, fontweight="bold", color=INK, x=0.01, y=1 - 0.2 / H, ha="left")
+    fig.text(0.01, 1 - 0.55 / H, f"Page {page_no}: where the results are, over every row: a number, an outcome text "
+             "(e.g. '<3'), pos / neg or nothing; the " f"{len(top)} largest labs, then those with the most rows "
+             "without a number", fontsize=10, color=MUTED, ha="left", va="top")
+    ny_ = max(len(years), 1)
+    has_tx = bool(len(lt["texts"]) and lt["texts"]["ok"].any())
+    wr = [ny_, 0.75 * ny_] + ([0.45 * ny_] if has_tx else []) + ([ny_] if has_pos else [])  # heatmap, split bars,
+    # main texts, % positive
+    gs = fig.add_gridspec(1, len(wr), width_ratios=wr, wspace=0.06, left=0.17, right=0.99,
+                          top=1 - 1.35 / H, bottom=1.0 / H)
+    # 1: % of each lab-year's rows without a number
+    ax = fig.add_subplot(gs[0, 0])
+    grid = np.full((len(rows), len(years)), np.nan)
+    yy = y[y["ok"]]
+    for r in yy.itertuples():
+        if r.k_sp in rows and r.year in years:
+            grid[rows.index(r.k_sp), years.index(r.year)] = 100 - r.pct
+    for r in number_share(lt["nat_year"], ["k_sp", "year"]).itertuples():
+        if r.ok and r.year in years:
+            grid[len(rows) - 1, years.index(r.year)] = 100 - r.pct
+    cmap = LinearSegmentedColormap.from_list("seq", ["#f4f3ef", LOC_COLOR["text"]])
+    cmap.set_bad(SURFACE)
+    ax.imshow(np.ma.masked_invalid(grid), cmap=cmap, vmin=0, vmax=100, aspect="auto", interpolation="nearest")
+    for i in range(len(rows)):
+        for j in range(len(years)):
+            if np.isfinite(grid[i, j]):
+                ax.text(j, i, f"{grid[i, j]:.0f}", ha="center", va="center", fontsize=6.5,
+                        color=SURFACE if grid[i, j] > 60 else INK)
+    ax.set_xticks(range(len(years)))
+    ax.set_xticklabels([str(v) for v in years], fontsize=7, rotation=90)
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([names[k] for k in rows], fontsize=8.5, color=INK)
+    ax.axhline(len(rows) - 1.5, color=SURFACE, lw=3)
+    for sp_ in ax.spines.values():
+        sp_.set_visible(False)
+    ax.tick_params(colors=MUTED, length=0)
+    titled(ax, "% of the lab's rows without a number, per year", "blank: no rows, or hidden (too few people)")
+    # 2: each lab's split over its shown years, and its main outcome texts
+    ax = fig.add_subplot(gs[0, 1])
+    lt_lab = pd.concat([lt["lab"], lt["nat"].assign(k_sp="__all__")], ignore_index=True)
+    tx = lt["texts"]
+    for i, k in enumerate(rows):
+        g = lt_lab[(lt_lab["k_sp"] == k) & lt_lab["pub"]]
+        left = 0.0
+        for cls in LOC_CLASSES:
+            c = g[(g["cls"] == cls) & g["ok"]]
+            if len(c):
+                w = float(c["pct"].iloc[0])
+                ax.barh(i, w, left=left, color=LOC_COLOR[cls], height=0.66, edgecolor=SURFACE, lw=1)
+                left += w
+        hid = 100 - left if len(g) else 0
+        if hid > 0.05:
+            ax.barh(i, hid, left=left, color="#f4f3ef", height=0.66, edgecolor=SURFACE, lw=1, hatch="///")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(len(rows) - 0.5, -0.5)
+    ax.set_yticks([])
+    ax.set_xlabel("% of the lab's rows, its shown years", fontsize=8, color=MUTED)
+    style(ax)
+    ax.legend([plt.Rectangle((0, 0), 1, 1, color=LOC_COLOR[c]) for c in LOC_CLASSES] +
+              [plt.Rectangle((0, 0), 1, 1, facecolor="#f4f3ef", hatch="///", edgecolor=LINE)],
+              [LOC_NAME[c] for c in LOC_CLASSES] + ["hidden"], fontsize=7, frameon=False, ncol=3,
+              loc="upper center", bbox_to_anchor=(0.5, -0.11 * 8 / max(len(rows), 4)))
+    titled(ax, "Where the lab's results are", "number / outcome text / pos-neg / nothing")
+    # its main outcome texts (% of its text rows)
+    if has_tx:
+        axt = fig.add_subplot(gs[0, 2], sharey=ax)
+        axt.axis("off")
+        for i, k in enumerate(rows):
+            t = tx[(tx["k_sp"] == k) & tx["ok"]] if k != "__all__" else tx.iloc[:0]
+            if len(t):
+                axt.text(0.02, i, "\n".join(f"{v}  {pc:.0f}%" for v, pc in zip(t["t"], t["pct"])), va="center",
+                         fontsize=6.5, color=INK, transform=axt.get_yaxis_transform())
+        titled(axt, "Main outcome texts", "% of its text rows")
+    # 3: % positive per lab-year
+    if has_pos:
+        ax = fig.add_subplot(gs[0, 3 if has_tx else 2])
+        grid = np.full((len(rows), len(years)), np.nan)
+        for r in p[p["level"].isin(["year", "all_year"]) & p["ok"]].itertuples():
+            if r.k_sp in rows and r.year in years:
+                grid[rows.index(r.k_sp), years.index(r.year)] = r.pct_pos
+        cm2 = LinearSegmentedColormap.from_list("seq2", ["#f4f3ef", LOC_COLOR["pos/neg"]])
+        cm2.set_bad(SURFACE)
+        vmax = max(np.nanmax(grid) if np.isfinite(grid).any() else 1, 1)
+        ax.imshow(np.ma.masked_invalid(grid), cmap=cm2, vmin=0, vmax=vmax, aspect="auto", interpolation="nearest")
+        for i in range(len(rows)):
+            for j in range(len(years)):
+                if np.isfinite(grid[i, j]):
+                    ax.text(j, i, f"{grid[i, j]:.0f}", ha="center", va="center", fontsize=6.5,
+                            color=SURFACE if grid[i, j] > 0.6 * vmax else INK)
+        ax.set_xticks(range(len(years)))
+        ax.set_xticklabels([str(v) for v in years], fontsize=7, rotation=90)
+        ax.set_yticks([])
+        for sp_ in ax.spines.values():
+            sp_.set_visible(False)
+        ax.tick_params(colors=MUTED, length=0)
+        nat = p[p["level"] == "all"]
+        nat_txt = f"nationally {nat['pct_pos'].iloc[0]:.1f}%" if len(nat) and bool(nat["ok"].iloc[0]) else ""
+        titled(ax, "% positive of its pos / neg results", nat_txt)
+    pdf.savefig(fig, facecolor=SURFACE)
+    plt.close(fig)
+
+
+def write_locations(omop, lt, labels, args):
+    """sp_qc_<omop>_locations.tsv: for all labs (overall and per year), per lab (all its shown years) and per lab x
+    year, the % of rows with a number, an outcome text, pos / neg or nothing, the % positive, and a lab's main outcome
+    texts. Shares only (BELOW_THRESHOLD where hidden)."""
+    if lt is None:
+        return
+    p = lt["pos"]
+    pos = {(r.level, r.k_sp, None if pd.isna(r.year) else int(r.year)): (round(r.pct_pos, 1) if r.ok else BELOW)
+           for r in p.itertuples()}
+    tx = lt["texts"]
+    main = {k: ", ".join(f"{v} {pc:.0f}%" for v, pc in zip(g["t"], g["pct"])) for k, g in tx[tx["ok"]].groupby("k_sp")} \
+        if len(tx) else {}
+    rows = []
+    for t, keys, level in ((lt["nat"].assign(k_sp="__all__"), ["k_sp"], "all"), (lt["nat_year"], ["k_sp", "year"], "all_year"),
+                           (lt["lab"], ["k_sp"], "lab"), (lt["year"], ["k_sp", "year"], "year")):
+        for key, g in t.groupby(keys, sort=False):
+            key = key if isinstance(key, tuple) else (key,)
+            if not bool(g["pub"].iloc[0]):
+                continue
+            k = dict(zip(keys, key))
+            yr = int(k["year"]) if "year" in k else None
+            g = g.set_index("cls")
+            row = {"sp": "all labs" if k["k_sp"] == "__all__" else labels.sp(k["k_sp"]),
+                   "year": "all" if yr is None else yr}
+            for cls in LOC_CLASSES:
+                row["pct_" + cls.replace("/", "")] = (0.0 if cls not in g.index else round(float(g.at[cls, "pct"]), 1)
+                                                      if bool(g.at[cls, "ok"]) else BELOW)
+            row["pct_positive"] = pos.get(("lab" if level == "lab" else level, k["k_sp"], yr), "")
+            row["main_texts"] = main.get(k["k_sp"], "") if level == "lab" else ""
+            rows.append({**row, "_o": ["all", "all_year", "lab", "year"].index(level)})
+    if not rows:
+        return
+    out = pd.DataFrame(rows)
+    out = out.sort_values(["_o", "sp", "year"], key=lambda c: c.astype(str)).drop(columns="_o")
+    if not len(p):
+        out = out.drop(columns="pct_positive")
+    publish_tsv(out, f"{args.out / f'sp_qc_{omop}'}_locations.tsv", count_cols=())
+    log(f"Wrote {args.out / f'sp_qc_{omop}'}_locations.tsv")
 
 
 def publish_tsv(df, path, count_cols=("rows",)):
@@ -2240,6 +2694,11 @@ def build_parser():
     p.add_argument("--skip-done", action="store_true",
                    help="Skip the OMOPs whose report (PDF) is already in --out and newer than their cached rows, e.g. "
                         "after lowering --min-rows; parameters and code changes are not checked")
+    p.add_argument("--loc-step", type=float, default=0.3,
+                   help="location_shift: the share of a lab's rows with a number changes by at least this (0-1) "
+                        "between two consecutive years")
+    p.add_argument("--pos-x", type=float, default=2.0,
+                   help="pos_rate: a lab's %% positive at least this many times national (or under 1 / this)")
     p.add_argument("--prepare", action="store_true",
                    help="Only fill the row cache (and the SP names) for the selected OMOPs, print them on an "
                         "'OMOPS ...' line and stop (run_qc_all.sh then runs one job per OMOP in parallel)")
@@ -2271,11 +2730,14 @@ def main():
     if bad:
         raise SystemExit(f"--omop: not an OMOP id: {', '.join(bad)}")
     omops = list(dict.fromkeys(omops))  # duplicates once
-    if args.all:
-        c = omop_counts(args, con)
+    if args.all:  # every row counts, as in omop_ref_audit.py (a concept of outcome texts or pos / neg too)
+        c = outcome_counts(args, con).groupby("omop", as_index=False)["n"].sum()
         omops = [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values("n", ascending=False)["omop"]]
     rows = ensure_rows(omops, args, con)
+    # where the results are, per OMOP x lab x year (every row): built once here, not by each parallel job
+    loc_path = outcome_counts(args, con, by_sp=True)
     if args.prepare:  # the row cache (and the names) only, for run_qc_all.sh's parallel single-OMOP jobs
+        outcome_counts(args, con)  # omop_ref_audit.py's "where the results are", built once, not by each parallel job
         print("OMOPS " + " ".join(omops), flush=True)
         return
     labels = load_labels(args, rows)
@@ -2284,6 +2746,8 @@ def main():
     def one(omop):
         name = concept_name(omop, args.names)
         res = {}
+        lt = location_tables(location_data(omop, loc_path, con))  # where the results are, by lab (every row)
+        lflags = location_flags(omop, lt, args)
         # the raw run always comes first: its row counts gate the scaled runs' (rows without that limit), and it
         # carries the ranges and the times; its outputs are written only when asked for
         for sc in ["raw"] + [x for x in scales if x != "raw"]:
@@ -2298,6 +2762,11 @@ def main():
                 continue  # no raw run to gate it against: nothing is shown
             fdf, cy, ranges, nat, series, cs = detect(omop, data, a, labels,
                                                       res["raw"]["cy"] if sc != "raw" else None)
+            if lflags:  # as a likely cause of the value flags around them (every run); the flags themselves: raw
+                fdf = location_causes(fdf, lflags)
+                if sc == "raw":
+                    fdf = pd.concat([fdf, flag_frame(lflags, labels)], ignore_index=True).sort_values(
+                        "rank", ascending=False)
             if sc == "raw" and not cy["pub"].any():
                 log(f"OMOP {omop}: no lab-year with at least {MIN_N} people: nothing to publish, skipped")
                 break
@@ -2313,7 +2782,15 @@ def main():
             if len(fdf):
                 print(markdown(fdf.head(args.print_rows), ["kind", "sp", "period", "rows", "effect_x", "detail",
                                                            "cause"]))
+        write_locations(omop, lt, labels, args)
         if not any(sc in res for sc in scales):
+            if has_locations(lt, lflags):  # no numbers to check (e.g. a pos / neg test): where the results are only
+                fdf = flag_frame(lflags, labels)
+                publish_tsv(fdf.drop(columns=["k_sp", "start", "end", "show", "rows_show", "rank"]),
+                            f"{args.out / f'sp_qc_{omop}'}_flags.tsv")
+                report_locations(omop, f"OMOP {omop}" + (f" — {name}" if name else "") + ": where the results are, "
+                                 "by service provider", lt, fdf, labels, args,
+                                 args.out / f"sp_qc_{omop}{name_slug(name)}.pdf")
             return
         base = f"OMOP {omop}" + (f" — {name}" if name else "") + ": service providers over time"
         # a scaled run is drawn when at least --min-scaled of the rows have that limit
@@ -2327,7 +2804,7 @@ def main():
                         f"limit)" if len(scales) == 1 and scales[0] != "raw" else "")
         sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
         report_multi(omop, title, runs, args, args.out / f"sp_qc_{omop}{name_slug(name)}{sfx}.pdf", res["raw"]["h_unit"],
-                     res["raw"])
+                     res["raw"], lt if has_locations(lt, lflags) else None, labels)
 
     failed = []
     for i, omop in enumerate(omops, 1):  # one OMOP's failure (an error, or a refused TSV) is logged and skipped, not the run

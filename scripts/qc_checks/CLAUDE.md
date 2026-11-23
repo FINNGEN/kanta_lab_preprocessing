@@ -4,9 +4,12 @@ These scripts build reports and a static web portal from individual-level health
 change, including small page tweaks, must keep the rules below. Read `README.md` here for what each script does.
 
 ## Files
-- `sp_qc.py`: Service Provider × time QC per OMOP. Owns the shared row cache, the people sketches and the gating
+- `sp_qc.py`: Service Provider × time QC per OMOP, including where each lab's results are (numbers, outcome texts,
+  pos/neg; `outcomes_sp_year.parquet`, every row). Owns the shared row cache, the people sketches and the gating
   helpers that the other scripts import (`import sp_qc as S`).
-- `omop_ref_audit.py`: unit / reference-range audit per OMOP. Reads sp_qc's row cache.
+- `omop_ref_audit.py`: unit / reference-range audit per OMOP, plus where each concept's results are found (number,
+  outcome text, pos/neg). Reads sp_qc's row cache (rows with a value) and `outcomes.parquet` (`sp_qc.outcome_counts`,
+  every row).
 - `qc_portal.py`: the static portal. It only collects what the two scripts produced, in two stages: `tables`
   (gated TSVs) and `site` (HTML from those tables only).
 - `scripts/test/run_qc_all.sh`: runs both scripts in parallel over many OMOPs (`--prepare`, then one job per OMOP; `--skip-done`).

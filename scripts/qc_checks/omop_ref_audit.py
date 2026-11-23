@@ -76,6 +76,19 @@ Writes into --out-dir:
                                      checks miss it)
 and prints the flagged groups as Markdown.
 
+Where the results are (every row of the concept, not only those with a value; sp_qc.outcome_counts, one pass over the
+input cached as rows_<input>/outcomes.parquet): each row's location pattern combines "number" (a harmonized value) or
+"raw number" (a raw value only), "text" (extracted::TEST_OUTCOME_TEXT, e.g. '<3') and "pos/neg" (extracted::IS_POS), or
+"nothing". Drawn as a fourth figure row (4: the patterns as a donut, 5: pos vs neg, 6: the outcome texts), and written to
+  omop_<id>_ref_audit_locations.tsv       rows and % per pattern; a pattern needs >= 5 people, the hidden ones pooled
+                                          per family ("other (with a number)" / "other (no number)") with secondary
+                                          suppression
+  omop_<id>_ref_audit_outcome_values.tsv  % of the text rows per text (the 12 largest, rest "other texts") and of the
+                                          pos/neg rows per pos / neg: shares only
+  omop_<id>_ref_audit_test_locations.tsv  per test name: % of its rows with a number, a text, pos / neg, nothing
+A concept with no numeric rows to check (too few people, or no canonical range, e.g. a pos / neg test) gets this part
+only. --all counts every row, so such concepts are included.
+
 Privacy (as sp_qc.py; a hard condition): every published number covers >= --min-n (5) people, not just rows.
   - A group is shown when its rows cover >= 5 people (merged sketches), else BELOW_THRESHOLD with no statistics. Within
     each test x unit x harmonized unit (the composition the QC portal shows), the hidden groups together are none or
@@ -118,6 +131,17 @@ HBIN = 0.05  # log10 width of the offset histograms
 XLIM = 3.5  # offsets drawn within +- this (log10); beyond, piled at the edge
 CACHE_VERSION = "g2"  # groups: from the shared row cache, with people sketches
 TABLES_VERSION = "t2"
+OUTCOMES_VERSION = "o2"  # where the results are (sp_qc.outcome_counts): gated tables; o2: + per test name
+OUT_TOP = 12  # outcome texts drawn by name; the rest pooled as "other texts"
+# location patterns, in drawing order, with their colours: one hue per location, combinations from the rest of the
+# palette; the pools and "nothing" grey
+LOCATIONS = [("number", "#2a78d6"), ("number + text", "#6250d6"), ("number + pos/neg", "#008300"),
+             ("number + text + pos/neg", "#184f95"), ("raw number", "#86b6ef"), ("raw number + text", "#e87ba4"),
+             ("raw number + pos/neg", "#7fc97f"), ("raw number + text + pos/neg", "#8f8e86"), ("text", "#eb6834"),
+             ("pos/neg", "#1baf7a"), ("text + pos/neg", "#eda100"), ("nothing", "#e0ded6"),
+             ("other (with a number)", "#a8a69c"), ("other (no number)", "#c3c2b7")]
+LOC_COLOR = dict(LOCATIONS)
+POSNEG_COLOR = {"pos": "#008300", "neg": "#7fc97f"}  # shades of the pos/neg location's green
 BELOW = S.BELOW
 NO_VALUE = "no value > 0"
 
@@ -510,6 +534,8 @@ def fmt_pct(x):
     """Share of the concept's rows: 2 significant digits under 10 %, whole percent above."""
     if x is None or not np.isfinite(x):
         return ""
+    if 99.5 <= x < 100:  # not "100" next to a slice of 0.3
+        return f"{x:.1f}"
     return f"{x:.0f}" if x >= 10 else f"{x:.2g}"
 
 
@@ -588,6 +614,127 @@ def build_tables(omop, groups, cands, target, args, cdir, groups_mtime):
     meta_p.write_text(json.dumps(meta, indent=1, default=float) + "\n")
     log(f"OMOP {omop}: tables -> {cdir}")
     return tables, json.loads(meta_p.read_text())
+
+
+def outcome_tables(omop, oc, cdir, args, oc_mtime):
+    """Where the concept's results are found (sp_qc.outcome_counts, every row of the concept), gated and cached in cdir
+    (outcomes.json + t_locations / t_outcome_values .parquet); {} when its rows cover fewer than MIN_N people.
+      locations       location pattern (number, raw number, text, pos/neg and their combinations, nothing): rows and %
+                      of the concept's rows. A pattern needs >= MIN_N people; the hidden ones are pooled per family
+                      (with a number / without one, each also a total published elsewhere) with secondary suppression,
+                      so a pool is none or >= MIN_N people.
+      outcome_values  per location (text, pos/neg) the values as % of that location's rows: the OUT_TOP largest texts
+                      of >= MIN_N people (the rest "other texts", suppressed the same way), pos and neg. Shares only:
+                      the totals could be set against the locations table.
+      test_locations  per test name x location class (number / text / pos-neg / nothing): % of the test name's rows,
+                      shares only (sp_qc.share_cells)."""
+    params = {"version": OUTCOMES_VERSION, "mtime": oc_mtime, "min_n": S.MIN_N, "top": OUT_TOP}
+    meta_p = cdir / "outcomes.json"
+    names = ["locations", "outcome_values", "test_locations"]
+    if meta_p.exists() and not args.force:
+        meta = json.loads(meta_p.read_text())
+        if meta.get("params") == params and (meta.get("empty") or all((cdir / f"t_{n}.parquet").exists() for n in names)):
+            log(f"OMOP {omop}: outcome tables cached ({cdir})")
+            return {} if meta.get("empty") else {n: pd.read_parquet(cdir / f"t_{n}.parquet") for n in names}
+    cdir.mkdir(parents=True, exist_ok=True)
+    if oc.empty or npeople(oc["p"]) < S.MIN_N:
+        meta_p.write_text(json.dumps({"params": params, "empty": True}) + "\n")
+        return {}
+
+    def cells(d, key):
+        c = d.groupby(key, as_index=False)["n"].sum()
+        c["p"] = S.merge_sketch(d, [key]).reindex(c[key]).to_numpy()
+        c["people"] = [npeople([x]) for x in c["p"]]
+        return c
+
+    def gate(c, ok):
+        """Secondary suppression over cells that add up; the hidden ones as one pooled cell (or nothing, when they
+        cover fewer than MIN_N people: then no cell was shown either, or suppress_group would have hidden more)."""
+        ok = S.suppress_group(c[["n", "p"]].reset_index(drop=True), ok)
+        hid = c[~ok]
+        pool = int(hid["n"].sum()) if len(hid) and npeople(hid["p"]) >= S.MIN_N else 0
+        return c[ok], pool
+
+    loc = cells(oc, "pattern")
+    loc["fam"] = loc["pattern"].str.contains("number")
+    parts = []
+    for fam, label in ((True, "other (with a number)"), (False, "other (no number)")):
+        c = loc[loc["fam"] == fam].reset_index(drop=True)
+        if c.empty:
+            continue
+        shown, pool = gate(c, np.array(c["people"] >= S.MIN_N, dtype=bool))
+        parts.append(shown[["pattern", "n"]])
+        if pool:
+            parts.append(pd.DataFrame({"pattern": [label], "n": [pool]}))
+    locs = pd.concat(parts, ignore_index=True).rename(columns={"n": "rows"}) if parts else pd.DataFrame(
+        columns=["pattern", "rows"])
+    order = {p: i for i, (p, _) in enumerate(LOCATIONS)}
+    locs = locs.assign(o=locs["pattern"].map(order).fillna(99)).sort_values(["o", "rows"], ascending=[True, False])
+    locs = locs.drop(columns="o").reset_index(drop=True)
+    locs["pct"] = 100 * locs["rows"] / locs["rows"].sum() if len(locs) else []
+
+    vals = []
+    tx = oc[oc["t"].notna()]
+    if len(tx):
+        c = cells(tx, "t").sort_values("n", ascending=False).reset_index(drop=True)
+        ok = np.array((c["people"] >= S.MIN_N) & (np.arange(len(c)) < OUT_TOP), dtype=bool)
+        shown, pool = gate(c, ok)
+        v = shown[["t", "n"]].rename(columns={"t": "value"})
+        if pool:
+            v = pd.concat([v, pd.DataFrame({"value": ["other texts"], "n": [pool]})], ignore_index=True)
+        vals.append(v.assign(location="text"))
+    pn = oc[oc["pos"].notna()].assign(value=lambda d: np.where(d["pos"] == 1, "pos", "neg"))
+    if len(pn):
+        c = cells(pn, "value")
+        shown, _ = gate(c, np.array(c["people"] >= S.MIN_N, dtype=bool))  # two cells: no pool to show
+        vals.append(shown[["value", "n"]].assign(location="pos/neg"))
+    ov = pd.concat(vals, ignore_index=True) if vals else pd.DataFrame(columns=["value", "n", "location"])
+    ov = ov[ov["n"] > 0]
+    ov["pct"] = 100 * ov["n"] / ov.groupby("location")["n"].transform("sum") if len(ov) else []
+    ov = ov.rename(columns={"n": "rows"})[["location", "value", "rows", "pct"]]
+
+    # per test name: the % of its rows in each location (number / text / pos-neg / nothing), shares only; a test name
+    # listed when it covers >= MIN_N people, a share when it and the rest of the test name's rows each do (and then
+    # secondary suppression within the test name)
+    tc = oc.assign(cls=oc["pattern"].map(S.loc_class)).groupby(["test", "cls"], as_index=False)["n"].sum()
+    tc["p"] = S.merge_sketch(oc.assign(cls=oc["pattern"].map(S.loc_class)), ["test", "cls"]).reindex(
+        pd.MultiIndex.from_frame(tc[["test", "cls"]])).to_numpy()
+    tl = S.share_cells(tc, ["test"])
+    tl = tl[tl["pub"]][["test", "cls", "n", "pct", "ok"]].rename(columns={"n": "rows"})
+    tables = {"locations": locs, "outcome_values": ov, "test_locations": tl}
+    for n, df in tables.items():
+        df.to_parquet(cdir / f"t_{n}.parquet", index=False)
+    meta_p.write_text(json.dumps({"params": params}) + "\n")
+    log(f"OMOP {omop}: outcome tables -> {cdir}")
+    return tables
+
+
+def test_locations_wide(tl):
+    """test name x location (long, with ok) -> one row per test name: pct_number, pct_text, pct_posneg, pct_nothing
+    (0 where it has none, BELOW_THRESHOLD where hidden)."""
+    rows = []
+    for test, g in tl.groupby("test", sort=False):
+        g = g.set_index("cls")
+        row = {"test": test}
+        for cls in S.LOC_CLASSES:
+            row["pct_" + cls.replace("/", "")] = (0.0 if cls not in g.index else round(float(g.at[cls, "pct"]), 2)
+                                                  if bool(g.at[cls, "ok"]) else BELOW)
+        rows.append(row)
+    return pd.DataFrame(rows, columns=["test"] + ["pct_" + c.replace("/", "") for c in S.LOC_CLASSES])
+
+
+def write_outcome_tsvs(stem, out):
+    """locations: rows and % per pattern; outcome_values and test_locations: % only (see outcome_tables)."""
+    if not out:
+        return
+    loc = out["locations"]
+    S.publish_tsv(loc.assign(pct=loc["pct"].map(fmt_pct)), f"{stem}_locations.tsv")
+    ov = out["outcome_values"]
+    S.publish_tsv(ov.assign(pct=ov["pct"].map(fmt_pct))[["location", "value", "pct"]], f"{stem}_outcome_values.tsv",
+                  count_cols=())
+    if "test_locations" in out:
+        S.publish_tsv(test_locations_wide(out["test_locations"]), f"{stem}_test_locations.tsv", count_cols=())
+    log(f"Wrote {stem}_locations.tsv, _outcome_values.tsv, _test_locations.tsv")
 
 
 def masked_groups(t):
@@ -758,6 +905,74 @@ def stage_bars(ax, st):
     style(ax)
 
 
+def donut(ax, labels, sizes, colors, centre):
+    """A donut (2px surface gaps between slices) with the % beside each label in a legend at its right."""
+    ax.set_facecolor(SURFACE)
+    wedges, _ = ax.pie(sizes, colors=colors, startangle=90, counterclock=False,
+                       wedgeprops=dict(width=0.36, edgecolor=SURFACE, linewidth=2))
+    ax.text(0, 0, centre, ha="center", va="center", fontsize=10, color=INK, fontweight="bold")
+    total = sum(sizes)
+    ax.legend(wedges, [f"{lab}   {fmt_pct(100 * x / total)} %" for lab, x in zip(labels, sizes)],
+              loc="center left", bbox_to_anchor=(0.98, 0.5), frameon=False, fontsize=8.5, handlelength=1.1)
+    ax.set_aspect("equal")
+
+
+def outcome_panels(fig, cells, out):
+    """'Where the results are': the location donut, pos vs neg, the outcome texts. From the gated tables only."""
+    loc, ov = out["locations"], out["outcome_values"]
+    ax = fig.add_subplot(cells[0])
+    # the patterns with a number, and their pool ("other (no number)" has the word but not the number)
+    num = loc.loc[loc["pattern"].str.match(r"^(number|raw number)\b") | (loc["pattern"] == "other (with a number)"),
+                  "rows"].sum()
+    donut(ax, list(loc["pattern"]), list(loc["rows"]), [LOC_COLOR.get(p, OTHER_COLOR) for p in loc["pattern"]],
+          f"{fmt_pct(100 * num / loc['rows'].sum())} %\nwith a number")
+    titled(ax, "4 · Where the results are", "Which columns carry the result: a number, an outcome text, pos / neg?")
+    pn = ov[ov["location"] == "pos/neg"]
+    ax = fig.add_subplot(cells[1])
+    if len(pn):
+        pos = pn.loc[pn["value"] == "pos", "pct"].sum()
+        donut(ax, list(pn["value"]), list(pn["rows"]), [POSNEG_COLOR[v] for v in pn["value"]],
+              f"{fmt_pct(pos)} %\npositive")
+        titled(ax, "5 · Pos / neg", "Of the rows with extracted::IS_POS: how many positive?")
+    else:
+        ax.text(0.5, 0.5, "no pos / neg results", ha="center", va="center", transform=ax.transAxes, color=MUTED)
+        ax.axis("off")
+    tv = ov[ov["location"] == "text"]
+    ax = fig.add_subplot(cells[2])
+    if len(tv):
+        tv = tv.iloc[::-1]
+        ax.barh(range(len(tv)), tv["pct"], color=[OTHER_COLOR if v == "other texts" else LOC_COLOR["text"]
+                                                  for v in tv["value"]], height=0.7, edgecolor=SURFACE, lw=1)
+        for i, x in enumerate(tv["pct"]):
+            ax.text(x, i, f"  {fmt_pct(x)} %", va="center", fontsize=7.5, color=INK)
+        ax.set_yticks(range(len(tv)))
+        ax.set_yticklabels(tv["value"], fontsize=8)
+        ax.set_xlim(0, tv["pct"].max() * 1.25)
+        ax.set_xlabel("% of the rows with an outcome text", fontsize=8, color=MUTED)
+        titled(ax, "6 · Outcome texts", f"Which texts (extracted::TEST_OUTCOME_TEXT)? The largest {OUT_TOP}")
+        style(ax)
+    else:
+        ax.text(0.5, 0.5, "no outcome texts", ha="center", va="center", transform=ax.transAxes, color=MUTED)
+        ax.axis("off")
+
+
+def report_outcomes(out, title, path):
+    """The figure of a concept without numeric rows to check: where its results are, only."""
+    title = title.replace("injection / harmonization audit with reference ranges", "where the results are")
+    plt.rcParams["font.family"] = "DejaVu Sans"
+    fig = plt.figure(figsize=(22, 6.5), facecolor=SURFACE)
+    gs = fig.add_gridspec(1, 3, wspace=0.45, left=0.04, right=0.97, top=0.74, bottom=0.08)
+    outcome_panels(fig, [gs[0, 0], gs[0, 1], gs[0, 2]], out)
+    fig.suptitle(title, fontsize=14, fontweight="bold", color=INK, x=0.04, y=0.97, ha="left")
+    fig.text(0.04, 0.88, f"no numeric rows to check the units and ranges of: where the results are only   ·   every "
+             f"slice and bar covers >= {S.MIN_N} people (smaller ones pooled)", fontsize=9, color=MUTED, ha="left")
+    fig.savefig(path, dpi=200, facecolor=SURFACE)
+    pdf = str(path)[:-4] + ".pdf"
+    fig.savefig(pdf, facecolor=SURFACE)
+    plt.close(fig)
+    log(f"Wrote {path} and {pdf}")
+
+
 def report(tables, meta, args, title, path):
     keep = meta["keep"]
     colors = {t: TEST_COLORS[i] for i, t in enumerate(keep)}
@@ -765,9 +980,12 @@ def report(tables, meta, args, title, path):
     rows = tables["flagged"].values.tolist()
     stats, prm = meta["stats"], meta["params"]
     plt.rcParams["font.family"] = "DejaVu Sans"
-    fig = plt.figure(figsize=(22, 15 + 0.32 * max(len(rows), 1)), facecolor=SURFACE)
-    gs = fig.add_gridspec(3, 3, height_ratios=[1, 1.15, 0.25 + 0.075 * max(len(rows), 1)],
-                          hspace=0.38, wspace=0.32, left=0.06, right=0.98, top=0.88, bottom=0.02)
+    out = {n: tables[n] for n in ("locations", "outcome_values") if n in tables}
+    has_out = len(out) == 2 and len(out["locations"])
+    fig = plt.figure(figsize=(22, 15 + (6 if has_out else 0) + 0.32 * max(len(rows), 1)), facecolor=SURFACE)
+    gs = fig.add_gridspec(4 if has_out else 3, 3,
+                          height_ratios=[1, 1.15] + ([0.95] if has_out else []) + [0.25 + 0.075 * max(len(rows), 1)],
+                          hspace=0.38, wspace=0.32, left=0.06, right=0.98, top=0.9 if has_out else 0.88, bottom=0.02)
     off = tables["offsets"]
     offset_panel(fig.add_subplot(gs[0, 0]), off, "d_ru", keep, colors, rtol, "1 · Range vs canonical",
                  "Does the row's unit match its reference range? (range harmonized with the unit, vs the other rows')",
@@ -785,7 +1003,9 @@ def report(tables, meta, args, title, path):
     verdict_bars(fig.add_subplot(gs[1, 1]), tables["vbars"], keep, tables["tests"])
     stage_bars(fig.add_subplot(gs[1, 2]), tables["stages"])
 
-    tx = fig.add_subplot(gs[2, :])
+    if has_out:
+        outcome_panels(fig, [gs[2, 0], gs[2, 1], gs[2, 2]], out)
+    tx = fig.add_subplot(gs[3 if has_out else 2, :])
     tx.axis("off")
     if rows:
         tb = tx.table(cellText=rows, colLabels=TABLE_COLS, loc="upper center", cellLoc="left", colLoc="left")
@@ -858,7 +1078,8 @@ def build_parser():
                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument("omop_id", nargs="?", help="One OMOP_ID to audit (same as --omop ID)")
     p.add_argument("--omop", nargs="+", default=[], help="OMOP_IDs to audit (space- or comma-separated)")
-    p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows")
+    p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows (all rows, "
+                   "with a number or not)")
     p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
     p.add_argument("--input", type=Path, default=S.latest_engine_output(),
                    help=f"Engine output (or release) parquet (default: the most recent run in {S.ENGINE_DIR}, "
@@ -899,36 +1120,58 @@ def build_parser():
     return p
 
 
-def audit_one(omop, rows, args, con):
+def audit_one(omop, rows, args, con, outcomes=(None, None)):
     name, quantity, target = concept_info(omop, args.names, args.harmonization_counts)
     title = f"OMOP {omop}" + (f" — {name}" if name else "") + ": injection / harmonization audit with reference ranges"
     stem = args.out_dir / f"omop_{omop}_ref_audit"
     cdir = args.cache / "audit" / f"omop={omop}"
     if args.plots_only:
         meta_p = cdir / "tables.json"
-        if not meta_p.exists():
-            log(f"OMOP {omop}: no cached tables in {cdir}: run without --plots-only first")
-            return
-        meta = json.loads(meta_p.read_text())
         tables = {p.stem[2:]: pd.read_parquet(p) for p in cdir.glob("t_*.parquet")}
-        report(tables, meta, args, title, f"{stem}.png")
+        if meta_p.exists():
+            report(tables, json.loads(meta_p.read_text()), args, title, f"{stem}.png")
+        elif "locations" in tables and len(tables["locations"]):
+            report_outcomes(tables, title, f"{stem}.png")
+        else:
+            log(f"OMOP {omop}: no cached tables in {cdir}: run without --plots-only first")
         return
+    oc_all, oc_mtime = outcomes
+    out = outcome_tables(omop, oc_all[oc_all["omop"] == int(omop)], cdir, args, oc_mtime)
+    def outcomes_only(why):
+        """No numeric check possible (no / too few numeric rows, or no canonical range): where the results are only,
+        and none of an earlier run's numeric outputs left behind to be read with it."""
+        if not out:
+            log(f"OMOP {omop}: {why}; nothing to publish, skipped")
+            return
+        log(f"OMOP {omop}: {why}: where the results are only")
+        (cdir / "tables.json").unlink(missing_ok=True)
+        for n in ("groups", "verdicts", "canonical", "tests", "offsets", "map", "vbars", "stages", "flagged"):
+            (cdir / f"t_{n}.parquet").unlink(missing_ok=True)  # (the outcome tables stay)
+        for n in ("groups", "verdicts", "canonical", "tests"):
+            Path(f"{stem}_{n}.tsv").unlink(missing_ok=True)
+        write_outcome_tsvs(stem, out)
+        report_outcomes(out, title, f"{stem}.png")
+
     part = rows / f"omop={omop}"
-    if not part.is_dir():
-        log(f"OMOP {omop}: no rows in {Path(args.input).name}, skipped")
-        return
-    g = build_groups(omop, part, cdir, con, args.force)
+    g = build_groups(omop, part, cdir, con, args.force) if part.is_dir() else pd.DataFrame()
     if g.empty or npeople(g["p"]) < S.MIN_N:
-        log(f"OMOP {omop}: rows of fewer people than the analysis minimum: nothing to publish, skipped")
+        outcomes_only("no numeric rows of enough people to check")
         return
     if not target:  # not in the harmonization table: the input's most common harmonized unit
         hu = g[g["h_unit"] != "NA"].groupby("h_unit")["n"].sum()
         target = hu.idxmax() if len(hu) else None
     cands = candidate_units(args.conversion, omop, quantity, target)
     log(f"OMOP {omop} ({name or 'name not found'}): {quantity} in {target}; candidate units {cands}")
-    tables, meta = build_tables(omop, g, cands, target, args, cdir, (cdir / "groups.parquet").stat().st_mtime)
+    try:
+        tables, meta = build_tables(omop, g, cands, target, args, cdir, (cdir / "groups.parquet").stat().st_mtime)
+    except SystemExit as e:  # e.g. a pos / neg concept with a few stray numbers: no canonical range
+        if not out:
+            raise
+        outcomes_only(f"numeric checks not possible ({e})")
+        return
     write_tsvs(stem, tables)
-    report(tables, meta, args, title, f"{stem}.png")
+    write_outcome_tsvs(stem, out)
+    report({**tables, **out}, meta, args, title, f"{stem}.png")
     print_summary(tables, meta)
 
 
@@ -954,11 +1197,13 @@ def main():
     log(f"Input: {args.input}")
     # the shared row cache (sp_qc.py's): --force here rebuilds this script's groups and tables, not the rows
     rargs = argparse.Namespace(input=args.input, cache=args.cache, force=False, extract_batch=args.extract_batch)
-    if args.all:
-        c = S.omop_counts(rargs, con)
+    oc = S.outcome_counts(rargs, con) if not args.plots_only else None  # every row: where the results are
+    if args.all:  # every row counts (a concept of pos / neg results has few numbers but is audited too)
+        c = oc.groupby("omop", as_index=False)["n"].sum()
         omops = list(dict.fromkeys(omops + [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values(
             "n", ascending=False)["omop"]]))
     rows = S.ensure_rows(omops, rargs, con) if not args.plots_only else None
+    outcomes = (oc, (S.ensure_rows([], rargs, con) / S.OUTCOMES).stat().st_mtime) if oc is not None else (None, None)
     log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out_dir}")
     failed = []
     for i, omop in enumerate(omops, 1):
@@ -968,7 +1213,7 @@ def main():
             log(f"OMOP {omop}: done already ({pdf.name}), skipped (--skip-done)")
             continue
         try:
-            audit_one(omop, rows, args, con)
+            audit_one(omop, rows, args, con, outcomes)
         except SystemExit as e:  # one OMOP's problem (e.g. no canonical range) does not stop the others
             if len(omops) == 1:
                 raise

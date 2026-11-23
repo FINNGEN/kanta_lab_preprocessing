@@ -65,7 +65,7 @@ BELOW = S.BELOW
 S.MIN_N = MIN_N
 TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
 SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p10"
+VERSION = "p11"  # p11: where the results are (every row; outcome-only concepts)
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -210,8 +210,110 @@ def sp_info(omop, files):
     return kinds
 
 
-def omop_tables(omop, part, con, args, files, ids=None):
-    """The gated tables of one concept, or None when it covers fewer than MIN_N people / --min-rows rows."""
+def pool_years(yr):
+    """Rows per year (year, n, p sketch) -> the years table: adjacent years pooled until each covers >= MIN_N people;
+    undated rows on their own when they are a big enough group, else in the largest pool (so the years always add up
+    to the total)."""
+    dated, undated = yr[yr["year"].notna()], yr[yr["year"].isna()]
+    pools = S.pool_adjacent(dated, "year")
+    if pools.empty:
+        pools = pd.DataFrame([{"lo": dated["year"].min(), "hi": dated["year"].max(), "n": int(dated["n"].sum())}])
+    pools["note"] = ""
+    nu = int(undated["n"].sum())
+    if nu:
+        if npeople(undated["p"]) >= MIN_N:
+            pools = pd.concat([pools, pd.DataFrame([{"lo": None, "hi": None, "n": nu, "note": "no date"}])],
+                              ignore_index=True)
+        else:
+            i = pools["n"].idxmax()
+            pools.loc[i, "n"] += nu
+            pools.loc[i, "note"] = "incl. rows without a date"
+    return pools.rename(columns={"lo": "year_from", "hi": "year_to", "n": "rows"}).astype(
+        {"year_from": "Int64", "year_to": "Int64", "rows": "int64"})
+
+
+NUMBER_PATTERN = r"^(number|raw number)\b"  # a location pattern with a number (and its pool, "other (with a number)")
+
+
+def number_rows(loc):
+    return int(loc.loc[loc["pattern"].str.match(NUMBER_PATTERN) | (loc["pattern"] == "other (with a number)"),
+                       "rows"].sum())
+
+
+def outcome_tables(omop, args, files, ids):
+    """Where the concept's results are, collected (every row, not only those with a value): from the audit's cache
+    (gated: locations with rows, outcome values and test locations as shares only) and sp_qc's _locations.tsv (shares,
+    labs relabelled to the current names). {} when neither script has them."""
+    out = {}
+    adir = args.cache / "audit" / f"omop={omop}"
+    meta = adir / "outcomes.json"
+    if meta.exists() and not json.loads(meta.read_text()).get("empty"):
+        for n in ("locations", "outcome_values", "test_locations"):
+            p = adir / f"t_{n}.parquet"
+            if p.exists():
+                out[n] = pd.read_parquet(p)
+        if "outcome_values" in out:  # shares only (the totals could be set against the locations table)
+            out["outcome_values"] = out["outcome_values"].drop(columns="rows")
+        if "test_locations" in out:
+            out["test_locations"] = A.test_locations_wide(out["test_locations"])
+    spl = next((p for k, p in files if k == "sp" and p.name == f"sp_qc_{omop}_locations.tsv"), None)
+    if spl is not None:
+        out["sp_locations"] = relabel(pd.read_csv(spl, sep="\t", dtype=str, keep_default_na=False), ids)
+    return out
+
+
+def outcome_summary(out, everyone):
+    """rows_all (every row: from the audit's locations, else the cached count), people_all (exact, every row; shown
+    when >= MIN_N) and pct_number (% of every row with a number)."""
+    rows_all = int(out["locations"]["rows"].sum()) if "locations" in out else (everyone[0] if everyone else None)
+    pct = 100 * number_rows(out["locations"]) / rows_all if "locations" in out and rows_all else None
+    people_all = everyone[1] if everyone and everyone[1] >= MIN_N else None
+    return {"rows_all": rows_all, "people_all": people_all, "pct_number": pct}
+
+
+def outcome_only_tables(omop, args, files, ids, everyone, con):
+    """A concept without rows with a value (e.g. a pos / neg test): summary, years (every row, from sp_qc's
+    outcomes_sp_year.parquet), the test names (where their results are) and the where-the-results-are tables; None when
+    there is nothing, or it covers fewer than MIN_N people / --min-rows rows."""
+    out = outcome_tables(omop, args, files, ids)
+    if not out:
+        return None
+    sm = outcome_summary(out, everyone)
+    if sm["people_all"] is None or not sm["rows_all"] or sm["rows_all"] < args.min_rows:
+        return None
+    root = args.cache / f"rows_{Path(args.input).stem}"
+    years = pd.DataFrame(columns=["year_from", "year_to", "rows", "note"])
+    ys = root / S.OUTCOMES_SP
+    if ys.exists():
+        d = S.location_data(omop, ys, con)
+        if len(d):
+            yr = d.groupby("year", as_index=False, dropna=False)["n"].sum()
+            yr["p"] = S.merge_sketch(d.assign(year=d["year"].fillna(-1)), ["year"]).reindex(
+                yr["year"].fillna(-1)).to_numpy()
+            years = pool_years(yr)
+    tl = out.get("test_locations", pd.DataFrame(columns=["test"]))
+    comp = pd.DataFrame({"test": tl["test"], "unit": "", "h_unit": "", "only": "outcomes"})
+    spl = out.get("sp_locations")
+    labs = int(((spl["year"] == "all") & (spl["sp"] != "all labs")).sum()) if spl is not None else 0
+    name, quantity, target = A.concept_info(omop, args.names, args.harmonization_counts)
+    kinds = sp_info(omop, files)
+    dated = years[years["year_from"].notna()]
+    summary = pd.DataFrame([{
+        "omop": omop, "name": name or "", "quantity": quantity or "", "h_unit": target or "",
+        "people": sm["people_all"], "rows": sm["rows_all"], **sm, "only_outcomes": True,
+        "records_per_person": None, "ge2_records_pct": None, "female_pct": None, "age_median": None,
+        "test_names": len(tl), "units": 0, "labs": labs,
+        "year_first": int(dated["year_from"].min()) if len(dated) else None,
+        "year_last": int(dated["year_to"].max()) if len(dated) else None,
+        "audit": any(k == "audit" for k, _ in files), "audit_flagged_pct": None,
+        "sp": any(k == "sp" for k, _ in files), "sp_flags": sum(kinds.values()) if kinds else 0,
+        "sp_flag_kinds": ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1]))}])
+    return {"summary": summary, "composition": comp, "years": years, **out}
+
+
+def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
+    """The gated tables of one concept, or None when it covers fewer than MIN_N people / --min-rows rows (every row:
+    with a value or not). everyone: (rows, people) over every row (sp_qc's omop_people.parquet), or None."""
     R = f"read_parquet({S.sql_str(str(part / '*.parquet'))})"
     X = "coalesce(test, 'NA') test, coalesce(unit, 'NA') unit, coalesce(h_unit, 'NA') h_unit"
     q = lambda sql: con.sql(sql).df()  # noqa: E731
@@ -220,7 +322,9 @@ def omop_tables(omop, part, con, args, files, ids=None):
            f"group by n order by n")
     people = int(pp["people"].sum())
     rows = int(q(f"select count(*) n from {R}")["n"].iloc[0])
-    if people < MIN_N or rows < args.min_rows:
+    where = outcome_tables(omop, args, files, ids)  # (not oc: the H/L outcome counts below)
+    osum = outcome_summary(where, everyone)
+    if people < MIN_N or max(rows, osum["rows_all"] or 0) < args.min_rows:
         return None
 
     # --- composition: test name x unit x harmonized unit
@@ -267,26 +371,8 @@ def omop_tables(omop, part, con, args, files, ids=None):
             "h_unit": "", "people": None, "rows": int(hid["n"].sum()), "pct_rows": 100 * hid["n"].sum() / rows}])],
             ignore_index=True)
 
-    # --- years: adjacent years pooled until each covers >= MIN_N people; undated rows on their own when they are a
-    # big enough group, else in the largest pool (so the years always add up to the total)
-    yr = sk(["year"], f"(select year, f from {R})")
-    dated, undated = yr[yr["year"].notna()], yr[yr["year"].isna()]
-    pools = S.pool_adjacent(dated, "year")
-    if pools.empty:
-        pools = pd.DataFrame([{"lo": dated["year"].min(), "hi": dated["year"].max(), "n": int(dated["n"].sum())}])
-    pools["note"] = ""
-    nu = int(undated["n"].sum())
-    if nu:
-        if npeople(undated["p"]) >= MIN_N:
-            pools = pd.concat([pools, pd.DataFrame([{"lo": None, "hi": None, "n": nu, "note": "no date"}])],
-                              ignore_index=True)
-        else:
-            i = pools["n"].idxmax()
-            pools.loc[i, "n"] += nu
-            pools.loc[i, "note"] = "incl. rows without a date"
-    years = pools.rename(columns={"lo": "year_from", "hi": "year_to", "n": "rows"}).astype(
-        {"year_from": "Int64", "year_to": "Int64", "rows": "int64"})
-
+    # --- years: adjacent years pooled until each covers >= MIN_N people (pool_years)
+    years = pool_years(sk(["year"], f"(select year, f from {R})"))
 
     # --- summary
     cum = pp["people"].cumsum()
@@ -319,8 +405,15 @@ def omop_tables(omop, part, con, args, files, ids=None):
         "year_last": int(dated_years["year_to"].max()) if len(dated_years) else None,
         "audit": any(k == "audit" for k, _ in files), "audit_flagged_pct": a_flagged,
         "sp": any(k == "sp" for k, _ in files), "sp_flags": sum(kinds.values()) if kinds else 0,
-        "sp_flag_kinds": ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1]))}])
-    out = {"summary": summary, "composition": comp, "years": years, "labs": concept_labs(omop, files, ids)}
+        "sp_flag_kinds": ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])),
+        **osum, "only_outcomes": False}])
+    if "test_locations" in where:  # test names without a single number (e.g. only '<x' texts): listed too
+        tl = where["test_locations"]
+        only = tl[(tl["pct_number"].astype(str) == "0.0") & ~tl["test"].isin(set(comp["test"]))]
+        if len(only):
+            comp = pd.concat([comp, pd.DataFrame({"test": only["test"], "unit": "", "h_unit": "", "only": "outcomes"})],
+                             ignore_index=True)
+    out = {"summary": summary, "composition": comp, "years": years, "labs": concept_labs(omop, files, ids), **where}
     out |= audit_tables(omop, args)
     spy = next((p for k, p in files if k == "sp" and p.name == f"sp_qc_{omop}_sp_year.tsv"), None)
     if spy is not None:
@@ -678,16 +771,24 @@ def stage_tables(args):
     ids = lab_tables(args, con)
     labs_mtime = (args.tables / "labs" / "meta.json").stat().st_mtime
     kept, dropped = [], {}
+    pp_p = root / S.OMOP_PEOPLE  # rows and exact people per OMOP over every row (private: never published as such)
+    everyone = ({str(r.omop): (int(r.rows), int(r.people)) for r in pd.read_parquet(pp_p).itertuples()}
+                if pp_p.exists() else {})
     for omop in omops:
         part = root / f"omop={omop}"
-        if not part.is_dir():
+        files = report_files(omop, args)
+        only = not part.is_dir()  # no rows with a value: the where-the-results-are part only (e.g. a pos / neg test)
+        if only and not (args.cache / "audit" / f"omop={omop}" / "outcomes.json").exists() and not any(
+                p.name == f"sp_qc_{omop}_locations.tsv" for _, p in files):
             dropped[omop] = f"no cached rows in {root} (run sp_qc.py or omop_ref_audit.py with --omop {omop})"
             continue
-        files = report_files(omop, args)
         tdir = args.tables / f"omop_{omop}"
-        want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": S.part_mtime(part),
+        want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": None if only else S.part_mtime(part),
+                "everyone": everyone.get(omop),
                 "input": str(Path(args.input).resolve()), "labs_mtime": labs_mtime,
-                "aux": {str(p): p.stat().st_mtime for p in [args.cache / "audit" / f"omop={omop}" / "tables.json"] +
+                "aux": {str(p): p.stat().st_mtime for p in [args.cache / "audit" / f"omop={omop}" / "tables.json",
+                                                             args.cache / "audit" / f"omop={omop}" / "outcomes.json",
+                                                             root / S.OUTCOMES_SP] +
                         [args.cache / f"omop={omop}{x}" / "vals.parquet" for x in ("", "_uln", "_lln")] +
                         [args.cache / f"omop={omop}" / "rng.parquet"] if p.exists()},
                 "files": {str(p): p.stat().st_mtime for _, p in files}}
@@ -699,7 +800,8 @@ def stage_tables(args):
             else:
                 kept.append(omop)
             continue
-        t = omop_tables(omop, part, con, args, files, ids)
+        t = (outcome_only_tables(omop, args, files, ids, everyone.get(omop), con) if only
+             else omop_tables(omop, part, con, args, files, ids, everyone.get(omop)))
         tdir.mkdir(parents=True, exist_ok=True)
         for p in [*tdir.glob("*.tsv"), *tdir.glob("audit_meta.json")]:
             p.unlink()
@@ -821,7 +923,7 @@ CSS = """/* A quiet lab-report shell: one wide column, tables first. System font
 :root {
   --bg: #f6f6f3; --surface: #ffffff; --ink: #191917; --muted: #5d5c56; --line: #dedcd3; --soft: #efeee9;
   --accent: #2a6fc4; --accent-ink: #1d4f8f; --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
-  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948; --loc-raw: #86b6ef;
   --other: #a8a69c; --none: #d9d7cf; --up: #2e9e57; --down: #d03b3b; --fem: #d6589f;
   --warn-bg: #fdf1d6; --warn-ink: #7a5300; --crit-bg: #fbe1df; --crit-ink: #9c2420; --ok-bg: #e3f3e8; --ok-ink: #1d6b39;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -830,14 +932,14 @@ CSS = """/* A quiet lab-report shell: one wide column, tables first. System font
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #141413; --surface: #1c1c1a; --ink: #edece7; --muted: #a9a8a0; --line: #36352f; --soft: #252522;
   --accent: #6ea6ec; --accent-ink: #a9cbf5; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; --loc-raw: #3d6aa8;
   --other: #77766e; --none: #45443f; --up: #4cc47a; --down: #e66767; --fem: #e87ba4;
   --warn-bg: #3a2f12; --warn-ink: #f0c869; --crit-bg: #42201d; --crit-ink: #f3a19b; --ok-bg: #18301f; --ok-ink: #8fd3a5;
   color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #141413; --surface: #1c1c1a; --ink: #edece7; --muted: #a9a8a0; --line: #36352f; --soft: #252522;
   --accent: #6ea6ec; --accent-ink: #a9cbf5; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; --loc-raw: #3d6aa8;
   --other: #77766e; --none: #45443f; --up: #4cc47a; --down: #e66767; --fem: #e87ba4;
   --warn-bg: #3a2f12; --warn-ink: #f0c869; --crit-bg: #42201d; --crit-ink: #f3a19b; --ok-bg: #18301f; --ok-ink: #8fd3a5;
   color-scheme: dark; }
@@ -908,8 +1010,18 @@ td .sub { display: block; color: var(--muted); font-size: 15px; }
 .files a { font-family: var(--mono); font-size: 15px; overflow-wrap: anywhere; min-width: 0; }
 .stack { display: flex; height: 12px; border-radius: 3px; overflow: hidden; gap: 2px; background: var(--surface); }
 .stack span { display: block; height: 100%; }
+.stack span.hid { background: repeating-linear-gradient(45deg, var(--none) 0 3px, var(--surface) 3px 6px); }
+.wherebar { width: 150px; min-width: 150px; }
+.donutbox { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.chart .donutbox svg { width: 190px; height: 190px; max-width: 190px; flex: none; }
+.legend-list { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+.legend-list li { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+.legend-list i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.legend-list b { font-weight: 600; margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
 .keyrow { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; color: var(--muted); }
 .keyrow i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.keyrow i.hidkey { background: repeating-linear-gradient(45deg, var(--none) 0 2px, var(--surface) 2px 4px); }
+table.plain td { padding: 3px 6px; border: 0; }
 .flaglist { display: flex; flex-wrap: wrap; gap: 6px; }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 14px; }
 td.links { white-space: nowrap; }
@@ -1243,7 +1355,7 @@ def page(title, body, depth, release, built):
 
 
 def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
-    cols = [("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("People", "num"), ("Rows", "num"),
+    cols = [("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("People", "num"), ("Rows", "num"), ("With a number", "num"),
             ("Records / person", "num"), ("Female", "num"), ("Test names", "num"), ("Units", "num"), ("Service Providers", "num"),
             ("Years", "num"), ("Audit: rows flagged", "num"), ("Service Provider flags", "num"), ("Reports", "")]
     head = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in cols)
@@ -1255,16 +1367,24 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
         a = bool(s["audit"]) and str(s["audit"]) != "False"
         sp = bool(s["sp"]) and str(s["sp"]) != "False"
         nf = int(s["sp_flags"]) if sp and num(s["sp_flags"]) else None
+        ppl = s["people_all"] if num(s.get("people_all")) else s["people"]
+        nrow = s["rows_all"] if num(s.get("rows_all")) else s["rows"]
+        pn = float(s["pct_number"]) if num(s.get("pct_number")) else None
+        out_ = 1 if pn is not None and pn < 99 else 0
+        only_ = str(s.get("only_outcomes")) == "True"
+        dash = '<span class="muted">—</span>'
         body.append(
             f'<tr data-text="{E((o + " " + s["name"] + " " + s["quantity"] + " " + s["h_unit"] + " " + tests).lower())}"'
-            f' data-audit="{1 if a else 0}" data-sp="{1 if sp else 0}">'
+            f' data-audit="{1 if a else 0}" data-sp="{1 if sp else 0}" data-out="{out_}">'
             f'<td class="mono" data-sort="{o}"><a href="omop/{o}.html">{o}</a></td>'
             f'<td class="name"><a href="omop/{o}.html">{E(s["name"] or "(name not in LABfi)")}</a>'
             f'<span class="sub">{E(s["quantity"])}</span></td>'
-            f'<td class="mono">{E(s["h_unit"])}</td>{count_td(s["people"])}{count_td(s["rows"])}'
+            f'<td class="mono">{E(s["h_unit"])}</td>{count_td(ppl)}{count_td(nrow)}'
+            f'<td class="num" data-sort="{"" if pn is None else pn}">{"" if pn is None else (f"{pn:.0f}%" if pn >= 1 else "none" if pn == 0 else "&lt;1%")}</td>'
             f'<td class="num" data-sort="{s["records_per_person"] if num(s["records_per_person"]) else ""}">'
-            f'{int(s["records_per_person"]) if num(s["records_per_person"]) else pct_s(None)}</td>'
-            f'<td class="num" data-sort="{s["female_pct"] if num(s["female_pct"]) else ""}">{pct_s(s["female_pct"], 0)}</td>'
+            f'{int(s["records_per_person"]) if num(s["records_per_person"]) else dash if only_ else pct_s(None)}</td>'
+            f'<td class="num" data-sort="{s["female_pct"] if num(s["female_pct"]) else ""}">'
+            f'{dash if only_ else pct_s(s["female_pct"], 0)}</td>'
             f'<td class="num">{s["test_names"]}</td><td class="num">{s["units"]}</td><td class="num">{s["labs"]}</td>'
             f'<td class="num" data-sort="{s["year_first"] if num(s["year_first"]) else ""}">{yrs}</td>'
             f'<td class="num" data-sort="{s["audit_flagged_pct"] if num(s["audit_flagged_pct"]) else ""}">'
@@ -1294,6 +1414,7 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
     <input class="search" id="q" type="search" placeholder="Search concepts, OMOP IDs, test names…" aria-label="Search concepts" data-search="omops">
     <label><input type="checkbox" id="onlyAudit" data-require="audit" data-table="omops"> audited</label>
     <label><input type="checkbox" id="onlySp" data-require="sp" data-table="omops"> with Service Provider report</label>
+    <label><input type="checkbox" id="onlyOut" data-require="out" data-table="omops"> with outcome texts or pos / neg</label>
     <span class="count" data-count="omops"></span>
   </div>
   <div class="tablebox"><table class="sortable" id="omops"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>
@@ -1304,7 +1425,8 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
 <footer id="concept-columns">
   <h2>Columns</h2>
   <dl class="defs">
-    <dt>People, rows</dt><dd>distinct people and results with a value for the concept in this release</dd>
+    <dt>People, rows</dt><dd>distinct people and results of the concept in this release, every row (with a value or not)</dd>
+    <dt>With a number</dt><dd>share of the rows whose result is a number; the rest are outcome texts (e.g. '&lt;3') or pos / neg, or nothing</dd>
     <dt>Records / person</dt><dd>median number of results per person</dd>
     <dt>Test names, units, Service Providers</dt><dd>how many test names, units and service providers each cover at least {MIN_N} people</dd>
     <dt>Years</dt><dd>first and last year with results</dd>
@@ -1433,24 +1555,191 @@ def concept_region_map(clabs, lab_region):
             f'</tr></thead><tbody>{trs}</tbody></table></div></div></div></section>')
 
 
+# ---------------------------------------------------------------------------
+# Where the results are (every row: a number, an outcome text such as '<3', pos / neg)
+# ---------------------------------------------------------------------------
+
+LOC_VAR = {"number": "var(--s1)", "raw number": "var(--loc-raw)", "text": "var(--s2)", "pos/neg": "var(--s3)",
+           "number + text": "var(--s7)", "number + pos/neg": "var(--s6)", "raw number + text": "var(--s5)",
+           "raw number + pos/neg": "var(--s4)", "text + pos/neg": "var(--s8)", "nothing": "var(--none)"}
+CLS_VAR = {"number": "var(--s1)", "text": "var(--s2)", "posneg": "var(--s3)", "nothing": "var(--none)"}
+CLS_NAME = {"number": "a number", "text": "an outcome text", "posneg": "pos / neg", "nothing": "nothing"}
+PATTERN_NAME = {"number": "a number", "raw number": "a raw number only (not harmonized)", "text": "an outcome text",
+                "pos/neg": "pos / neg", "nothing": "nothing"}
+
+
+def pattern_label(p):
+    return " + ".join(PATTERN_NAME.get(x, x) for x in str(p).split(" + ")) if not str(p).startswith("other") else p
+
+
+def donut_svg(parts, centre, sub, size=190):
+    """A donut of (label, share %, colour) parts, clockwise from 12 o'clock, 2px surface gaps between slices; a tooltip
+    per slice and the headline share in the middle."""
+    c, r, w = size / 2, size / 2 - 18, 26
+    circ = 2 * np.pi * r
+    tot = sum(x for _, x, _ in parts) or 1
+    out, off = [], 0.0
+    for label, x, col in parts:
+        ln = circ * x / tot
+        if ln <= 0:
+            continue
+        dash = max(ln - (2 if len(parts) > 1 else 0), 0.6)
+        out.append(f'<circle cx="{c}" cy="{c}" r="{r:.1f}" fill="none" stroke="{col}" stroke-width="{w}" '
+                   f'stroke-dasharray="{dash:.2f} {circ:.2f}" stroke-dashoffset="{-off:.2f}" '
+                   f'transform="rotate(-90 {c} {c})"><title>{E(label)}: {x:.1f}%</title></circle>')
+        off += ln
+    return (f'<svg viewBox="0 0 {size} {size}" role="img" aria-label="{E(centre)} {E(sub)}">{"".join(out)}'
+            f'<text x="{c}" y="{c - 2}" text-anchor="middle" style="font: 600 24px var(--font); fill: var(--ink)">{E(centre)}</text>'
+            f'<text x="{c}" y="{c + 18}" text-anchor="middle" style="font: 13px var(--font); fill: var(--muted)">{E(sub)}</text></svg>')
+
+
+def legend_list(parts):
+    return '<ul class="legend-list">' + "".join(
+        f'<li><i style="background:{col}"></i>{E(label)}<b>{x:.{1 if x < 10 else 0}f}%</b></li>' for label, x, col in parts) + "</ul>"
+
+
+def where_card(loc, ov, only):
+    """The concept's 'Where the results are' section: location patterns (donut), pos vs neg (donut), the main outcome
+    texts (bars); from the audit's gated tables (patterns with rows, values as shares)."""
+    loc = loc.copy()
+    loc["pct"] = 100 * loc["rows"] / loc["rows"].sum()
+    num_pct = 100 * number_rows(loc) / loc["rows"].sum()
+    parts = [(pattern_label(r.pattern), r.pct, LOC_VAR.get(r.pattern, "var(--other)")) for r in loc.itertuples()]
+    charts = [f'<div class="chart"><h3>Where each result is</h3><p class="q">Share of all the concept&#39;s rows</p>'
+              f'<div class="donutbox">{donut_svg(parts, "none" if num_pct == 0 else "<1%" if num_pct < 1 else f"{num_pct:.0f}%", "with a number")}'
+              f'{legend_list(parts)}</div></div>']
+    pn = ov[ov["location"] == "pos/neg"] if ov is not None and len(ov) else pd.DataFrame()
+    if len(pn):
+        pp = [(v, float(x), "var(--s6)" if v == "pos" else "var(--s3)") for v, x in zip(pn["value"], pn["pct"])]
+        pos = sum(x for v, x, _ in pp if v == "pos")
+        charts.append(f'<div class="chart"><h3>Pos / neg</h3><p class="q">Share of the rows with a pos / neg result</p>'
+                      f'<div class="donutbox">{donut_svg(pp, f"{pos:.0f}%", "positive")}{legend_list(pp)}</div></div>')
+    tv = ov[ov["location"] == "text"] if ov is not None and len(ov) else pd.DataFrame()
+    if len(tv):
+        xmax = float(tv["pct"].astype(float).max()) or 1
+        rows = "".join(
+            f'<tr><td class="mono">{E(str(v))}</td><td style="width:60%"><div class="stack" style="width:{100 * float(x) / xmax:.1f}%">'
+            f'<span style="width:100%;background:{"var(--other)" if v == "other texts" else "var(--s2)"}"></span></div></td>'
+            f'<td class="num">{float(x):.{1 if float(x) < 10 else 0}f}%</td></tr>' for v, x in zip(tv["value"], tv["pct"]))
+        charts.append(f'<div class="chart"><h3>Outcome texts</h3><p class="q">The largest, as a share of the rows with an '
+                      f'outcome text (e.g. a detection limit &lt;3)</p><table class="plain">{rows}</table></div>')
+    note = ("This concept has no numbers to check: its results are outcome texts or pos / neg only. " if only else "")
+    return (f'<section id="where"><h2>Where the results are <small>every row of the concept, with a value or not</small></h2>'
+            f'<div class="charts" style="grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr))">'
+            f'{"".join(charts)}</div>' + how(
+                note + "Each row's result is in a number (harmonized; or a raw number the harmonization didn't convert), an "
+                "outcome text (extracted::TEST_OUTCOME_TEXT, e.g. '&lt;3' below a detection limit) or pos / neg "
+                "(extracted::IS_POS), sometimes in two of them, or nowhere. Patterns covering fewer than "
+                f"{MIN_N} people are pooled as other (with a number / no number). From omop_ref_audit.") + "</section>")
+
+
+def where_bar(row):
+    """An inline stacked bar of a row's pct_number / pct_text / pct_posneg / pct_nothing (hidden shares hatched)."""
+    spans, shown = [], 0.0
+    vals = {k: row.get(f"pct_{k}") for k in CLS_VAR}
+    hidden = [k for k, v in vals.items() if str(v) == BELOW]
+    for k, v in vals.items():
+        x = pd.to_numeric(v, errors="coerce")
+        if pd.notna(x) and x > 0:
+            spans.append(f'<span style="width:{x:.2f}%;background:{CLS_VAR[k]}" title="{CLS_NAME[k]}: {x:.1f}%"></span>')
+            shown += x
+    if hidden and shown < 99.95:
+        spans.append(f'<span class="hid" style="width:{100 - shown:.2f}%" title="hidden: too few people"></span>')
+    tip = "; ".join(f"{CLS_NAME[k]} {v if str(v) == BELOW else str(v) + '%'}" for k, v in vals.items()
+                    if str(v) not in ("", "0", "0.0", "nan"))
+    return f'<div class="stack wherebar" role="img" aria-label="{E(tip)}">{"".join(spans)}</div>'
+
+
+def where_key():
+    return '<div class="keyrow">' + "".join(f'<span><i style="background:{v}"></i>{CLS_NAME[k]}</span>'
+                                            for k, v in CLS_VAR.items()) + \
+        '<span><i class="hidkey"></i>hidden</span></div>'
+
+
+def sp_where_html(spl, paged, ids_by_label):
+    """Service Providers tab: per lab (all its shown years) where its results are, its main outcome texts and % positive
+    (bar) against all labs (dot); from sp_qc's _locations.tsv (shares only)."""
+    if spl is None or spl.empty:
+        return ""
+    labs = spl[(spl["year"].astype(str) == "all") & (spl["sp"] != "all labs")].copy()
+    if labs.empty:
+        return ""
+    nat = spl[(spl["year"].astype(str) == "all") & (spl["sp"] == "all labs")]
+    natp = pd.to_numeric(nat["pct_positive"], errors="coerce").iloc[0] if "pct_positive" in nat and len(nat) else np.nan
+    has_pos = "pct_positive" in labs and pd.to_numeric(labs["pct_positive"], errors="coerce").notna().any() and pd.notna(natp)
+    labs["num"] = pd.to_numeric(labs["pct_number"], errors="coerce")
+    labs = labs.sort_values("num", na_position="last")
+    has_tx = "main_texts" in labs and labs["main_texts"].map(lambda x: isinstance(x, str) and x != "").any()
+    xmax = max(pd.to_numeric(labs["pct_positive"], errors="coerce").max() if has_pos else 0, natp if has_pos else 0, 1) * 1.05
+    trs = []
+    for r in labs.to_dict("records"):
+        lid = ids_by_label.get(r["sp"])
+        name = lab_link(lid, r["sp"], paged, "../") if lid else E(r["sp"])
+        pnum = r["num"]
+        posc = ""
+        if has_pos:
+            pv = pd.to_numeric(r.get("pct_positive"), errors="coerce")
+            posc = share_cell(float(pv), float(natp), xmax) if pd.notna(pv) else \
+                f'<td class="num">{pct_s(None) if str(r.get("pct_positive")) == BELOW else "<span class=muted>—</span>"}</td>'
+        if has_pos:
+            pv = pd.to_numeric(r.get("pct_positive"), errors="coerce")
+            posc = (f'<td class="num" data-sort="{"" if pd.isna(pv) else pv}">'
+                    f'{"" if pd.isna(pv) else f"{pv:.1f}%"}</td>') + posc
+        mt = r.get("main_texts")
+        trs.append(f'<tr data-text="{E(str(r["sp"]).lower())}"><td>{name}</td><td>{where_bar(r)}</td>'
+                   f'<td class="num" data-sort="{"" if pd.isna(pnum) else pnum}">{pct_s(pnum, 0) if pd.notna(pnum) else pct_s(None)}</td>'
+                   + (f'<td class="mono" style="white-space:normal">{E(mt) if isinstance(mt, str) else ""}</td>' if has_tx else "")
+                   + f'{posc}</tr>')
+    head = ("<th>Service Provider</th><th>Where its results are</th><th class=\"num\">With a number</th>"
+            + ("<th>Main outcome texts</th>" if has_tx else "")
+            + ("<th class=\"num\">% positive</th><th>vs all labs</th>" if has_pos else ""))
+    note = ("Per service provider over its shown years: the share of its rows with a number, an outcome text, pos / neg "
+            "or nothing (hatched: hidden, too few people); its three main outcome texts (share of its text rows: labs "
+            "differ in detection limits)" + (f"; % positive of its pos / neg results (bar) against all labs ({natp:.1f}%, "
+                                             "dot): green higher, red lower" if has_pos else "") + ". From sp_qc.")
+    return (f'<section id="sp-where"><h2>Where the results are, by Service Provider</h2>{how(note)}{where_key()}'
+            f'<div class="controls"><input class="search" type="search" placeholder="Filter service providers…" '
+            f'aria-label="Filter service providers" data-search="spwhere"><span class="count" data-count="spwhere"></span></div>'
+            f'<div class="tablebox"><table class="sortable" id="spwhere" data-limit="20"><thead><tr>{head}</tr></thead>'
+            f'<tbody>{"".join(trs)}</tbody></table></div></section>')
+
+
 def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(), tim=None, d=None, ids_by_label=None,
                  lab_region=None):
     o = s["omop"]
     tile = lambda k, v, d="": (f'<div class="tile"><div class="k">{k}</div><div class="v">{v}</div>'  # noqa: E731
                                + (f'<div class="d">{d}</div>' if d else "") + "</div>")
     yrs = f'{int(s["year_first"])}–{int(s["year_last"])}' if num(s["year_first"]) else "—"
+    only = str(s.get("only_outcomes")) == "True"
+    na = lambda v: "—" if only else v  # noqa: E731  (an outcome-only concept has no numeric statistics: not hidden, absent)
+    ppl = int(s["people_all"]) if num(s.get("people_all")) else int(s["people"])
+    nrow = int(s["rows_all"]) if num(s.get("rows_all")) else int(s["rows"])
+    pnum = float(s["pct_number"]) if num(s.get("pct_number")) else None
+    sub = ("with a value" if pnum is None else "no numbers" if pnum == 0 else "a number in under 1%" if pnum < 1
+           else f"{pnum:.0f}% with a number")
     tiles = "".join([
-        tile("People", f'<span data-n="{int(s["people"])}">{int(s["people"]):,}</span>'),
-        tile("Results", f'<span data-n="{int(s["rows"])}">{int(s["rows"]):,}</span>', "with a value"),
-        tile("Female", pct_s(s["female_pct"], 0)), tile("Years", yrs),
+        tile("People", f'<span data-n="{ppl}">{ppl:,}</span>'),
+        tile("Results", f'<span data-n="{nrow}">{nrow:,}</span>', sub),
+        tile("Female", na(pct_s(s["female_pct"], 0))), tile("Years", yrs),
         tile("Test names", s["test_names"], f'{s["units"]} units'), tile("Service Providers", s["labs"], "with at least 5 people"),
-        tile("Records per person", int(s["records_per_person"]) if num(s["records_per_person"]) else pct_s(None), "median"),
-        tile("People with ≥ 2 records", pct_s(s["ge2_records_pct"], 0)),
-        tile("Age at test", int(s["age_median"]) if num(s["age_median"]) else pct_s(None), "median, years")])
+        tile("Records per person", na(int(s["records_per_person"]) if num(s["records_per_person"]) else pct_s(None)), "median"),
+        tile("People with ≥ 2 records", na(pct_s(s["ge2_records_pct"], 0))),
+        tile("Age at test", na(int(s["age_median"]) if num(s["age_median"]) else pct_s(None)), "median, years")])
+    # where the results are (every row): the card on top of the concept tab, a bar per test name, the labs on the other
+    rd = lambda n: read_tsv(d / f"{n}.tsv") if d is not None and (d / f"{n}.tsv").exists() else None  # noqa: E731
+    loc, ov, tl, spl = rd("locations"), rd("outcome_values"), rd("test_locations"), rd("sp_locations")
+    show_where = loc is not None and len(loc) and (only or (num(s.get("pct_number")) and float(s["pct_number"]) < 99))
+    where_html = where_card(loc, ov, only) if show_where else ""
+    sp_where = sp_where_html(spl, paged, ids_by_label or {}) if show_where else ""
+    tl_by = {r["test"]: r for r in tl.astype({"test": str}).to_dict("records")} if tl is not None and len(tl) else {}
     link = lambda p: f'<a href="{o}/{E(p.name)}">{E(p.name)}</a>'  # noqa: E731
     au = [p for k, p in files if k == "audit"]
     sp = [p for k, p in files if k == "sp"]
-    if au:
+    if au and only:
+        audit = (f'<div class="card" id="audit"><h3>Units and reference ranges</h3><p>No numbers to check: this '
+                 f'concept\'s results are outcome texts or pos / neg (see Where the results are).</p>'
+                 f'<div class="files">{"".join(link(p) for p in au)}</div></div>')
+    elif au:
         bar = ""
         if verdicts is not None and len(verdicts):
             v = verdicts.assign(pct=pd.to_numeric(verdicts["rows"]) / pd.to_numeric(verdicts["rows"]).sum() * 100)
@@ -1481,22 +1770,30 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
                 f'Run <code>sp_qc.py --omop {o}</code> and rebuild the portal.</p></div>')
     hu = E(s["h_unit"])
     cols = [("Test name", ""), ("Unit", ""), ("Harmonized unit", ""), ("People", "num"), ("Rows", "num"),
-            ("% of rows", "num"), (f"Median ({hu})", "num"), ("With reference range", "num"), ("Typical range", "num"),
+            ("% of rows", "num")] + ([("Where its results are", "")] if tl_by else []) + [(f"Median ({hu})" if hu else "Median", "num"), ("With reference range", "num"), ("Typical range", "num"),
             ("Outcome H/L", "num"), ("Audit: flagged", "num"), ("Differs (KS D)", "num")]
     head = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in cols)
     trs = []
+    wcell = lambda t: f'<td>{where_bar(tl_by[t])}</td>' if t in tl_by else ('<td><span class=muted>—</span></td>'  # noqa: E731
+                                                                            if tl_by else "")
     for r in comp.itertuples():
+        if str(getattr(r, "only", "")) == "outcomes":  # a test name without a single number
+            trs.append(f'<tr data-text="{E(str(r.test).lower())}"><td class="mono">{E(str(r.test))}</td>'
+                       f'<td colspan="2" class="muted">no numbers: outcome texts / pos-neg</td>'
+                       f'<td class="num"></td><td class="num"></td><td class="num"></td>{wcell(str(r.test))}'
+                       f'<td colspan="6"></td></tr>')
+            continue
         if not num(r.people):  # the pooled row
             trs.append(f'<tr class="pinned"><td colspan="3">{E(r.test)}: each covers too few people to show alone</td>'
                        f'<td class="num"></td>{count_td(r.rows)}<td class="num">{r.pct_rows:.1f}%</td>'
-                       f'<td colspan="6"></td></tr>')
+                       f'{"<td></td>" if tl_by else ""}<td colspan="6"></td></tr>')
             continue
         ks = "" if not num(r.ks_d) else (f'<span class="chip crit">yes · {float(r.ks_d):.2f}</span>'
                                           if r.differs == "yes" else f"{float(r.ks_d):.2f}")
         trs.append(
             f'<tr data-text="{E((r.test + " " + r.unit).lower())}"><td class="mono">{E(r.test)}</td>'
             f'<td class="mono">{E(r.unit)}</td><td class="mono">{E(r.h_unit)}</td>{count_td(r.people)}{count_td(r.rows)}'
-            f'<td class="num" data-sort="{r.pct_rows}">{r.pct_rows:.1f}%</td>'
+            f'<td class="num" data-sort="{r.pct_rows}">{r.pct_rows:.1f}%</td>{wcell(r.test)}'
             f'<td class="num" data-sort="{r.median if num(r.median) else ""}">{fnum(float(r.median)) if num(r.median) else pct_s(None)}</td>'
             f'<td class="num" data-sort="{r.with_ref_pct if num(r.with_ref_pct) else ""}">{pct_s(r.with_ref_pct, 0)}</td>'
             f'<td class="num">{E(r.typical_range) if isinstance(r.typical_range, str) else ""}</td>'
@@ -1533,11 +1830,13 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
   the rest of the concept's (0: the same, 1: no overlap); a high D with few rows flagged points to another analyte or
   specimen mapped here, which the scale checks miss.</p>
 </section>
+{where_html}
 {audit_html}
 </div>
 <div id="panel-sp" class="panel" hidden>
 {concept_region_map(clabs, lab_region)}
 {labs_html}
+{sp_where}
 <section><h2>Report</h2><div class="cards">{labs}</div></section>
 {sp_html}
 </div></div>
@@ -2646,13 +2945,17 @@ def stage_site(args, omops):
         s["omop"] = str(int(s["omop"]))
         for k in ("name", "quantity", "h_unit", "sp_flag_kinds"):
             s[k] = "" if not isinstance(s[k], str) else s[k]
-        if int(s["rows"]) < args.min_rows:
+        if int(s["rows_all"] if num(s.get("rows_all")) else s["rows"]) < args.min_rows:
             continue
         o = s["omop"]
         comp, years = (read_tsv(d / f"{n}.tsv") for n in ("composition", "years"))
         comp["test"] = comp["test"].astype(str)
         comp["unit"] = comp["unit"].fillna("").astype(str)
-        s["_tests"] = list(comp.loc[comp["people"].notna(), "test"])
+        for c in ("people", "rows", "pct_rows", "median", "with_ref_pct", "typical_range", "outcome_hl_pct",
+                  "audit_flagged_pct", "ks_d", "differs", "only"):  # an outcome-only concept: test names only
+            if c not in comp.columns:
+                comp[c] = np.nan
+        s["_tests"] = list(comp.loc[comp["people"].notna() | (comp["only"].astype(str) == "outcomes"), "test"])
         files = [(k, Path(p)) for k, p in meta["files"] if Path(p).exists()]
         fdir = part / "omop" / o
         fdir.mkdir()
@@ -2672,7 +2975,9 @@ def stage_site(args, omops):
             for r in clabs.itertuples():
                 lab_conc.setdefault(r.lab_id, []).append((o, s["name"], float(r.pct_concept), float(r.ratio),
                                                           getattr(r, "rows", None)))
-        for n, pub in (("composition", "composition"), ("years", "years"), ("labs", "service_providers")):
+        for n, pub in (("composition", "composition"), ("years", "years"), ("labs", "service_providers"),
+                       ("locations", "where_results_are"), ("outcome_values", "outcome_texts_posneg"),
+                       ("test_locations", "where_by_test"), ("sp_locations", "where_by_service_provider")):
             if (d / f"{n}.tsv").exists():
                 shutil.copy2(d / f"{n}.tsv", fdir / f"{pub}.tsv")
         verdicts = read_tsv(fdir / f"omop_{o}_ref_audit_verdicts.tsv") if (fdir / f"omop_{o}_ref_audit_verdicts.tsv").exists() else None

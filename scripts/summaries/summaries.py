@@ -6,7 +6,7 @@ spelling MEASUREMENT_UNIT_POST_INJ), so the input must be the engine's main outp
 column). Missing values are written as '' in every table.
 
   [out] summaryTest          TEST_NAME, MEASUREMENT_UNIT, n_records, n_subjects
-  [out] summaryUnitSource    ... unit_source (Source, PrimaryInjection, SecondaryCorrection; rows with a final unit)
+  [out] summaryUnitSource    ... unit_source (Source, PrimaryInjection; rows with a post-injection unit)
   [out] summaryValuesSource  ... value_source (Source, Extracted, QCOut; rows with a value)
   [out] summaryValues        TEST_NAME, MEASUREMENT_UNIT, n_subjects, n_records (both per decile: total // 10),
                              decile (0.1 .. 0.9), decile_MEASUREMENT_VALUE (smallest value with >= decile of the records
@@ -24,7 +24,9 @@ Each file is rebuilt when missing, older than the input, or with --force; --test
 
 Usage
 -----
-  python3 scripts/summaries/summaries.py --input <engine_output>.parquet [--test]
+  python3 scripts/summaries/summaries.py [--input <engine_output>.parquet] [--test]
+
+--input defaults to the most recent engine run in /mnt/disks/data/kanta/engine (latest date in the folder name).
 """
 import argparse, os, time
 from pathlib import Path
@@ -33,7 +35,6 @@ import duckdb
 # short name -> (engine output column, release column)
 COLUMNS = {
     'f': ('FINNGENID', 'FINNGENID'), 'test_name': ('TEST_NAME_ABBREVIATION', 'TEST_NAME'),
-    'unit': ('MEASUREMENT_UNIT', 'MEASUREMENT_UNIT_CLEANED'),
     'unit_post_inj': ('cleaned-post-inj::MEASUREMENT_UNIT', 'MEASUREMENT_UNIT_POST_INJ'),
     'unit_pre_inj': ('cleaned-pre-inj::MEASUREMENT_UNIT', 'MEASUREMENT_UNIT_PRE_INJ'),
     'unit_extracted': ('IS_UNIT_EXTRACTED', 'IS_UNIT_EXTRACTED'),
@@ -44,10 +45,22 @@ COLUMNS = {
     'ref_high': ('REFERENCE_RANGE_UPPER_VALUE', 'REFERENCE_RANGE_HIGH_VALUE'),
 }
 TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'Reference')
+ENGINE_DIR = Path('/mnt/disks/data/kanta/engine')
+
+
+def latest_engine_output(engine_dir=ENGINE_DIR):
+    """Most recent engine output: runs sit in <engine_dir>/<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet; the one
+    with the latest date in its folder name (ties: the newest file), or None if there is none."""
+    runs = [(d.name[-10:], (d / f'{d.name}.parquet').stat().st_mtime, d / f'{d.name}.parquet')
+            for d in engine_dir.glob('*_[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]') if (d / f'{d.name}.parquet').is_file()]
+    return max(runs)[2] if runs else None
+
 
 RAM_GB = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-ap.add_argument('--input', required=True, type=Path, help="Engine output parquet (needs the post-injection unit)")
+ap.add_argument('--input', type=Path, default=latest_engine_output(),
+                help="Engine output parquet (needs the post-injection unit) "
+                     f"(default: the most recent run in {ENGINE_DIR}, now %(default)s)")
 ap.add_argument('--out', type=Path, default=Path('/mnt/disks/data/kanta/javier_counts'),
                 help="Exportable summary tables (default: /mnt/disks/data/kanta/javier_counts)")
 ap.add_argument('--out-cache', type=Path, default=Path('/mnt/disks/data/kanta/tmp/summaries'),
@@ -62,6 +75,8 @@ ap.add_argument('--threads', type=int, default=min(8, os.cpu_count() or 1), help
 ap.add_argument('--test', action='store_true', help="Build from a fixed sample of people (see --test-every); names get a _test suffix")
 ap.add_argument('--test-every', type=int, default=30, help="--test keeps 1 in this many people (default: 30)")
 args = ap.parse_args()
+if args.input is None:
+    raise SystemExit(f"No engine run found in {ENGINE_DIR}: pass --input")
 args.out.mkdir(parents=True, exist_ok=True)
 TMP = args.out_cache / 'duckdb'
 TMP.mkdir(parents=True, exist_ok=True)
@@ -120,9 +135,8 @@ test = f"trim(cast({col('test_name')} as varchar))"
 unit = s('unit_post_inj')
 person = f"hash({s('f')})"
 v = num('v')
-unit_source = f"""case when {s('unit')} is null then null
-                       when {s('unit')} is distinct from {s('unit_post_inj')} then 'SecondaryCorrection'
-                       when {s('unit_post_inj')} is distinct from {s('unit_pre_inj')} then 'PrimaryInjection'
+unit_source = f"""case when {unit} is null then null
+                       when {unit} is distinct from {s('unit_pre_inj')} then 'PrimaryInjection'
                        when {flag('unit_extracted')} then 'PrimaryInjection'
                        else 'Source' end"""
 value_source = f"""case when {v} is null then null when try_cast({s('qc_pass')} as tinyint) = 0 then 'QCOut'
@@ -144,7 +158,7 @@ def counts(keys, where='true', n_name='n_records'):
 TU = {'TEST_NAME': test, 'MEASUREMENT_UNIT': unit}
 deps = [args.input]
 build(F['Test'], deps, counts(TU), TSV)
-build(F['UnitSource'], deps, counts(TU | {'unit_source': unit_source}, f"{s('unit')} is not null"), TSV)
+build(F['UnitSource'], deps, counts(TU | {'unit_source': unit_source}, f"{unit} is not null"), TSV)
 build(F['ValuesSource'], deps, counts(TU | {'value_source': value_source}, f"{v} is not null"), TSV)
 build(F['Outcomes'], deps, counts(TU | {'TEST_OUTCOME': s('outcome')}, f"{s('outcome')} is not null", 'n_TEST_OUTCOME'), TSV)
 
