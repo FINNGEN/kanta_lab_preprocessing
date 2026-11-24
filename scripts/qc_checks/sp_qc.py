@@ -9,7 +9,7 @@ Service-provider (SP) and time QC for OMOP concepts: which labs, and when, devia
              note, hashed person, year, month, sex, age, harmonized and raw value, the unit before injection,
              extracted, decimals, QC pass, TEST_OUTCOME, numeric reference limits, range source). The OMOPs not cached
              yet are extracted together, in one pass over the input (duckdb, a partitioned write: no sort); the cache
-             is dropped when the input file changes (size or mtime) or with --force. Units and harmonization are
+             is dropped when the input file changes (size or mtime) or with --force-rows. Units and harmonization are
              omop_ref_audit.py's job; here they only show up as cause hints.
 
 Per OMOP (cached under --cache/omop=<id>/, rebuilt when its rows change or the parameters do):
@@ -107,6 +107,7 @@ import re
 import shutil
 import sys
 import time
+_T_START = time.perf_counter()  # the imports below (duckdb, matplotlib, pandas) are timed
 import traceback
 from pathlib import Path
 
@@ -195,7 +196,72 @@ KIND_COLOR = {"step": "#d03b3b", "episode": "#ec835a", "shift": "#fab219", "rang
               "person_jump": "#8f8e86", "qc_fail": "#52514e", "outcome": "#1baf7a", "range_change": "#86b6ef",
               "location_shift": "#eb6834", "pos_rate": "#008300"}
 
+
+class Stages:
+    """Wall time per stage of a run (always on: a few perf_counter calls), reported at the end; with --profile also a
+    cProfile of the whole run. `with STAGES("detect raw"): ...` adds the block's time to that stage."""
+
+    def __init__(self):
+        self.t, self.n = {}, {}
+
+    def add(self, name, sec):
+        self.t[name] = self.t.get(name, 0.0) + sec
+        self.n[name] = self.n.get(name, 0) + 1
+
+    def __call__(self, name):
+        stages = self
+
+        class _Block:
+            def __enter__(self):
+                self.s = time.perf_counter()
+
+            def __exit__(self, *exc):
+                stages.add(name, time.perf_counter() - self.s)
+        return _Block()
+
+    def report(self, what):
+        tot = time.perf_counter() - _T_START
+        lines = [f"Time per stage ({what}; {tot:.1f}s in all, from the start of the imports):"]
+        for k, v in sorted(self.t.items(), key=lambda kv: -kv[1]):
+            lines.append(f"  {k:<34} {v:8.1f}s {100 * v / tot:5.1f}%" + (f"  ({self.n[k]}x)" if self.n[k] > 1 else ""))
+        print("\n".join(lines), flush=True)
+
+
+STAGES = Stages()
+
+
+def start_profile(args):
+    """--profile: a cProfile of the whole run (stopped and reported by end_profile)."""
+    if not getattr(args, "profile", False):
+        return None
+    import cProfile
+    pr = cProfile.Profile()
+    pr.enable()
+    return pr
+
+
+def end_profile(pr, args, name):
+    """The stage table; with --profile the 25 functions with the most own time and the 25 with the most cumulative
+    time, and the raw profile in --cache/profile/<name>_<time>.prof (snakeviz / pstats)."""
+    STAGES.report(name)
+    if pr is None:
+        return
+    import io
+    import pstats
+    pr.disable()
+    d = Path(args.cache) / "profile"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f"{name}_{time.strftime('%Y%m%d_%H%M%S')}.prof"
+    pr.dump_stats(f)
+    for key in ("tottime", "cumulative"):
+        out = io.StringIO()
+        pstats.Stats(pr, stream=out).strip_dirs().sort_stats(key).print_stats(25)
+        print(f"\nProfile, by {key} (top 25):\n" + "\n".join(out.getvalue().splitlines()[6:]), flush=True)
+    print(f"\nProfile saved: {f}", flush=True)
+
+
 t0 = time.time()
+STAGES.add("imports", time.perf_counter() - _T_START)
 
 
 def log(msg):
@@ -357,7 +423,7 @@ where {where} and ({num('v')} is not null or {num('v_raw')} is not null)"""
 def ensure_rows(omops, args, con):
     """The rows of `omops` (None: every OMOP) from --input, cached per OMOP under --cache/rows_<input name>/omop=<id>/.
     The OMOPs not cached yet are extracted together in one pass over the input (a partitioned write, no sort); the
-    cache is dropped and rebuilt when the input file changes (size or mtime) or with --force. Returns the folder."""
+    cache is dropped and rebuilt when the input file changes (size or mtime) or with --force-rows (once). Returns the folder."""
     inp = Path(args.input).resolve()
     if not inp.is_file():
         raise SystemExit(f"{inp}: no such input file")
@@ -366,9 +432,12 @@ def ensure_rows(omops, args, con):
     st = inp.stat()
     want = {"version": BASE_VERSION, "input": str(inp), "input_size": st.st_size, "input_mtime": st.st_mtime}
     meta = json.loads(meta_p.read_text()) if meta_p.exists() else {}
-    if args.force or {k: meta.get(k) for k in want} != want:
+    drop = bool(getattr(args, "force_rows", False))
+    if drop:
+        args.force_rows = False  # at most once per run (ensure_rows is called again, e.g. by the outcome caches)
+    if drop or {k: meta.get(k) for k in want} != want:
         if root.exists():
-            log(f"Rows: {'--force' if args.force else 'the input changed'}: dropping the cached rows in {root}")
+            log(f"Rows: {'--force-rows' if drop else 'the input changed'}: dropping the cached rows in {root}")
             shutil.rmtree(root)
         meta = dict(want, empty=[], all=False)
     root.mkdir(parents=True, exist_ok=True)
@@ -812,9 +881,10 @@ def add_people(target, src, keys, cols, prefix="P_"):
 
 
 def merge_sketch(df, keys, col="p"):
-    """One merged sketch per `keys`: the SKETCH smallest distinct persons."""
-    e = _explode(df, keys, col).sort_values(col)
-    return e.groupby(keys)[col].apply(lambda s: list(s.head(SKETCH)))
+    """One merged sketch per `keys`: the SKETCH smallest distinct persons (vectorised: no Python call per group)."""
+    e = _explode(df, keys, col).sort_values(col, kind="stable")
+    e = e[e.groupby(keys, sort=False).cumcount() < SKETCH]
+    return e.groupby(keys)[col].agg(list)
 
 
 def has_ids(s):
@@ -2016,9 +2086,11 @@ def page_values_multi(pdf, title, subtitle, order, runs, vol, h_unit, args):
 def report_locations(omop, title, lt, fdf, labels, args, path):
     """The PDF of a concept without numbers to check (e.g. a pos / neg test): where its results are, by lab, and the
     location / pos-rate flags."""
-    with PdfPages(path) as pdf:
+    tmp = Path(str(path) + ".part")
+    with STAGES("pdf (outcome-only concept)"), PdfPages(tmp) as pdf:
         page_locations(pdf, title, lt, labels, args, 1)
         pages_flags(pdf, title, fdf, args, first_page=2)
+    os.replace(tmp, path)
     log(f"Wrote {path}")
 
 
@@ -2029,18 +2101,29 @@ def report_multi(omop, title, runs, args, path, h_unit=None, raw=None, lt=None, 
     top, dev, vol = pick_value_labs_multi(runs, args)
     raw = raw or runs.get("raw")
     what = " and ".join(["its raw values"] + [f"as {RUN[s]['tag']}" for s in runs if s != "raw"])
-    with PdfPages(path) as pdf:
-        page_values_multi(pdf, title, f"Page 1: the {len(top)} labs with the most rows; each with {what} "
-                          f"(multiples of its own upper / lower reference limit)", top, runs, vol, h_unit, args)
-        page_values_multi(pdf, title, f"Page 2: the {len(dev)} most deviating other labs (largest yearly median vs "
-                          f"national, in any of the rows; >= {args.min_dev_rows} rows)", dev, runs, vol, h_unit, args)
-        page_ranges(pdf, title, raw["ranges"], ref_src_share(raw["dims"]), h_unit, args, raw.get("rng"))
-        page_timing(pdf, title, top, raw, args)
+    tmp = Path(str(path) + ".part")  # renamed when complete: a stopped job leaves no PDF that looks done
+    pdf_ = PdfPages(tmp)
+    with pdf_ as pdf:
+        with STAGES("pdf p1-2 values"):
+            page_values_multi(pdf, title, f"Page 1: the {len(top)} labs with the most rows; each with {what} "
+                              f"(multiples of its own upper / lower reference limit)", top, runs, vol, h_unit, args)
+            page_values_multi(pdf, title, f"Page 2: the {len(dev)} most deviating other labs (largest yearly median "
+                              f"vs national, in any of the rows; >= {args.min_dev_rows} rows)", dev, runs, vol, h_unit,
+                              args)
+        with STAGES("pdf p3 ranges"):
+            page_ranges(pdf, title, raw["ranges"], ref_src_share(raw["dims"]), h_unit, args, raw.get("rng"))
+        with STAGES("pdf p4 timing"):
+            page_timing(pdf, title, top, raw, args)
         if lt is not None:
-            page_locations(pdf, title, lt, labels, args, 5)
-        parts = [runs[s]["fdf"].assign(values=RUN[s]["tag"]) for s in runs]  # range flags: raw run only
-        pages_flags(pdf, title, pd.concat(parts, ignore_index=True).sort_values("rank", ascending=False), args,
-                    first_page=6 if lt is not None else 5)
+            with STAGES("pdf p5 locations"):
+                page_locations(pdf, title, lt, labels, args, 5)
+        with STAGES("pdf flags pages"):
+            parts = [runs[s]["fdf"].assign(values=RUN[s]["tag"]) for s in runs]  # range flags: raw run only
+            pages_flags(pdf, title, pd.concat(parts, ignore_index=True).sort_values("rank", ascending=False), args,
+                        first_page=6 if lt is not None else 5)
+        close = time.perf_counter()
+    STAGES.add("pdf write (close)", time.perf_counter() - close)
+    os.replace(tmp, path)
     log(f"Wrote {path}")
 
 
@@ -2189,21 +2272,35 @@ def share_cells(c, keys, top=None):
     """Shares within each `keys` group of cells (n, p sketch): a group is published (pub) when it covers >= MIN_N
     people; a cell's share when it and the rest of its group are each nobody or >= MIN_N people (and, with `top`, it is
     among the group's `top` largest), then secondary suppression within the group (the hidden cells together nobody or
-    >= MIN_N people), so that no hidden share is 100 minus the shown ones."""
-    out = []
-    for _, g in c.groupby(keys, sort=False) if keys else [(None, c)]:
-        g = g.sort_values("n", ascending=False).reset_index(drop=True)
-        sets = [pset([x]) for x in g["p"]]
-        tot = g["n"].sum()
-        if len(set().union(*sets)) < MIN_N:
-            out.append(g.assign(ok=False, pct=np.nan, pub=False))
-            continue
-        ok = [bool(share_ok(g["n"].iloc[i], len(sets[i]), tot - g["n"].iloc[i],
-                            len(set().union(*(sets[:i] + sets[i + 1:]))))) and (top is None or i < top)
-              for i in range(len(g))]
-        out.append(g.assign(ok=suppress_group(g[["n", "p"]], np.array(ok, dtype=bool)), pct=100 * g["n"] / tot,
-                            pub=True))
-    return pd.concat(out, ignore_index=True) if out else c.assign(ok=False, pct=np.nan, pub=False)
+    >= MIN_N people), so that no hidden share is 100 minus the shown ones. Vectorised over all groups at once: the
+    people of a cell's rest are the group's people less those in no other cell of the group; only the groups that need
+    secondary suppression go through suppress_group one by one."""
+    if c.empty:
+        return c.assign(ok=False, pct=np.nan, pub=False)
+    c = c.copy()
+    c["_g"] = c.groupby(keys, sort=False).ngroup() if keys else 0
+    c = c.sort_values(["_g", "n"], ascending=[True, False], kind="stable").reset_index(drop=True)
+    c["_i"] = np.arange(len(c))
+    e = c[["_g", "_i", "p"]].explode("p")
+    e = e[e["p"].notna()].astype({"p": "uint64"}).drop_duplicates(["_i", "p"])
+    e["k"] = e.groupby(["_g", "p"])["_i"].transform("size")  # in how many cells of its group a person is
+    n_cell = e.groupby("_i").size().reindex(c["_i"], fill_value=0).to_numpy()
+    n_group = e.drop_duplicates(["_g", "p"]).groupby("_g").size().reindex(c["_g"], fill_value=0).to_numpy()
+    only_here = e[e["k"] == 1].groupby("_i").size().reindex(c["_i"], fill_value=0).to_numpy()
+    tot = c.groupby("_g")["n"].transform("sum").to_numpy()
+    pub = n_group >= MIN_N
+    rank = c.groupby("_g").cumcount().to_numpy()
+    ok = pub & share_ok(c["n"], n_cell, tot - c["n"].to_numpy(), n_group - only_here) & \
+        (True if top is None else rank < top)
+    ok = np.asarray(ok, dtype=bool)
+    # secondary suppression, only where the hidden cells of a published group cover 1..MIN_N-1 people
+    hid = e[~ok[e["_i"].to_numpy()]].drop_duplicates(["_g", "p"]).groupby("_g").size()
+    hid_n = c.loc[~ok].groupby("_g")["n"].sum()
+    need = [g for g in hid_n.index if hid_n[g] > 0 and hid.get(g, 0) < MIN_N and pub[c["_g"].to_numpy() == g].any()]
+    for g in need:
+        ix = np.flatnonzero(c["_g"].to_numpy() == g)
+        ok[ix] = suppress_group(c.iloc[ix][["n", "p"]].reset_index(drop=True), ok[ix])
+    return c.assign(ok=ok, pct=100 * c["n"] / tot, pub=pub).drop(columns=["_g", "_i"])
 
 
 def location_tables(loc):
@@ -2655,7 +2752,11 @@ def build_parser():
     p.add_argument("--names", type=Path, default=names, help="Usagi mapping (concept names)")
     p.add_argument("--out", type=Path, default=OUT, help="Report folder")
     p.add_argument("--cache", type=Path, default=CACHE, help="The extracted rows and the aggregates, per OMOP")
-    p.add_argument("--force", action="store_true", help="Re-extract the rows and rebuild the aggregates")
+    p.add_argument("--force", action="store_true",
+                   help="Rebuild these OMOPs' aggregates (not the shared row cache: see --force-rows)")
+    p.add_argument("--force-rows", action="store_true",
+                   help="Drop and re-extract the whole shared row cache (every OMOP's rows, and the outcome caches; "
+                        "both scripts use it): only when the cached rows are wrong, e.g. after a change to the extraction")
     p.add_argument("--scale", choices=["all", "raw", "uln", "lln"], default="all",
                    help="Values as they are, or as multiples of each row's own upper (uln) / lower (lln) reference "
                         "limit (assay differences drop out; rows without that limit are left out). Outputs get _uln / "
@@ -2699,6 +2800,9 @@ def build_parser():
                         "between two consecutive years")
     p.add_argument("--pos-x", type=float, default=2.0,
                    help="pos_rate: a lab's %% positive at least this many times national (or under 1 / this)")
+    p.add_argument("--profile", action="store_true",
+                   help="Also profile the run (cProfile): the top functions at the end, the raw profile in --cache/profile/ "
+                        "(the time per stage is always reported)")
     p.add_argument("--prepare", action="store_true",
                    help="Only fill the row cache (and the SP names) for the selected OMOPs, print them on an "
                         "'OMOPS ...' line and stop (run_qc_all.sh then runs one job per OMOP in parallel)")
@@ -2709,6 +2813,7 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
+    prof = start_profile(args)
     global MIN_N
     MIN_N = args.min_n
     args.out.mkdir(parents=True, exist_ok=True)
@@ -2733,26 +2838,35 @@ def main():
     if args.all:  # every row counts, as in omop_ref_audit.py (a concept of outcome texts or pos / neg too)
         c = outcome_counts(args, con).groupby("omop", as_index=False)["n"].sum()
         omops = [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values("n", ascending=False)["omop"]]
-    rows = ensure_rows(omops, args, con)
+    with STAGES("rows (cache check / extraction)"):
+        rows = ensure_rows(omops, args, con)
     # where the results are, per OMOP x lab x year (every row): built once here, not by each parallel job
-    loc_path = outcome_counts(args, con, by_sp=True)
+    with STAGES("outcome caches"):
+        loc_path = outcome_counts(args, con, by_sp=True)
     if args.prepare:  # the row cache (and the names) only, for run_qc_all.sh's parallel single-OMOP jobs
-        outcome_counts(args, con)  # omop_ref_audit.py's "where the results are", built once, not by each parallel job
+        oc = outcome_counts(args, con)  # omop_ref_audit.py's "where the results are": built once, not by each job
+        n = oc.groupby("omop")["n"].sum()
+        # each OMOP's rows (every row), for run_qc_all.sh's ETA: the jobs' run time follows their rows, not their count
+        print("OMOP_ROWS " + " ".join(f"{o}:{int(n.get(int(o), 0))}" for o in omops), flush=True)
         print("OMOPS " + " ".join(omops), flush=True)
+        end_profile(prof, args, "sp_qc_prepare")
         return
-    labels = load_labels(args, rows)
+    with STAGES("names"):
+        labels = load_labels(args, rows)
     log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out}")
     scales = ["raw", "uln", "lln"] if args.scale == "all" else [args.scale]
     def one(omop):
         name = concept_name(omop, args.names)
         res = {}
-        lt = location_tables(location_data(omop, loc_path, con))  # where the results are, by lab (every row)
-        lflags = location_flags(omop, lt, args)
+        with STAGES("locations (by lab)"):
+            lt = location_tables(location_data(omop, loc_path, con))  # where the results are, by lab (every row)
+            lflags = location_flags(omop, lt, args)
         # the raw run always comes first: its row counts gate the scaled runs' (rows without that limit), and it
         # carries the ranges and the times; its outputs are written only when asked for
         for sc in ["raw"] + [x for x in scales if x != "raw"]:
             a = argparse.Namespace(**{**vars(args), "scale": sc})
-            data = build(omop, a, con, rows)
+            with STAGES(f"build {sc} (aggregates)"):
+                data = build(omop, a, con, rows)
             if data is None:
                 continue
             labels.add_orgs(data["orgs"])
@@ -2760,8 +2874,9 @@ def main():
             data["rng"] = r.assign(lhi=np.log10(r["hi_h"].astype(float)), llo=np.log10(r["lo_h"].astype(float)))
             if sc != "raw" and "raw" not in res:
                 continue  # no raw run to gate it against: nothing is shown
-            fdf, cy, ranges, nat, series, cs = detect(omop, data, a, labels,
-                                                      res["raw"]["cy"] if sc != "raw" else None)
+            with STAGES(f"detect {sc} (flags)"):
+                fdf, cy, ranges, nat, series, cs = detect(omop, data, a, labels,
+                                                          res["raw"]["cy"] if sc != "raw" else None)
             if lflags:  # as a likely cause of the value flags around them (every run); the flags themselves: raw
                 fdf = location_causes(fdf, lflags)
                 if sc == "raw":
@@ -2770,19 +2885,22 @@ def main():
             if sc == "raw" and not cy["pub"].any():
                 log(f"OMOP {omop}: no lab-year with at least {MIN_N} people: nothing to publish, skipped")
                 break
-            timing = timing_table(data, labels) if sc == "raw" else None
+            with STAGES("timing table"):
+                timing = timing_table(data, labels) if sc == "raw" else None
             res[sc] = {"fdf": fdf, "cy": cy, "cs": cs, "ranges": ranges, "vals": data["vals"], "dims": data["dims"],
                        "h_unit": data["meta"].get("h_unit"), "rng": data["rng"], "timing": timing}
             if sc not in scales:
                 continue
-            write_outputs(omop, fdf, cy, ranges, a, timing)
+            with STAGES("write TSVs"):
+                write_outputs(omop, fdf, cy, ranges, a, timing)
             counts = fdf["kind"].value_counts()
             print(f"\nOMOP {omop}{' (' + sc + ')' if len(scales) > 1 else ''}: {len(fdf)} flags" + (
                 " (" + ", ".join(f"{k} {counts[k]}" for k in KINDS if k in counts.index) + ")" if len(fdf) else ""))
             if len(fdf):
                 print(markdown(fdf.head(args.print_rows), ["kind", "sp", "period", "rows", "effect_x", "detail",
                                                            "cause"]))
-        write_locations(omop, lt, labels, args)
+        with STAGES("write TSVs"):
+            write_locations(omop, lt, labels, args)
         if not any(sc in res for sc in scales):
             if has_locations(lt, lflags):  # no numbers to check (e.g. a pos / neg test): where the results are only
                 fdf = flag_frame(lflags, labels)
@@ -2825,6 +2943,7 @@ def main():
             log(f"OMOP {omop}: FAILED, skipped:\n{traceback.format_exc()}")
     if failed:
         log(f"{len(failed)} OMOP(s) failed: {', '.join(failed)} (tracebacks above)")
+    end_profile(prof, args, "sp_qc_" + (omops[0] if len(omops) == 1 else f"{len(omops)}omops"))
 
 if __name__ == "__main__":
     main()

@@ -966,9 +966,13 @@ def report_outcomes(out, title, path):
     fig.suptitle(title, fontsize=14, fontweight="bold", color=INK, x=0.04, y=0.97, ha="left")
     fig.text(0.04, 0.88, f"no numeric rows to check the units and ranges of: where the results are only   ·   every "
              f"slice and bar covers >= {S.MIN_N} people (smaller ones pooled)", fontsize=9, color=MUTED, ha="left")
-    fig.savefig(path, dpi=200, facecolor=SURFACE)
+    with S.STAGES("figure: png (200 dpi)"):  # temporary names, renamed when complete (no half-written report)
+        fig.savefig(str(path) + ".part", dpi=200, facecolor=SURFACE, format="png")
+        os.replace(str(path) + ".part", path)
     pdf = str(path)[:-4] + ".pdf"
-    fig.savefig(pdf, facecolor=SURFACE)
+    with S.STAGES("figure: pdf"):
+        fig.savefig(pdf + ".part", facecolor=SURFACE, format="pdf")
+        os.replace(pdf + ".part", pdf)
     plt.close(fig)
     log(f"Wrote {path} and {pdf}")
 
@@ -1038,9 +1042,13 @@ def report(tables, meta, args, title, path):
              f"value vs range x{10 ** tol_vr:.2g}   ·   every group, bin and point covers >= {S.MIN_N} people "
              f"(histogram bins pooled with their neighbours)",
              fontsize=9, color=MUTED, ha="left", va="top")
-    fig.savefig(path, dpi=200, facecolor=SURFACE)
+    with S.STAGES("figure: png (200 dpi)"):  # temporary names, renamed when complete (no half-written report)
+        fig.savefig(str(path) + ".part", dpi=200, facecolor=SURFACE, format="png")
+        os.replace(str(path) + ".part", path)
     pdf = str(path)[:-4] + ".pdf"  # the same figure as vectors: sharp at any zoom
-    fig.savefig(pdf, facecolor=SURFACE)
+    with S.STAGES("figure: pdf"):
+        fig.savefig(pdf + ".part", facecolor=SURFACE, format="pdf")
+        os.replace(pdf + ".part", pdf)
     plt.close(fig)
     log(f"Wrote {path} and {pdf}")
 
@@ -1115,6 +1123,9 @@ def build_parser():
     p.add_argument("--skip-done", action="store_true",
                    help="Skip the OMOPs whose figure (PDF) is already in --out-dir and newer than their cached rows, "
                         "e.g. after lowering --min-rows; parameters and code changes are not checked")
+    p.add_argument("--profile", action="store_true",
+                   help="Also profile the run (cProfile): the top functions at the end, the raw profile in --cache/profile/ "
+                        "(the time per stage is always reported)")
     p.add_argument("--memory-limit", default=f"{int(S.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads")
     return p
@@ -1136,7 +1147,8 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
             log(f"OMOP {omop}: no cached tables in {cdir}: run without --plots-only first")
         return
     oc_all, oc_mtime = outcomes
-    out = outcome_tables(omop, oc_all[oc_all["omop"] == int(omop)], cdir, args, oc_mtime)
+    with S.STAGES("outcome tables"):
+        out = outcome_tables(omop, oc_all[oc_all["omop"] == int(omop)], cdir, args, oc_mtime)
     def outcomes_only(why):
         """No numeric check possible (no / too few numeric rows, or no canonical range): where the results are only,
         and none of an earlier run's numeric outputs left behind to be read with it."""
@@ -1153,7 +1165,8 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
         report_outcomes(out, title, f"{stem}.png")
 
     part = rows / f"omop={omop}"
-    g = build_groups(omop, part, cdir, con, args.force) if part.is_dir() else pd.DataFrame()
+    with S.STAGES("groups (from the rows)"):
+        g = build_groups(omop, part, cdir, con, args.force) if part.is_dir() else pd.DataFrame()
     if g.empty or npeople(g["p"]) < S.MIN_N:
         outcomes_only("no numeric rows of enough people to check")
         return
@@ -1163,20 +1176,24 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
     cands = candidate_units(args.conversion, omop, quantity, target)
     log(f"OMOP {omop} ({name or 'name not found'}): {quantity} in {target}; candidate units {cands}")
     try:
-        tables, meta = build_tables(omop, g, cands, target, args, cdir, (cdir / "groups.parquet").stat().st_mtime)
+        with S.STAGES("tables (analysis, gating)"):
+            tables, meta = build_tables(omop, g, cands, target, args, cdir, (cdir / "groups.parquet").stat().st_mtime)
     except SystemExit as e:  # e.g. a pos / neg concept with a few stray numbers: no canonical range
         if not out:
             raise
         outcomes_only(f"numeric checks not possible ({e})")
         return
-    write_tsvs(stem, tables)
-    write_outcome_tsvs(stem, out)
-    report({**tables, **out}, meta, args, title, f"{stem}.png")
+    with S.STAGES("write TSVs"):
+        write_tsvs(stem, tables)
+        write_outcome_tsvs(stem, out)
+    with S.STAGES("figure: all (draw + the png + pdf above)"):
+        report({**tables, **out}, meta, args, title, f"{stem}.png")
     print_summary(tables, meta)
 
 
 def main():
     args = build_parser().parse_args()
+    prof = S.start_profile(args)
     S.MIN_N = args.min_n
     omops = ([args.omop_id] if args.omop_id else []) + [x for o in args.omop for x in o.split(",") if x.strip()]
     omops = list(dict.fromkeys(o.strip() for o in omops))
@@ -1197,12 +1214,14 @@ def main():
     log(f"Input: {args.input}")
     # the shared row cache (sp_qc.py's): --force here rebuilds this script's groups and tables, not the rows
     rargs = argparse.Namespace(input=args.input, cache=args.cache, force=False, extract_batch=args.extract_batch)
-    oc = S.outcome_counts(rargs, con) if not args.plots_only else None  # every row: where the results are
+    with S.STAGES("outcome caches"):
+        oc = S.outcome_counts(rargs, con) if not args.plots_only else None  # every row: where the results are
     if args.all:  # every row counts (a concept of pos / neg results has few numbers but is audited too)
         c = oc.groupby("omop", as_index=False)["n"].sum()
         omops = list(dict.fromkeys(omops + [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values(
             "n", ascending=False)["omop"]]))
-    rows = S.ensure_rows(omops, rargs, con) if not args.plots_only else None
+    with S.STAGES("rows (cache check / extraction)"):
+        rows = S.ensure_rows(omops, rargs, con) if not args.plots_only else None
     outcomes = (oc, (S.ensure_rows([], rargs, con) / S.OUTCOMES).stat().st_mtime) if oc is not None else (None, None)
     log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out_dir}")
     failed = []
@@ -1226,6 +1245,7 @@ def main():
             log(f"OMOP {omop}: FAILED, skipped:\n{traceback.format_exc()}")
     if failed:
         log(f"{len(failed)} OMOP(s) failed: {', '.join(failed)} (tracebacks above)")
+    S.end_profile(prof, args, "audit_" + (omops[0] if len(omops) == 1 else f"{len(omops)}omops"))
 
 
 if __name__ == "__main__":

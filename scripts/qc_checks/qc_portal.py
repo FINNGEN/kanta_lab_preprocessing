@@ -65,7 +65,7 @@ BELOW = S.BELOW
 S.MIN_N = MIN_N
 TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
 SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p11"  # p11: where the results are (every row; outcome-only concepts)
+VERSION = "p12"  # p12: + each lab's share of the concept's rows (where the results are, by lab)
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -258,8 +258,38 @@ def outcome_tables(omop, args, files, ids):
             out["test_locations"] = A.test_locations_wide(out["test_locations"])
     spl = next((p for k, p in files if k == "sp" and p.name == f"sp_qc_{omop}_locations.tsv"), None)
     if spl is not None:
-        out["sp_locations"] = relabel(pd.read_csv(spl, sep="\t", dtype=str, keep_default_na=False), ids)
+        out["sp_locations"] = add_lab_share(omop, args, relabel(pd.read_csv(spl, sep="\t", dtype=str,
+                                                                        keep_default_na=False), ids), ids)
     return out
+
+
+def add_lab_share(omop, args, spl, ids):
+    """sp_qc's per-lab locations + each lab's share of the concept's rows (every row; pct_of_concept, lab rows only),
+    from sp_qc's cached outcomes_sp_year.parquet: a lab's rows over its years with >= MIN_N people, as % of the same
+    over the labs listed (the labs sp_qc publishes, >= MIN_N people). A share, no counts."""
+    root = args.cache / f"rows_{Path(args.input).stem}"
+    path = root / S.OUTCOMES_SP
+    spl = spl.copy()
+    spl["pct_of_concept"] = ""
+    if not path.exists() or ids is None or not len(ids):
+        return spl
+    d = pd.read_parquet(path, filters=[("omop", "==", int(omop))])
+    d = d[d["k_sp"].notna() & d["year"].notna()]
+    if d.empty:
+        return spl
+    ly = d.groupby(["k_sp", "year"], as_index=False)["n"].sum()
+    ly["p"] = S.merge_sketch(d, ["k_sp", "year"]).reindex(pd.MultiIndex.from_frame(ly[["k_sp", "year"]])).to_numpy()
+    ly = ly[[npeople([x]) >= MIN_N for x in ly["p"]]]  # the lab-years sp_qc publishes
+    label_of = dict(zip(ids["k_sp"], ids["label"]))
+    per = ly.groupby("k_sp")["n"].sum()
+    per.index = [label_of.get(k, S.Labels().sp(k)) for k in per.index]
+    listed = spl[(spl["year"].astype(str) == "all") & (spl["sp"] != "all labs")]["sp"]
+    per = per[per.index.isin(set(listed))]
+    if per.sum() > 0:
+        pct = (100 * per / per.sum()).round(2)
+        m = (spl["year"].astype(str) == "all") & spl["sp"].isin(pct.index)
+        spl.loc[m, "pct_of_concept"] = spl.loc[m, "sp"].map(pct).astype(str)
+    return spl
 
 
 def outcome_summary(out, everyone):
@@ -756,6 +786,71 @@ def lab_limits(omop, args, ids, labels):
     return pd.DataFrame(out, columns=["label", "year", "sex", "limit", "value", "share"]).astype({"year": "Int64"})
 
 
+_TAB = {}  # the tables stage's shared context for its workers (set before forking)
+
+
+def _worker_con():
+    """This process's own duckdb connection (a forked worker must not use its parent's), with 1 / workers of the
+    memory limit and of the threads, its spill files in a folder of its own."""
+    if _TAB.get("con") is None or _TAB.get("pid") != os.getpid():
+        args, w = _TAB["args"], _TAB["workers"]
+        m = re.match(r"([0-9.]+)\s*([KMGT]?B)", str(args.memory_limit).upper())
+        mb = float(m.group(1)) * {"KB": 1 / 1024, "MB": 1, "GB": 1024, "TB": 1024 ** 2, "B": 1 / 1024 ** 2}[m.group(2)] \
+            if m else 4096
+        tmp = args.cache / "duckdb" / f"tables_{os.getpid()}"
+        tmp.mkdir(parents=True, exist_ok=True)
+        con = duckdb.connect()
+        con.sql(f"set memory_limit = '{max(256, int(mb / w))}MB'")
+        con.sql(f"set threads = {max(1, args.threads // w)}")
+        con.sql(f"set temp_directory = '{tmp}'")
+        con.sql("set preserve_insertion_order = false")
+        _TAB["con"], _TAB["pid"] = con, os.getpid()
+    return _TAB["con"]
+
+
+def _table_job(omop):
+    """One concept's tables (in a worker), cached: (omop, None) when kept, (omop, reason) when left out."""
+    args, root, ids, labs_mtime, everyone = (_TAB[k] for k in ("args", "root", "ids", "labs_mtime", "everyone"))
+    part = root / f"omop={omop}"
+    files = report_files(omop, args)
+    only = not part.is_dir()  # no rows with a value: the where-the-results-are part only (e.g. a pos / neg test)
+    if only and not (args.cache / "audit" / f"omop={omop}" / "outcomes.json").exists() and not any(
+            p.name == f"sp_qc_{omop}_locations.tsv" for _, p in files):
+        return omop, f"no cached rows in {root} (run sp_qc.py or omop_ref_audit.py with --omop {omop})"
+    tdir = args.tables / f"omop_{omop}"
+    want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": None if only else S.part_mtime(part),
+            "everyone": everyone.get(omop),
+            "input": str(Path(args.input).resolve()), "labs_mtime": labs_mtime,
+            "aux": {str(p): p.stat().st_mtime for p in [args.cache / "audit" / f"omop={omop}" / "tables.json",
+                                                         args.cache / "audit" / f"omop={omop}" / "outcomes.json",
+                                                         root / S.OUTCOMES_SP] +
+                    [args.cache / f"omop={omop}{x}" / "vals.parquet" for x in ("", "_uln", "_lln")] +
+                    [args.cache / f"omop={omop}" / "rng.parquet"] if p.exists()},
+            "files": {str(p): p.stat().st_mtime for _, p in files}}
+    meta_p = tdir / "meta.json"
+    if meta_p.exists() and not args.force and json.loads(meta_p.read_text()).get("want") == want:
+        return omop, json.loads(meta_p.read_text()).get("dropped")
+    con = _worker_con()
+    t = (outcome_only_tables(omop, args, files, ids, everyone.get(omop), con) if only
+         else omop_tables(omop, part, con, args, files, ids, everyone.get(omop)))
+    tdir.mkdir(parents=True, exist_ok=True)
+    for p in [*tdir.glob("*.tsv"), *tdir.glob("audit_meta.json")]:
+        p.unlink()
+    if t is None:
+        why = f"under {args.min_rows} rows or fewer than {MIN_N} people"
+        meta_p.write_text(json.dumps({"want": want, "dropped": why}, indent=1) + "\n")
+        return omop, why
+    for name, df in t.items():
+        if isinstance(df, dict):  # figure parameters (no counts)
+            (tdir / f"{name}.json").write_text(json.dumps(df, default=float) + "\n")
+        else:
+            S.publish_tsv(df, tdir / f"{name}.tsv", count_cols=COUNTS)
+    meta_p.write_text(json.dumps({"want": want, "files": [[k, str(p)] for k, p in files],
+                                  "release": Path(args.input).stem,
+                                  "built": time.strftime("%Y-%m-%d %H:%M")}, indent=1) + "\n")
+    return omop, None
+
+
 def stage_tables(args):
     omops = find_omops(args)
     log(f"Tables: {len(omops)} concept(s) with sp_qc / audit reports in {args.sp_dir} / {args.audit_dir}")
@@ -774,55 +869,27 @@ def stage_tables(args):
     pp_p = root / S.OMOP_PEOPLE  # rows and exact people per OMOP over every row (private: never published as such)
     everyone = ({str(r.omop): (int(r.rows), int(r.people)) for r in pd.read_parquet(pp_p).itertuples()}
                 if pp_p.exists() else {})
-    for omop in omops:
-        part = root / f"omop={omop}"
-        files = report_files(omop, args)
-        only = not part.is_dir()  # no rows with a value: the where-the-results-are part only (e.g. a pos / neg test)
-        if only and not (args.cache / "audit" / f"omop={omop}" / "outcomes.json").exists() and not any(
-                p.name == f"sp_qc_{omop}_locations.tsv" for _, p in files):
-            dropped[omop] = f"no cached rows in {root} (run sp_qc.py or omop_ref_audit.py with --omop {omop})"
-            continue
-        tdir = args.tables / f"omop_{omop}"
-        want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": None if only else S.part_mtime(part),
-                "everyone": everyone.get(omop),
-                "input": str(Path(args.input).resolve()), "labs_mtime": labs_mtime,
-                "aux": {str(p): p.stat().st_mtime for p in [args.cache / "audit" / f"omop={omop}" / "tables.json",
-                                                             args.cache / "audit" / f"omop={omop}" / "outcomes.json",
-                                                             root / S.OUTCOMES_SP] +
-                        [args.cache / f"omop={omop}{x}" / "vals.parquet" for x in ("", "_uln", "_lln")] +
-                        [args.cache / f"omop={omop}" / "rng.parquet"] if p.exists()},
-                "files": {str(p): p.stat().st_mtime for _, p in files}}
-        meta_p = tdir / "meta.json"
-        if meta_p.exists() and not args.force and json.loads(meta_p.read_text()).get("want") == want:
-            meta = json.loads(meta_p.read_text())
-            if meta.get("dropped"):
-                dropped[omop] = meta["dropped"]
-            else:
-                kept.append(omop)
-            continue
-        t = (outcome_only_tables(omop, args, files, ids, everyone.get(omop), con) if only
-             else omop_tables(omop, part, con, args, files, ids, everyone.get(omop)))
-        tdir.mkdir(parents=True, exist_ok=True)
-        for p in [*tdir.glob("*.tsv"), *tdir.glob("audit_meta.json")]:
-            p.unlink()
-        if t is None:
-            why = f"under {args.min_rows} rows or fewer than {MIN_N} people"
-            meta_p.write_text(json.dumps({"want": want, "dropped": why}, indent=1) + "\n")
+    # the concepts, --table-workers at a time (forked processes, each with its own duckdb connection and 1 / N of the
+    # memory and threads); each reads its own cached rows and writes its own folder
+    _TAB.update(args=args, root=root, ids=ids, labs_mtime=labs_mtime, everyone=everyone, con=None,
+                workers=max(1, min(args.table_workers, len(omops))))
+    bar = Progress("Tables: concepts", len(omops))
+    for oi, (omop, why) in enumerate(pool_map(_table_job, omops, args.table_workers, chunksize=1), 1):
+        bar.update(oi, f"OMOP {omop}")
+        if why is None:
+            kept.append(omop)
+        else:
             dropped[omop] = why
-            continue
-        for name, df in t.items():
-            if isinstance(df, dict):  # figure parameters (no counts)
-                (tdir / f"{name}.json").write_text(json.dumps(df, default=float) + "\n")
-            else:
-                S.publish_tsv(df, tdir / f"{name}.tsv", count_cols=COUNTS)
-        meta_p.write_text(json.dumps({"want": want, "files": [[k, str(p)] for k, p in files],
-                                      "release": Path(args.input).stem,
-                                      "built": time.strftime("%Y-%m-%d %H:%M")}, indent=1) + "\n")
-        kept.append(omop)
-        log(f"OMOP {omop}: tables -> {tdir}")
-    for o, why in dropped.items():
-        log(f"OMOP {o}: left out: {why}")
-    log(f"Tables: {len(kept)} concept(s) kept, {len(dropped)} left out")
+    bar.close()
+    for d in (args.cache / "duckdb").glob("tables_*"):  # the workers' spill folders
+        shutil.rmtree(d, ignore_errors=True)
+    if dropped:  # the reasons with their counts, and the full list in a file (OMOP ids and reasons, no counts)
+        lo = pd.DataFrame(sorted(dropped.items(), key=lambda kv: int(kv[0])), columns=["omop", "reason"])
+        lo.to_csv(args.tables / "left_out.tsv", sep="\t", index=False)
+        for why, g in lo.groupby("reason", sort=False):
+            log(f"Tables: {len(g)} concept(s) left out: {why} (e.g. OMOP {', '.join(g['omop'].head(3))})")
+    log(f"Tables: {len(kept)} concept(s) kept, {len(dropped)} left out" + (f" (list: {args.tables / 'left_out.tsv'})"
+                                                                            if dropped else ""))
     return kept
 
 
@@ -830,7 +897,12 @@ def stage_tables(args):
 # Site (from the tables only)
 # ---------------------------------------------------------------------------
 
-E = html.escape
+def E(x, quote=True):
+    """html.escape for anything read back from a table or a JSON: an empty value (None, NaN) is '', a number its text
+    (a TSV column with gaps comes back as floats: a NaN harmonized unit or concept name must not stop a page)."""
+    if x is None or (isinstance(x, float) and np.isnan(x)) or x is pd.NA:
+        return ""
+    return html.escape(x if isinstance(x, str) else str(x), quote=quote)
 
 
 def num(x):
@@ -1668,7 +1740,9 @@ def sp_where_html(spl, paged, ids_by_label):
     natp = pd.to_numeric(nat["pct_positive"], errors="coerce").iloc[0] if "pct_positive" in nat and len(nat) else np.nan
     has_pos = "pct_positive" in labs and pd.to_numeric(labs["pct_positive"], errors="coerce").notna().any() and pd.notna(natp)
     labs["num"] = pd.to_numeric(labs["pct_number"], errors="coerce")
-    labs = labs.sort_values("num", na_position="last")
+    labs["size"] = pd.to_numeric(labs["pct_of_concept"], errors="coerce") if "pct_of_concept" in labs else np.nan
+    has_size = bool(labs["size"].notna().any())
+    labs = labs.sort_values(["size", "num"], ascending=[False, True], na_position="last")
     has_tx = "main_texts" in labs and labs["main_texts"].map(lambda x: isinstance(x, str) and x != "").any()
     xmax = max(pd.to_numeric(labs["pct_positive"], errors="coerce").max() if has_pos else 0, natp if has_pos else 0, 1) * 1.05
     trs = []
@@ -1686,14 +1760,19 @@ def sp_where_html(spl, paged, ids_by_label):
             posc = (f'<td class="num" data-sort="{"" if pd.isna(pv) else pv}">'
                     f'{"" if pd.isna(pv) else f"{pv:.1f}%"}</td>') + posc
         mt = r.get("main_texts")
-        trs.append(f'<tr data-text="{E(str(r["sp"]).lower())}"><td>{name}</td><td>{where_bar(r)}</td>'
+        size = (f'<td class="num" data-sort="{r["size"]}">{r["size"]:.{2 if r["size"] < 1 else 1}f}%</td>'
+                if has_size and pd.notna(r["size"]) else '<td class="num"></td>' if has_size else "")
+        trs.append(f'<tr data-text="{E(str(r["sp"]).lower())}"><td>{name}</td>{size}'
+                   f'<td data-sort="{"" if pd.isna(pnum) else 100 - pnum}">{where_bar(r)}</td>'
                    f'<td class="num" data-sort="{"" if pd.isna(pnum) else pnum}">{pct_s(pnum, 0) if pd.notna(pnum) else pct_s(None)}</td>'
                    + (f'<td class="mono" style="white-space:normal">{E(mt) if isinstance(mt, str) else ""}</td>' if has_tx else "")
                    + f'{posc}</tr>')
-    head = ("<th>Service Provider</th><th>Where its results are</th><th class=\"num\">With a number</th>"
+    head = ("<th>Service Provider</th>" + ("<th class=\"num\">% of the concept&#39;s rows</th>" if has_size else "")
+            + "<th>Where its results are</th><th class=\"num\">With a number</th>"
             + ("<th>Main outcome texts</th>" if has_tx else "")
             + ("<th class=\"num\">% positive</th><th>vs all labs</th>" if has_pos else ""))
-    note = ("Per service provider over its shown years: the share of its rows with a number, an outcome text, pos / neg "
+    note = ("Per service provider over its shown years: its share of the concept&#39;s rows (every row, of the service "
+            "providers listed; largest first), the share of its rows with a number, an outcome text, pos / neg "
             "or nothing (hatched: hidden, too few people); its three main outcome texts (share of its text rows: labs "
             "differ in detection limits)" + (f"; % positive of its pos / neg results (bar) against all labs ({natp:.1f}%, "
                                              "dot): green higher, red lower" if has_pos else "") + ". From sp_qc.")
@@ -1820,6 +1899,7 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
 <section><h2>Composition <small>the test names and units merged into this concept</small></h2>
   <div class="charts wide">{year_svg(years)}</div>
   {timing_html(tim)}</section>
+{where_html}
 <section>
   <div class="controls"><input class="search" id="q" type="search" placeholder="Filter test names, units…" aria-label="Filter test names" data-search="comp"><span class="count" data-count="comp"></span></div>
   <div class="tablebox"><table class="sortable" id="comp"><thead><tr>{head}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
@@ -1830,7 +1910,6 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
   the rest of the concept's (0: the same, 1: no overlap); a high D with few rows flagged points to another analyte or
   specimen mapped here, which the scale checks miss.</p>
 </section>
-{where_html}
 {audit_html}
 </div>
 <div id="panel-sp" class="panel" hidden>
@@ -2488,7 +2567,7 @@ def audit_section(o, d, files):
         canon = " · ".join(f'{"all" if r.sex == "all" else r.sex + " " + r.age}: '
                            f'{fmt_lim(pd.to_numeric(r.lower, errors="coerce"), pd.to_numeric(r.upper, errors="coerce"))}'
                            for r in c.itertuples())
-    unit = E(meta.get("target") or "")
+    unit = E(meta["target"] if isinstance(meta.get("target"), str) else "")  # NaN in the JSON when it has none
     med = meta.get("median")
     head = (f'<p class="lead" style="margin:0">Every row has three witnesses of its scale: its value, its reference range and '
             f'its unit. The audit checks them against each other and gives each row a verdict. Concept median '
@@ -2882,16 +2961,103 @@ def read_tsv(p):
     return pd.read_csv(p, sep="\t", keep_default_na=False, na_values=[""])
 
 
-def scan_site(root):
-    """The last check: no count of 1..MIN_N-1 in any TSV (count columns and 'k of n' texts) or HTML data-n."""
-    bad = []
-    for p in root.rglob("*.tsv"):
+_DATA_N = re.compile(r'data-n="(\d+)"')
+
+
+def _scan_one(p):
+    """The small counts of one site file (see scan_site)."""
+    if p.suffix == ".tsv":
         d = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
-        bad += [f"{p.relative_to(root)}: {b}" for b in S.small_counts(d, COUNTS)]
-    pat = re.compile(r'data-n="(\d+)"')
-    for p in root.rglob("*.html"):
-        bad += [f"{p.relative_to(root)}: data-n={n}" for n in pat.findall(p.read_text()) if 1 <= int(n) < MIN_N]
-    return bad
+        return [f"{p.name}: {b}" for b in S.small_counts(d, COUNTS)]
+    return [f"{p.name}: data-n={n}" for n in _DATA_N.findall(p.read_text()) if 1 <= int(n) < MIN_N]
+
+
+def scan_site(root, workers=1):
+    """The last check: no count of 1..MIN_N-1 in any TSV (count columns and 'k of n' texts) or HTML data-n."""
+    files = [*root.rglob("*.tsv"), *root.rglob("*.html")]
+    return [b for bad in pool_map(_scan_one, files, workers, chunksize=50) for b in bad]
+
+
+_SITE = {}  # the site stage's shared context for the page workers (set before forking, read-only in them)
+
+
+def pool_map(fn, items, workers, chunksize=2):
+    """fn over items, `workers` forked processes at a time (results as they come, in any order); in this process when
+    workers <= 1 (or there is little to do)."""
+    items = list(items)
+    if workers <= 1 or len(items) < 4:
+        yield from map(fn, items)
+        return
+    import multiprocessing
+    with multiprocessing.get_context("fork").Pool(min(workers, len(items))) as pool:
+        yield from pool.imap_unordered(fn, items, chunksize=chunksize)
+
+
+def _concept_job(d):
+    """One concept's page and files (in a worker): None when it is under --min-rows, else its summary row, its
+    labs' shares (for the lab pages) and its release name."""
+    ctx = _SITE
+    args, part, built, paged = ctx["args"], ctx["part"], ctx["built"], ctx["paged"]
+    ids_by_label, lab_region, ids_priv = ctx["ids_by_label"], ctx["lab_region"], ctx["ids_priv"]
+    meta = json.loads((d / "meta.json").read_text())
+    s = read_tsv(d / "summary.tsv").iloc[0].to_dict()
+    s["omop"] = str(int(s["omop"]))
+    for k in ("name", "quantity", "h_unit", "sp_flag_kinds"):
+        s[k] = "" if not isinstance(s[k], str) else s[k]
+    if int(s["rows_all"] if num(s.get("rows_all")) else s["rows"]) < args.min_rows:
+        return None
+    o = s["omop"]
+    comp, years = (read_tsv(d / f"{n}.tsv") for n in ("composition", "years"))
+    comp["test"] = comp["test"].astype(str)
+    comp["unit"] = comp["unit"].fillna("").astype(str)
+    for c in ("people", "rows", "pct_rows", "median", "with_ref_pct", "typical_range", "outcome_hl_pct",
+              "audit_flagged_pct", "ks_d", "differs", "only"):  # an outcome-only concept: test names only
+        if c not in comp.columns:
+            comp[c] = np.nan
+    s["_tests"] = list(comp.loc[comp["people"].notna() | (comp["only"].astype(str) == "outcomes"), "test"])
+    files = [(k, Path(p)) for k, p in meta["files"] if Path(p).exists()]
+    fdir = part / "omop" / o
+    fdir.mkdir()
+    for k, p in files:  # the reports: TSVs checked again on the way, figures copied (or linked)
+        if p.suffix == ".tsv":
+            S.publish_tsv(pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False), fdir / p.name,
+                          count_cols=COUNTS)
+        elif args.symlink:
+            os.symlink(p.resolve(), fdir / p.name)
+        else:
+            shutil.copy2(p, fdir / p.name)
+    clabs = read_tsv(d / "labs.tsv") if (d / "labs.tsv").exists() else pd.DataFrame()
+    if len(clabs) and "rows" not in clabs.columns and ids_priv is not None:  # tables from before the rows column
+        clabs = concept_labs(o, files, ids_priv)
+    if len(clabs):
+        clabs["lab_id"], clabs["label"] = clabs["lab_id"].astype(str), clabs["label"].astype(str)
+        conc = [(r.lab_id, (o, s["name"], float(r.pct_concept), float(r.ratio), getattr(r, "rows", None)))
+                for r in clabs.itertuples()]
+    else:
+        conc = []
+    for n, pub in (("composition", "composition"), ("years", "years"), ("labs", "service_providers"),
+                   ("locations", "where_results_are"), ("outcome_values", "outcome_texts_posneg"),
+                   ("test_locations", "where_by_test"), ("sp_locations", "where_by_service_provider")):
+        if (d / f"{n}.tsv").exists():
+            shutil.copy2(d / f"{n}.tsv", fdir / f"{pub}.tsv")
+    verdicts = read_tsv(fdir / f"omop_{o}_ref_audit_verdicts.tsv") if (fdir / f"omop_{o}_ref_audit_verdicts.tsv").exists() else None
+    release = meta.get("release", ctx["release"])
+    tp = fdir / f"sp_qc_{o}_timing.tsv"
+    tim = pd.read_csv(tp, sep="\t", dtype=str, keep_default_na=False) if tp.exists() else None
+    body = concept_page(s, comp, years, files, verdicts, clabs, paged, tim, d, ids_by_label, lab_region)
+    (part / "omop" / f"{o}.html").write_text(page(f"{s['name'] or 'OMOP ' + o} · Kanta lab QC", body, 1, release, built))
+    return {"omop": o, "s": s, "conc": conc, "release": meta.get("release")}
+
+
+def _lab_job(i):
+    """One service provider's page (in a worker); returns its label for the progress bar."""
+    ctx = _SITE
+    r = next(ctx["lp"].iloc[[i]].itertuples())
+    body = lab_page(r, ctx["lo_by"].get(r.lab_id, ctx["empty_o"]), ctx["ly_by"].get(r.lab_id, ctx["empty_y"]),
+                    ctx["lab_conc"].get(r.lab_id, []))
+    (ctx["part"] / "lab" / f"{r.lab_id}.html").write_text(page(f"{r.label} · Kanta lab QC", body, 1, ctx["release"],
+                                                              ctx["built"]))
+    return r.label
 
 
 def stage_site(args, omops):
@@ -2937,56 +3103,19 @@ def stage_site(args, omops):
     paged = frozenset(labs.sort_values("pct_results", ascending=False).head(n_pages)["lab_id"]) if len(labs) \
         else frozenset()
     log(f"Site: {len(tdirs)} concept page(s) ...")
+    # the concept pages, --workers at a time (forked processes: each reads its own tables and writes its own files;
+    # the shared totals come back with the results)
+    _SITE.update(args=args, part=part, built=built, release=release, paged=paged, ids_by_label=ids_by_label,
+                 lab_region=lab_region, ids_priv=ids_priv)
     bar = Progress("Site: concept pages", len(tdirs))
-    for ci, d in enumerate(tdirs, 1):
-        bar.update(ci, d.name.replace("omop_", "OMOP "))
-        meta = json.loads((d / "meta.json").read_text())
-        s = read_tsv(d / "summary.tsv").iloc[0].to_dict()
-        s["omop"] = str(int(s["omop"]))
-        for k in ("name", "quantity", "h_unit", "sp_flag_kinds"):
-            s[k] = "" if not isinstance(s[k], str) else s[k]
-        if int(s["rows_all"] if num(s.get("rows_all")) else s["rows"]) < args.min_rows:
+    for ci, res in enumerate(pool_map(_concept_job, tdirs, args.workers), 1):
+        bar.update(ci, f"OMOP {res['omop']}" if res else "")
+        if res is None:
             continue
-        o = s["omop"]
-        comp, years = (read_tsv(d / f"{n}.tsv") for n in ("composition", "years"))
-        comp["test"] = comp["test"].astype(str)
-        comp["unit"] = comp["unit"].fillna("").astype(str)
-        for c in ("people", "rows", "pct_rows", "median", "with_ref_pct", "typical_range", "outcome_hl_pct",
-                  "audit_flagged_pct", "ks_d", "differs", "only"):  # an outcome-only concept: test names only
-            if c not in comp.columns:
-                comp[c] = np.nan
-        s["_tests"] = list(comp.loc[comp["people"].notna() | (comp["only"].astype(str) == "outcomes"), "test"])
-        files = [(k, Path(p)) for k, p in meta["files"] if Path(p).exists()]
-        fdir = part / "omop" / o
-        fdir.mkdir()
-        for k, p in files:  # the reports: TSVs checked again on the way, figures copied (or linked)
-            if p.suffix == ".tsv":
-                S.publish_tsv(pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False), fdir / p.name,
-                              count_cols=COUNTS)
-            elif args.symlink:
-                os.symlink(p.resolve(), fdir / p.name)
-            else:
-                shutil.copy2(p, fdir / p.name)
-        clabs = read_tsv(d / "labs.tsv") if (d / "labs.tsv").exists() else pd.DataFrame()
-        if len(clabs) and "rows" not in clabs.columns and ids_priv is not None:  # tables from before the rows column
-            clabs = concept_labs(o, files, ids_priv)
-        if len(clabs):
-            clabs["lab_id"], clabs["label"] = clabs["lab_id"].astype(str), clabs["label"].astype(str)
-            for r in clabs.itertuples():
-                lab_conc.setdefault(r.lab_id, []).append((o, s["name"], float(r.pct_concept), float(r.ratio),
-                                                          getattr(r, "rows", None)))
-        for n, pub in (("composition", "composition"), ("years", "years"), ("labs", "service_providers"),
-                       ("locations", "where_results_are"), ("outcome_values", "outcome_texts_posneg"),
-                       ("test_locations", "where_by_test"), ("sp_locations", "where_by_service_provider")):
-            if (d / f"{n}.tsv").exists():
-                shutil.copy2(d / f"{n}.tsv", fdir / f"{pub}.tsv")
-        verdicts = read_tsv(fdir / f"omop_{o}_ref_audit_verdicts.tsv") if (fdir / f"omop_{o}_ref_audit_verdicts.tsv").exists() else None
-        release = meta.get("release", release)
-        tp = fdir / f"sp_qc_{o}_timing.tsv"
-        tim = pd.read_csv(tp, sep="\t", dtype=str, keep_default_na=False) if tp.exists() else None
-        body = concept_page(s, comp, years, files, verdicts, clabs, paged, tim, d, ids_by_label, lab_region)
-        (part / "omop" / f"{o}.html").write_text(page(f"{s['name'] or 'OMOP ' + o} · Kanta lab QC", body, 1, release, built))
-        sums.append(s)
+        sums.append(res["s"])
+        release = res["release"] or release
+        for lab_id, entry in res["conc"]:
+            lab_conc.setdefault(lab_id, []).append(entry)
     bar.close()
     sums.sort(key=lambda s: -int(s["rows"]))
     if len(labs):
@@ -2996,12 +3125,13 @@ def stage_site(args, omops):
         lo_by, ly_by = dict(tuple(lab_orgs.groupby("lab_id"))), dict(tuple(lab_years.groupby("lab_id")))
         empty_o, empty_y = lab_orgs.iloc[:0], lab_years.iloc[:0]
         log(f"Site: {len(paged)} service provider page(s) (of {len(labs)} service providers) ...")
-        lbar = Progress("Site: service provider pages", len(paged))
-        for i, r in enumerate(labs[labs["lab_id"].isin(paged)].itertuples(), 1):
-            if i == 1 or i % 25 == 0:  # redrawing for every one of thousands of small pages costs more than the page
-                lbar.update(i, r.label)
-            body = lab_page(r, lo_by.get(r.lab_id, empty_o), ly_by.get(r.lab_id, empty_y), lab_conc.get(r.lab_id, []))
-            (part / "lab" / f"{r.lab_id}.html").write_text(page(f"{r.label} · Kanta lab QC", body, 1, release, built))
+        lp = labs[labs["lab_id"].isin(paged)].reset_index(drop=True)
+        _SITE.update(lp=lp, lo_by=lo_by, ly_by=ly_by, empty_o=empty_o, empty_y=empty_y, lab_conc=lab_conc,
+                     release=release)
+        lbar = Progress("Site: service provider pages", len(lp))
+        for i, label in enumerate(pool_map(_lab_job, range(len(lp)), args.workers, chunksize=50), 1):
+            if i == 1 or i % 25 == 0 or i == len(lp):  # redrawing for every one of thousands of small pages costs more
+                lbar.update(i, label)
         lbar.close()
     if len(labs) and "region" in labs.columns:
         # one page per region: its service providers, as a pie and a table (shares of the region's results only)
@@ -3026,7 +3156,7 @@ def stage_site(args, omops):
     S.publish_tsv(pd.DataFrame([{k: v for k, v in s.items() if not k.startswith("_")} for s in sums]),
                   part / "omops.tsv", count_cols=COUNTS)
     log("Site: checking every TSV and count in the HTML ...")
-    bad = scan_site(part)
+    bad = scan_site(part, args.workers)
     if bad:
         raise SystemExit(f"Site not published: {len(bad)} count(s) under {MIN_N}: {'; '.join(bad[:5])} (left in {part})")
     if out.exists():  # swap in: the old site out, the new one in
@@ -3070,6 +3200,11 @@ def build_parser():
     p.add_argument("--top-labs", type=int, default=20,
                    help="Service providers (largest by share of results) that get a page; 0: all. All are in the table")
     p.add_argument("--force", action="store_true", help="Rebuild every concept's tables")
+    p.add_argument("--table-workers", type=int, default=4,
+                   help="Concepts whose tables are built at once (forked processes; each with 1 / N of --memory-limit "
+                        "and --threads); memory-bound: the largest concepts' rows are queried in duckdb")
+    p.add_argument("--workers", type=int, default=os.cpu_count() or 1,
+                   help="Pages built at once (forked processes) in the site stage (default: every CPU); 1: one by one")
     p.add_argument("--names", type=Path, default=A.DATA_DIR / "LABfi.tsv", help="Usagi mapping (concept names)")
     p.add_argument("--harmonization-counts", type=Path, default=A.DATA_DIR / "harmonization_counts.tsv",
                    help="OMOP_ID -> quantity and harmonized unit")
