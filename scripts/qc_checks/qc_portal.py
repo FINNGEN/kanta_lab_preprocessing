@@ -23,8 +23,9 @@ It only collects: the concepts are those you ran sp_qc.py and / or omop_ref_audi
             lab_limits.tsv   those labs' typical adult reference limits per year x sex (>= 5 people carry them)
   site    from those tables only, into --out (built in <out>.part, then swapped in):
             index.html       one row per concept: search (names, OMOP ids, test names), sort, filters
-            omop/<id>.html   the summary, the report cards, results per year, when the samples are taken, the
-                             composition table, the audit and the lab report drawn in the page (no images: SVG from
+            omop/<id>.html   the summary, the report cards, results per year, when the samples are taken, where
+                             the results are (locations, TEST_OUTCOME classes, and the classes per location), the
+                             composition table (with per test name bars of both), the audit and the lab report drawn in the page (no images: SVG from
                              the tables, the lab x year heatmap from embedded data), the concept's labs; omop/<id>/
                              holds the copied reports (PDF, TSV) and the concept's TSVs
             omops.tsv        the landing table
@@ -65,7 +66,7 @@ BELOW = S.BELOW
 S.MIN_N = MIN_N
 TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
 SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p12"  # p12: + each lab's share of the concept's rows (where the results are, by lab)
+VERSION = "p13"  # p13: + TEST_OUTCOME classes (where the results are, per test name)
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -248,7 +249,8 @@ def outcome_tables(omop, args, files, ids):
     adir = args.cache / "audit" / f"omop={omop}"
     meta = adir / "outcomes.json"
     if meta.exists() and not json.loads(meta.read_text()).get("empty"):
-        for n in ("locations", "outcome_values", "test_locations"):
+        for n in ("locations", "outcome_values", "test_locations", "location_outcomes", "outcome_classes",
+                  "test_outcomes"):
             p = adir / f"t_{n}.parquet"
             if p.exists():
                 out[n] = pd.read_parquet(p)
@@ -256,6 +258,14 @@ def outcome_tables(omop, args, files, ids):
             out["outcome_values"] = out["outcome_values"].drop(columns="rows")
         if "test_locations" in out:
             out["test_locations"] = A.test_locations_wide(out["test_locations"])
+        if "test_outcomes" in out:  # TEST_OUTCOME: shares only, hidden ones as BELOW_THRESHOLD
+            out["test_outcomes"] = A.outcomes_wide(out["test_outcomes"])
+        if "outcome_classes" in out:
+            oc = out["outcome_classes"]
+            out["outcome_classes"] = pd.DataFrame({"outcome": oc["cls"], "pct": [
+                round(float(x), 2) if ok else BELOW for x, ok in zip(oc["pct"], oc["ok"])]})
+        if "location_outcomes" in out:
+            out["location_outcomes"] = A.outcomes_wide(out["location_outcomes"], "loc").rename(columns={"loc": "location"})
     spl = next((p for k, p in files if k == "sp" and p.name == f"sp_qc_{omop}_locations.tsv"), None)
     if spl is not None:
         out["sp_locations"] = add_lab_share(omop, args, relabel(pd.read_csv(spl, sep="\t", dtype=str,
@@ -295,8 +305,9 @@ def add_lab_share(omop, args, spl, ids):
 def outcome_summary(out, everyone):
     """rows_all (every row: from the audit's locations, else the cached count), people_all (exact, every row; shown
     when >= MIN_N) and pct_number (% of every row with a number)."""
-    rows_all = int(out["locations"]["rows"].sum()) if "locations" in out else (everyone[0] if everyone else None)
-    pct = 100 * number_rows(out["locations"]) / rows_all if "locations" in out and rows_all else None
+    has_loc = "locations" in out and int(out["locations"]["rows"].sum()) > 0  # empty: every pattern too few people
+    rows_all = int(out["locations"]["rows"].sum()) if has_loc else (everyone[0] if everyone else None)
+    pct = 100 * number_rows(out["locations"]) / rows_all if has_loc and rows_all else None
     people_all = everyone[1] if everyone and everyone[1] >= MIN_N else None
     return {"rows_all": rows_all, "people_all": people_all, "pct_number": pct}
 
@@ -997,6 +1008,7 @@ CSS = """/* A quiet lab-report shell: one wide column, tables first. System font
   --accent: #2a6fc4; --accent-ink: #1d4f8f; --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
   --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948; --loc-raw: #86b6ef;
   --other: #a8a69c; --none: #d9d7cf; --up: #2e9e57; --down: #d03b3b; --fem: #d6589f;
+  --oc-h: #d03b3b; --oc-l: #7a5cd6; --oc-n: #6fb48f; --oc-a: #e0a100;
   --warn-bg: #fdf1d6; --warn-ink: #7a5300; --crit-bg: #fbe1df; --crit-ink: #9c2420; --ok-bg: #e3f3e8; --ok-ink: #1d6b39;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -1006,6 +1018,7 @@ CSS = """/* A quiet lab-report shell: one wide column, tables first. System font
   --accent: #6ea6ec; --accent-ink: #a9cbf5; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
   --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; --loc-raw: #3d6aa8;
   --other: #77766e; --none: #45443f; --up: #4cc47a; --down: #e66767; --fem: #e87ba4;
+  --oc-h: #e66767; --oc-l: #a08cf2; --oc-n: #5a9e7b; --oc-a: #d6a020;
   --warn-bg: #3a2f12; --warn-ink: #f0c869; --crit-bg: #42201d; --crit-ink: #f3a19b; --ok-bg: #18301f; --ok-ink: #8fd3a5;
   color-scheme: dark; } }
 :root[data-theme="dark"] {
@@ -1013,6 +1026,7 @@ CSS = """/* A quiet lab-report shell: one wide column, tables first. System font
   --accent: #6ea6ec; --accent-ink: #a9cbf5; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
   --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; --loc-raw: #3d6aa8;
   --other: #77766e; --none: #45443f; --up: #4cc47a; --down: #e66767; --fem: #e87ba4;
+  --oc-h: #e66767; --oc-l: #a08cf2; --oc-n: #5a9e7b; --oc-a: #d6a020;
   --warn-bg: #3a2f12; --warn-ink: #f0c869; --crit-bg: #42201d; --crit-ink: #f3a19b; --ok-bg: #18301f; --ok-ink: #8fd3a5;
   color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -1092,6 +1106,29 @@ td .sub { display: block; color: var(--muted); font-size: 15px; }
 .legend-list b { font-weight: 600; margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
 .keyrow { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; color: var(--muted); }
 .keyrow i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.charts.wherecharts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wherecharts .locbars-card { grid-column: 1 / -1; }
+.wherecharts .locbars-card.r3-1 { grid-column: span 2; }
+@media (max-width: 1100px) {
+  .charts.wherecharts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wherecharts .locbars-card.r3-1 { grid-column: 1 / -1; }
+  .wherecharts .locbars-card.r2-1 { grid-column: span 1; }
+  .locbars-card.r2-1 .locbars { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; }
+  .locbars-card.r2-1 .lb-bar { grid-column: 1 / -1; margin-bottom: 8px; }
+}
+@media (max-width: 700px) {
+  .charts.wherecharts { grid-template-columns: minmax(0, 1fr); }
+  .wherecharts .locbars-card, .wherecharts .locbars-card.r2-1 { grid-column: 1 / -1; }
+}
+.locbars { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 10px 16px;
+  align-items: center; margin: 6px 0 10px; }
+.locbars .wherebar { width: 100%; min-width: 0; height: 14px; }
+.locbars .lb-pct { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.locbars i.lockey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+@media (max-width: 640px) {
+  .locbars { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; }
+  .locbars .lb-bar { grid-column: 1 / -1; margin-bottom: 8px; }
+}
 .keyrow i.hidkey { background: repeating-linear-gradient(45deg, var(--none) 0 2px, var(--surface) 2px 4px); }
 table.plain td { padding: 3px 6px; border: 0; }
 .flaglist { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1646,33 +1683,115 @@ def pattern_label(p):
 
 def donut_svg(parts, centre, sub, size=190):
     """A donut of (label, share %, colour) parts, clockwise from 12 o'clock, 2px surface gaps between slices; a tooltip
-    per slice and the headline share in the middle."""
+    per slice and the headline share in the middle. A colour 'hatch' draws a hidden part."""
     c, r, w = size / 2, size / 2 - 18, 26
     circ = 2 * np.pi * r
-    tot = sum(x for _, x, _ in parts) or 1
+    tot = sum(p[1] for p in parts) or 1
     out, off = [], 0.0
+    hatch = any(p[2] == "hatch" for p in parts)
+
     for label, x, col in parts:
         ln = circ * x / tot
         if ln <= 0:
             continue
         dash = max(ln - (2 if len(parts) > 1 else 0), 0.6)
-        out.append(f'<circle cx="{c}" cy="{c}" r="{r:.1f}" fill="none" stroke="{col}" stroke-width="{w}" '
+        stroke = "url(#dhatch)" if col == "hatch" else col
+        out.append(f'<circle cx="{c}" cy="{c}" r="{r:.1f}" fill="none" stroke="{stroke}" stroke-width="{w}" '
                    f'stroke-dasharray="{dash:.2f} {circ:.2f}" stroke-dashoffset="{-off:.2f}" '
                    f'transform="rotate(-90 {c} {c})"><title>{E(label)}: {x:.1f}%</title></circle>')
         off += ln
-    return (f'<svg viewBox="0 0 {size} {size}" role="img" aria-label="{E(centre)} {E(sub)}">{"".join(out)}'
+    defs = ('<defs><pattern id="dhatch" width="5" height="5" patternUnits="userSpaceOnUse" '
+            'patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--surface)"/>'
+            '<line x1="0" y1="0" x2="0" y2="5" stroke="var(--none)" stroke-width="2.5"/></pattern></defs>') if hatch else ""
+    return (f'<svg viewBox="0 0 {size} {size}" role="img" aria-label="{E(centre)} {E(sub)}">{defs}{"".join(out)}'
             f'<text x="{c}" y="{c - 2}" text-anchor="middle" style="font: 600 24px var(--font); fill: var(--ink)">{E(centre)}</text>'
             f'<text x="{c}" y="{c + 18}" text-anchor="middle" style="font: 13px var(--font); fill: var(--muted)">{E(sub)}</text></svg>')
 
 
 def legend_list(parts):
+    def key(col):
+        return '<i class="hidkey"></i>' if col == "hatch" else f'<i style="background:{col}"></i>'
     return '<ul class="legend-list">' + "".join(
-        f'<li><i style="background:{col}"></i>{E(label)}<b>{x:.{1 if x < 10 else 0}f}%</b></li>' for label, x, col in parts) + "</ul>"
+        f'<li>{key(col)}{E(label)}<b>{x:.{1 if x < 10 else 0}f}%</b></li>' for label, x, col in parts) + "</ul>"
 
 
-def where_card(loc, ov, only):
-    """The concept's 'Where the results are' section: location patterns (donut), pos vs neg (donut), the main outcome
-    texts (bars); from the audit's gated tables (patterns with rows, values as shares)."""
+# TEST_OUTCOME classes (HH / LL / AA merged into H / L / A by sp_qc.outcome_counts)
+OC_VAR = {"H": "var(--oc-h)", "L": "var(--oc-l)", "N": "var(--oc-n)", "A": "var(--oc-a)", "other": "var(--other)",
+          "NA": "var(--none)"}
+OC_NAME = {"H": "H (high)", "L": "L (low)", "N": "N (normal)", "A": "A (abnormal)", "other": "another code",
+           "NA": "no outcome"}
+
+
+def outcome_parts(ocl):
+    """The outcome-class donut's parts from outcome_classes (outcome, pct or BELOW): the shown classes in OC order,
+    the hidden ones together as one hatched part; and the % of rows with an outcome (None when NA is hidden)."""
+    d = {str(r.outcome): r.pct for r in ocl.itertuples()}
+    parts, shown = [], 0.0
+    for k in OC_VAR:
+        x = pd.to_numeric(d.get(k), errors="coerce")
+        if pd.notna(x) and x > 0:
+            parts.append((OC_NAME[k], float(x), OC_VAR[k]))
+            shown += float(x)
+    if any(str(v) == BELOW for v in d.values()) and shown < 99.95:
+        parts.append(("hidden (too few people)", 100 - shown, "hatch"))
+    na = pd.to_numeric(d.get("NA", 0.0), errors="coerce")
+    return parts, (None if pd.isna(na) else 100 - float(na))
+
+
+def outcome_bar(row):
+    """An inline stacked bar of a test name's pct_H / pct_L / pct_N / pct_A / pct_other / pct_NA (hidden hatched)."""
+    spans, shown = [], 0.0
+    vals = {k: row.get(f"pct_{k}") for k in OC_VAR}
+    hidden = [k for k, v in vals.items() if str(v) == BELOW]
+    for k, v in vals.items():
+        x = pd.to_numeric(v, errors="coerce")
+        if pd.notna(x) and x > 0:
+            spans.append(f'<span style="width:{x:.2f}%;background:{OC_VAR[k]}" title="{OC_NAME[k]}: {x:.1f}%"></span>')
+            shown += x
+    if hidden and shown < 99.95:
+        spans.append(f'<span class="hid" style="width:{100 - shown:.2f}%" title="hidden: too few people"></span>')
+    tip = "; ".join(f"{OC_NAME[k]} {v if str(v) == BELOW else str(v) + '%'}" for k, v in vals.items()
+                    if str(v) not in ("", "0", "0.0", "nan"))
+    return f'<div class="stack wherebar" role="img" aria-label="{E(tip)}">{"".join(spans)}</div>'
+
+
+def outcome_key():
+    return '<div class="keyrow">' + "".join(f'<span><i style="background:{v}"></i>{OC_NAME[k]}</span>'
+                                            for k, v in OC_VAR.items()) + \
+        '<span><i class="hidkey"></i>hidden</span></div>'
+
+
+def location_outcome_bars(loc, lco, n_small=0):
+    """The cross table of where each result is (number / outcome text / pos-neg / nothing: the locations' patterns
+    summed into their main location, as the test names' bars) and what TEST_OUTCOME says: one bar per location, each
+    100% of that location's rows, with the location's share of all rows next to it (the rows of a pooled pattern
+    without a number are in no location's share). From the audit's gated tables. It comes after the n_small cards of
+    the section and fills the rest of their last row (r3-/r2-: what is left over in 3 / 2 columns), or a row of its own."""
+    # a pooled pattern "other (with a number)" is all numbers; "other (no number)" can be any of the rest: left out
+    loc = loc.assign(cls=loc["pattern"].map(lambda p: "number" if str(p) == "other (with a number)" else
+                                            None if str(p) == "other (no number)" else S.loc_class(p)))
+    size = loc.groupby("cls")["rows"].sum() / loc["rows"].sum() * 100
+    by = {str(r["location"]): r for r in lco.to_dict("records")}
+    trs = []
+    for cls in S.LOC_CLASSES:
+        if cls not in by or size.get(cls, 0) <= 0:
+            continue
+        k = cls.replace("/", "")
+        x = float(size[cls])
+        trs.append(f'<div class="lb-name"><i class="lockey" style="background:{CLS_VAR[k]}"></i>{CLS_NAME[k]}</div>'
+                   f'<div class="lb-pct">{x:.{1 if x < 10 else 0}f}% of rows</div>'
+                   f'<div class="lb-bar">{outcome_bar(by[cls])}</div>')
+    if not trs:
+        return ""
+    return (f'<div class="chart locbars-card r3-{n_small % 3} r2-{n_small % 2}"><h3>Outcome by where the result is</h3>'
+            f'<p class="q">Each bar is 100% of the rows whose result is there: what their TEST_OUTCOME says</p>'
+            f'<div class="locbars">{"".join(trs)}</div>{outcome_key()}</div>')
+
+
+def where_card(loc, ov, only, ocl=None, lco=None):
+    """The concept's 'Where the results are' section: location patterns (donut), the TEST_OUTCOME classes (donut), the
+    outcome by location (bars), pos vs neg (donut), the main outcome texts (bars); from the audit's gated tables
+    (patterns with rows, everything else as shares)."""
     loc = loc.copy()
     loc["pct"] = 100 * loc["rows"] / loc["rows"].sum()
     num_pct = 100 * number_rows(loc) / loc["rows"].sum()
@@ -1680,6 +1799,12 @@ def where_card(loc, ov, only):
     charts = [f'<div class="chart"><h3>Where each result is</h3><p class="q">Share of all the concept&#39;s rows</p>'
               f'<div class="donutbox">{donut_svg(parts, "none" if num_pct == 0 else "<1%" if num_pct < 1 else f"{num_pct:.0f}%", "with a number")}'
               f'{legend_list(parts)}</div></div>']
+    if ocl is not None and len(ocl):
+        op, with_oc = outcome_parts(ocl)
+        centre = "—" if with_oc is None else "none" if with_oc == 0 else "<1%" if with_oc < 1 else f"{with_oc:.0f}%"
+        charts.append(f'<div class="chart"><h3>Outcome (TEST_OUTCOME)</h3><p class="q">Share of all the concept&#39;s '
+                      f'rows: the lab&#39;s own flag, high / low / normal / abnormal</p>'
+                      f'<div class="donutbox">{donut_svg(op, centre, "with an outcome")}{legend_list(op)}</div></div>')
     pn = ov[ov["location"] == "pos/neg"] if ov is not None and len(ov) else pd.DataFrame()
     if len(pn):
         pp = [(v, float(x), "var(--s6)" if v == "pos" else "var(--s3)") for v, x in zip(pn["value"], pn["pct"])]
@@ -1695,14 +1820,19 @@ def where_card(loc, ov, only):
             f'<td class="num">{float(x):.{1 if float(x) < 10 else 0}f}%</td></tr>' for v, x in zip(tv["value"], tv["pct"]))
         charts.append(f'<div class="chart"><h3>Outcome texts</h3><p class="q">The largest, as a share of the rows with an '
                       f'outcome text (e.g. a detection limit &lt;3)</p><table class="plain">{rows}</table></div>')
+    if ocl is not None and len(ocl) and lco is not None and len(lco):  # last: it fills the rest of the last row
+        charts.append(location_outcome_bars(loc, lco, len(charts)))
     note = ("This concept has no numbers to check: its results are outcome texts or pos / neg only. " if only else "")
     return (f'<section id="where"><h2>Where the results are <small>every row of the concept, with a value or not</small></h2>'
-            f'<div class="charts" style="grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr))">'
-            f'{"".join(charts)}</div>' + how(
+            f'<div class="charts wherecharts">{"".join(charts)}</div>' + how(
                 note + "Each row's result is in a number (harmonized; or a raw number the harmonization didn't convert), an "
                 "outcome text (extracted::TEST_OUTCOME_TEXT, e.g. '&lt;3' below a detection limit) or pos / neg "
                 "(extracted::IS_POS), sometimes in two of them, or nowhere. Patterns covering fewer than "
-                f"{MIN_N} people are pooled as other (with a number / no number). From omop_ref_audit.") + "</section>")
+                f"{MIN_N} people are pooled as other (with a number / no number). Separately, a row can carry the "
+                "lab's own flag TEST_OUTCOME: H (high), L (low), N (normal) or A (abnormal, no direction); HH, LL and "
+                "AA are counted with H, L and A. Many labs send only H / L, so a row without an outcome is usually "
+                "normal, not unknown. Shares of fewer than "
+                f"{MIN_N} people are hidden (hatched). From omop_ref_audit.") + "</section>")
 
 
 def where_bar(row):
@@ -1728,6 +1858,14 @@ def where_key():
         '<span><i class="hidkey"></i>hidden</span></div>'
 
 
+def oc_td(r):
+    """A table cell with a row's TEST_OUTCOME bar (pct_H … pct_NA), sorted by its share with an outcome."""
+    na = pd.to_numeric(r.get("pct_NA"), errors="coerce")
+    if all(str(r.get(f"pct_{k}", "")) in ("", "nan") for k in OC_VAR):
+        return '<td><span class=muted>—</span></td>'
+    return f'<td data-sort="{"" if pd.isna(na) else 100 - na}">{outcome_bar(r)}</td>'
+
+
 def sp_where_html(spl, paged, ids_by_label):
     """Service Providers tab: per lab (all its shown years) where its results are, its main outcome texts and % positive
     (bar) against all labs (dot); from sp_qc's _locations.tsv (shares only)."""
@@ -1744,6 +1882,8 @@ def sp_where_html(spl, paged, ids_by_label):
     has_size = bool(labs["size"].notna().any())
     labs = labs.sort_values(["size", "num"], ascending=[False, True], na_position="last")
     has_tx = "main_texts" in labs and labs["main_texts"].map(lambda x: isinstance(x, str) and x != "").any()
+    has_oc = "pct_NA" in labs and labs["pct_NA"].astype(str).ne("").any() and \
+        not (pd.to_numeric(labs["pct_NA"], errors="coerce") == 100).all()
     xmax = max(pd.to_numeric(labs["pct_positive"], errors="coerce").max() if has_pos else 0, natp if has_pos else 0, 1) * 1.05
     trs = []
     for r in labs.to_dict("records"):
@@ -1765,18 +1905,23 @@ def sp_where_html(spl, paged, ids_by_label):
         trs.append(f'<tr data-text="{E(str(r["sp"]).lower())}"><td>{name}</td>{size}'
                    f'<td data-sort="{"" if pd.isna(pnum) else 100 - pnum}">{where_bar(r)}</td>'
                    f'<td class="num" data-sort="{"" if pd.isna(pnum) else pnum}">{pct_s(pnum, 0) if pd.notna(pnum) else pct_s(None)}</td>'
+                   + (oc_td(r) if has_oc else "")
                    + (f'<td class="mono" style="white-space:normal">{E(mt) if isinstance(mt, str) else ""}</td>' if has_tx else "")
                    + f'{posc}</tr>')
     head = ("<th>Service Provider</th>" + ("<th class=\"num\">% of the concept&#39;s rows</th>" if has_size else "")
             + "<th>Where its results are</th><th class=\"num\">With a number</th>"
+            + ("<th>Outcome (TEST_OUTCOME)</th>" if has_oc else "")
             + ("<th>Main outcome texts</th>" if has_tx else "")
             + ("<th class=\"num\">% positive</th><th>vs all labs</th>" if has_pos else ""))
     note = ("Per service provider over its shown years: its share of the concept&#39;s rows (every row, of the service "
             "providers listed; largest first), the share of its rows with a number, an outcome text, pos / neg "
-            "or nothing (hatched: hidden, too few people); its three main outcome texts (share of its text rows: labs "
-            "differ in detection limits)" + (f"; % positive of its pos / neg results (bar) against all labs ({natp:.1f}%, "
+            "or nothing (hatched: hidden, too few people); "
+            + ("its rows by TEST_OUTCOME: H, L, N, A or none (grey; a jump in the grey between service providers is "
+               "mostly whether they send N at all); " if has_oc else "")
+            + "its three main outcome texts (share of its text rows: labs differ in detection limits)" + (f"; % positive of its pos / neg results (bar) against all labs ({natp:.1f}%, "
                                              "dot): green higher, red lower" if has_pos else "") + ". From sp_qc.")
     return (f'<section id="sp-where"><h2>Where the results are, by Service Provider</h2>{how(note)}{where_key()}'
+            f'{outcome_key() if has_oc else ""}'
             f'<div class="controls"><input class="search" type="search" placeholder="Filter service providers…" '
             f'aria-label="Filter service providers" data-search="spwhere"><span class="count" data-count="spwhere"></span></div>'
             f'<div class="tablebox"><table class="sortable" id="spwhere" data-limit="20"><thead><tr>{head}</tr></thead>'
@@ -1807,10 +1952,14 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
     # where the results are (every row): the card on top of the concept tab, a bar per test name, the labs on the other
     rd = lambda n: read_tsv(d / f"{n}.tsv") if d is not None and (d / f"{n}.tsv").exists() else None  # noqa: E731
     loc, ov, tl, spl = rd("locations"), rd("outcome_values"), rd("test_locations"), rd("sp_locations")
-    show_where = loc is not None and len(loc) and (only or (num(s.get("pct_number")) and float(s["pct_number"]) < 99))
-    where_html = where_card(loc, ov, only) if show_where else ""
+    lco, ocl, to = rd("location_outcomes"), rd("outcome_classes"), rd("test_outcomes")
+    has_oc = ocl is not None and len(ocl) and any(str(o) != "NA" for o in ocl["outcome"])
+    show_where = loc is not None and len(loc) and (only or has_oc or (num(s.get("pct_number"))
+                                                                        and float(s["pct_number"]) < 99))
+    where_html = where_card(loc, ov, only, ocl if has_oc else None, lco) if show_where else ""
     sp_where = sp_where_html(spl, paged, ids_by_label or {}) if show_where else ""
     tl_by = {r["test"]: r for r in tl.astype({"test": str}).to_dict("records")} if tl is not None and len(tl) else {}
+    to_by = {r["test"]: r for r in to.astype({"test": str}).to_dict("records")} if has_oc and to is not None and len(to) else {}
     link = lambda p: f'<a href="{o}/{E(p.name)}">{E(p.name)}</a>'  # noqa: E731
     au = [p for k, p in files if k == "audit"]
     sp = [p for k, p in files if k == "sp"]
@@ -1849,12 +1998,14 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
                 f'Run <code>sp_qc.py --omop {o}</code> and rebuild the portal.</p></div>')
     hu = E(s["h_unit"])
     cols = [("Test name", ""), ("Unit", ""), ("Harmonized unit", ""), ("People", "num"), ("Rows", "num"),
-            ("% of rows", "num")] + ([("Where its results are", "")] if tl_by else []) + [(f"Median ({hu})" if hu else "Median", "num"), ("With reference range", "num"), ("Typical range", "num"),
+            ("% of rows", "num")] + ([("Where its results are", "")] if tl_by else []) + \
+        ([("Outcome (TEST_OUTCOME)", "")] if to_by else []) + [(f"Median ({hu})" if hu else "Median", "num"), ("With reference range", "num"), ("Typical range", "num"),
             ("Outcome H/L", "num"), ("Audit: flagged", "num"), ("Differs (KS D)", "num")]
     head = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in cols)
     trs = []
-    wcell = lambda t: f'<td>{where_bar(tl_by[t])}</td>' if t in tl_by else ('<td><span class=muted>—</span></td>'  # noqa: E731
-                                                                            if tl_by else "")
+    wcell = lambda t: (f'<td>{where_bar(tl_by[t])}</td>' if t in tl_by else ('<td><span class=muted>—</span></td>'  # noqa: E731
+                                                                             if tl_by else "")) + \
+        (f'<td>{outcome_bar(to_by[t])}</td>' if t in to_by else ('<td><span class=muted>—</span></td>' if to_by else ""))
     for r in comp.itertuples():
         if str(getattr(r, "only", "")) == "outcomes":  # a test name without a single number
             trs.append(f'<tr data-text="{E(str(r.test).lower())}"><td class="mono">{E(str(r.test))}</td>'
@@ -1865,7 +2016,7 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
         if not num(r.people):  # the pooled row
             trs.append(f'<tr class="pinned"><td colspan="3">{E(r.test)}: each covers too few people to show alone</td>'
                        f'<td class="num"></td>{count_td(r.rows)}<td class="num">{r.pct_rows:.1f}%</td>'
-                       f'{"<td></td>" if tl_by else ""}<td colspan="6"></td></tr>')
+                       f'{"<td></td>" if tl_by else ""}{"<td></td>" if to_by else ""}<td colspan="6"></td></tr>')
             continue
         ks = "" if not num(r.ks_d) else (f'<span class="chip crit">yes · {float(r.ks_d):.2f}</span>'
                                           if r.differs == "yes" else f"{float(r.ks_d):.2f}")
@@ -1901,6 +2052,8 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
   {timing_html(tim)}</section>
 {where_html}
 <section>
+  {('<p class="muted" style="margin:0 2px 6px">Where its results are (as in Where the results are):</p>' + where_key()) if tl_by else ""}
+  {('<p class="muted" style="margin:8px 2px 6px">Outcome (TEST_OUTCOME), share of the test name&#39;s rows:</p>' + outcome_key()) if to_by else ""}
   <div class="controls"><input class="search" id="q" type="search" placeholder="Filter test names, units…" aria-label="Filter test names" data-search="comp"><span class="count" data-count="comp"></span></div>
   <div class="tablebox"><table class="sortable" id="comp"><thead><tr>{head}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
   <p class="muted" style="font-size:16px;margin:8px 2px 0">The tables as <a href="{o}/composition.tsv">composition.tsv</a>,
@@ -2646,6 +2799,13 @@ HM_METRICS = [  # (key, menu title, run, column, kind, how to read)
      "Share of the service provider's results that year with QC_PASS = 0 (the reason is in QC_NOTES)."),
     ("outcome", "% outcome (H/L/N) against own range", "raw", "outcome_mismatch_pct", "pct",
      "Share of results whose TEST_OUTCOME disagrees with their own reference limits."),
+    ("outcome_sent", "% with an outcome (TEST_OUTCOME)", "raw", "outcome_pct", "pct",
+     "Share of the service provider's results that year that carry a TEST_OUTCOME at all (H, L, N, A …). A jump from one "
+     "year to the next is a reporting change: many service providers sent only abnormal results (H / L) at first and "
+     "N (normal) later."),
+    ("outcome_abn", "% with an abnormal outcome (H/L/A)", "raw", "outcome_abnormal_pct", "pct",
+     "Share of the service provider's results that year flagged abnormal: H, L or A (HH, LL and AA counted with them). "
+     "Steady while the % with an outcome jumps: the service provider changed what it sends, not what it measures."),
 ]
 
 
@@ -3037,7 +3197,9 @@ def _concept_job(d):
         conc = []
     for n, pub in (("composition", "composition"), ("years", "years"), ("labs", "service_providers"),
                    ("locations", "where_results_are"), ("outcome_values", "outcome_texts_posneg"),
-                   ("test_locations", "where_by_test"), ("sp_locations", "where_by_service_provider")):
+                   ("test_locations", "where_by_test"), ("sp_locations", "where_by_service_provider"),
+                   ("location_outcomes", "outcome_by_location"), ("outcome_classes", "outcome_classes"),
+                   ("test_outcomes", "outcome_by_test")):
         if (d / f"{n}.tsv").exists():
             shutil.copy2(d / f"{n}.tsv", fdir / f"{pub}.tsv")
     verdicts = read_tsv(fdir / f"omop_{o}_ref_audit_verdicts.tsv") if (fdir / f"omop_{o}_ref_audit_verdicts.tsv").exists() else None

@@ -131,7 +131,8 @@ HBIN = 0.05  # log10 width of the offset histograms
 XLIM = 3.5  # offsets drawn within +- this (log10); beyond, piled at the edge
 CACHE_VERSION = "g2"  # groups: from the shared row cache, with people sketches
 TABLES_VERSION = "t2"
-OUTCOMES_VERSION = "o2"  # where the results are (sp_qc.outcome_counts): gated tables; o2: + per test name
+OUTCOMES_VERSION = "o4"  # where the results are (sp_qc.outcome_counts), gated; o2: + per test name; o3: + TEST_OUTCOME
+#                           classes; o4: the classes per location class
 OUT_TOP = 12  # outcome texts drawn by name; the rest pooled as "other texts"
 # location patterns, in drawing order, with their colours: one hue per location, combinations from the rest of the
 # palette; the pools and "nothing" grey
@@ -627,10 +628,17 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
                       of >= MIN_N people (the rest "other texts", suppressed the same way), pos and neg. Shares only:
                       the totals could be set against the locations table.
       test_locations  per test name x location class (number / text / pos-neg / nothing): % of the test name's rows,
-                      shares only (sp_qc.share_cells)."""
+                      shares only (sp_qc.share_cells).
+      outcome_classes TEST_OUTCOME class (H, L, N, A with HH / LL / AA merged in, other, NA: none) as % of the
+                      concept's rows, shares only, gated as test_locations (one group: the concept).
+      test_outcomes   the same per test name (shares only).
+      location_outcomes the same per location class (number / text / pos-neg / nothing, as test_locations): the
+                      cross table of where the result is and what TEST_OUTCOME says (shares only).
+    The per test name and per location shares are also suppressed across their groups, per class
+    (sp_qc.cross_suppress)."""
     params = {"version": OUTCOMES_VERSION, "mtime": oc_mtime, "min_n": S.MIN_N, "top": OUT_TOP}
     meta_p = cdir / "outcomes.json"
-    names = ["locations", "outcome_values", "test_locations"]
+    names = ["locations", "outcome_values", "test_locations", "outcome_classes", "test_outcomes", "location_outcomes"]
     if meta_p.exists() and not args.force:
         meta = json.loads(meta_p.read_text())
         if meta.get("params") == params and (meta.get("empty") or all((cdir / f"t_{n}.parquet").exists() for n in names)):
@@ -701,7 +709,18 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
         pd.MultiIndex.from_frame(tc[["test", "cls"]])).to_numpy()
     tl = S.share_cells(tc, ["test"])
     tl = tl[tl["pub"]][["test", "cls", "n", "pct", "ok"]].rename(columns={"n": "rows"})
-    tables = {"locations": locs, "outcome_values": ov, "test_locations": tl}
+
+    # TEST_OUTCOME classes: over the concept, per test name, per location class
+    ocls = oc["oc"] if "oc" in oc.columns else pd.Series("NA", index=oc.index)
+    oo = oc.assign(cls=ocls)
+    cc = oo.groupby("cls", as_index=False)["n"].sum()
+    cc["p"] = S.merge_sketch(oo, ["cls"]).reindex(cc["cls"]).to_numpy()
+    cc = S.share_cells(cc, [])
+    ocl = cc[["cls", "pct", "ok"]].assign(pct=lambda d: d["pct"].round(2))
+    tco = class_shares(oo, "test")
+    lco = class_shares(oo.assign(loc=oo["pattern"].map(S.loc_class)), "loc")
+    tables = {"locations": locs, "outcome_values": ov, "test_locations": tl, "outcome_classes": ocl,
+              "test_outcomes": tco, "location_outcomes": lco}
     for n, df in tables.items():
         df.to_parquet(cdir / f"t_{n}.parquet", index=False)
     meta_p.write_text(json.dumps({"params": params}) + "\n")
@@ -723,6 +742,29 @@ def test_locations_wide(tl):
     return pd.DataFrame(rows, columns=["test"] + ["pct_" + c.replace("/", "") for c in S.LOC_CLASSES])
 
 
+OC_CLASSES = S.OC_CLASSES  # TEST_OUTCOME classes (HH / LL / AA merged in; NA: none)
+
+
+def class_shares(oo, key):
+    """Per `key` (test name, location class) the % of its rows in each outcome class (oo: the outcome cache with cls):
+    share_cells within each group, then sp_qc.cross_suppress; the published groups only."""
+    c = oo.groupby([key, "cls"], as_index=False)["n"].sum()
+    c["p"] = S.merge_sketch(oo, [key, "cls"]).reindex(pd.MultiIndex.from_frame(c[[key, "cls"]])).to_numpy()
+    c = S.cross_suppress(S.share_cells(c, [key]))
+    return c[c["pub"]][[key, "cls", "pct", "ok"]]
+
+
+def outcomes_wide(to, key="test"):
+    """`key` x outcome class (long, with ok) -> one row per `key`: pct_H, pct_L, pct_N, pct_A, pct_other, pct_NA (0
+    where it has none, BELOW_THRESHOLD where hidden)."""
+    rows = []
+    for k, g in to.groupby(key, sort=False):
+        g = g.set_index("cls")
+        rows.append({key: k} | {f"pct_{c}": (0.0 if c not in g.index else round(float(g.at[c, "pct"]), 2)
+                                            if bool(g.at[c, "ok"]) else BELOW) for c in OC_CLASSES})
+    return pd.DataFrame(rows, columns=[key] + [f"pct_{c}" for c in OC_CLASSES])
+
+
 def write_outcome_tsvs(stem, out):
     """locations: rows and % per pattern; outcome_values and test_locations: % only (see outcome_tables)."""
     if not out:
@@ -734,7 +776,16 @@ def write_outcome_tsvs(stem, out):
                   count_cols=())
     if "test_locations" in out:
         S.publish_tsv(test_locations_wide(out["test_locations"]), f"{stem}_test_locations.tsv", count_cols=())
-    log(f"Wrote {stem}_locations.tsv, _outcome_values.tsv, _test_locations.tsv")
+    if "outcome_classes" in out:  # TEST_OUTCOME: shares only
+        S.publish_tsv(outcomes_wide(out["location_outcomes"], "loc").rename(columns={"loc": "location"}),
+                      f"{stem}_location_outcomes.tsv", count_cols=())
+        oc = out["outcome_classes"]
+        S.publish_tsv(pd.DataFrame({"outcome": oc["cls"], "pct": [fmt_pct(x) if ok else BELOW
+                                                                  for x, ok in zip(oc["pct"], oc["ok"])]}),
+                      f"{stem}_outcome_classes.tsv", count_cols=())
+        S.publish_tsv(outcomes_wide(out["test_outcomes"]), f"{stem}_test_outcomes.tsv", count_cols=())
+    log(f"Wrote {stem}_locations.tsv, _outcome_values.tsv, _test_locations.tsv, _location_outcomes.tsv, "
+        f"_outcome_classes.tsv, _test_outcomes.tsv")
 
 
 def masked_groups(t):
@@ -924,8 +975,13 @@ def outcome_panels(fig, cells, out):
     # the patterns with a number, and their pool ("other (no number)" has the word but not the number)
     num = loc.loc[loc["pattern"].str.match(r"^(number|raw number)\b") | (loc["pattern"] == "other (with a number)"),
                   "rows"].sum()
-    donut(ax, list(loc["pattern"]), list(loc["rows"]), [LOC_COLOR.get(p, OTHER_COLOR) for p in loc["pattern"]],
-          f"{fmt_pct(100 * num / loc['rows'].sum())} %\nwith a number")
+    if len(loc) and loc["rows"].sum() > 0:
+        donut(ax, list(loc["pattern"]), list(loc["rows"]), [LOC_COLOR.get(p, OTHER_COLOR) for p in loc["pattern"]],
+              f"{fmt_pct(100 * num / loc['rows'].sum())} %\nwith a number")
+    else:  # every pattern, and their pools, cover too few people: nothing to draw
+        ax.text(0.5, 0.5, f"each pattern covers fewer than {S.MIN_N} people", ha="center", va="center",
+                transform=ax.transAxes, color=MUTED)
+        ax.axis("off")
     titled(ax, "4 · Where the results are", "Which columns carry the result: a number, an outcome text, pos / neg?")
     pn = ov[ov["location"] == "pos/neg"]
     ax = fig.add_subplot(cells[1])

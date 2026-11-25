@@ -34,6 +34,17 @@ kpy -m kanta.engine ...
 kpy scripts/<folder>/<script>.py ...
 ```
 
+### Quick queries
+
+One-off looks at a parquet (the engine output, a cache) are run with `clickhouse local -q`:
+
+```bash
+clickhouse local -q "SELECT TEST_OUTCOME, count() AS n FROM file('/mnt/disks/data/kanta/engine/<run>/<run>.parquet', Parquet) GROUP BY TEST_OUTCOME ORDER BY n DESC FORMAT PrettyCompact"
+```
+
+`file()` takes globs (`.../omop=*/*.parquet`); end with `FORMAT PrettyCompact` for a readable table. On the 16 GB VM,
+keep to plain `GROUP BY`s over the full data (no per-group `uniqExact` or quantiles), as for duckdb.
+
 ## OUTPUT FILE
 
 The pipeline produces one main file, the engine output (`<prefix>.parquet`; in the WDL `<release_name>.parquet`, e.g.

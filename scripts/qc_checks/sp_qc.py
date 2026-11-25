@@ -37,6 +37,8 @@ Per OMOP (cached under --cache/omop=<id>/, rebuilt when its rows change or the p
      range_change  an SP's typical upper limit changed >= x--range-step between consecutive years
      outcome       TEST_OUTCOME disagrees with the row's own range (H/L vs N) in >= --outcome-rate of rows, >= --oe x
                    national, per SP x year
+     outcome_shift an SP's share of values with a TEST_OUTCOME changes by >= --oc-step between consecutive years (it
+                   started or stopped sending outcomes, often only N); raw run only
      person_jump   values far from the same person's other values, O/E >= --oe and >= --min-events, per SP x year
   4 cause      per flag with an SP and a period: the category whose share changed most in the flagged period vs the
                SP's other periods (vs the other SPs when the SP has no other period), e.g. "decimals 1: 3% -> 96%"
@@ -70,12 +72,14 @@ into --out:
                                flags only
   sp_qc_<omop>_flags.tsv       that OMOP's flags
   sp_qc_<omop>_sp_year.tsv     per SP x year: rows with a value, shift, % above ULN / below LLN, outliers O/E, QC fail %,
-                               outcome mismatch %, person-jump O/E, typical upper limit
+                               outcome mismatch %, % with an outcome (TEST_OUTCOME, any code), % with an abnormal
+                               one (H / L / A, HH / LL / AA merged in), person-jump O/E, typical upper limit
   sp_qc_<omop>_ranges.tsv      per limit x sex x minor/adult x SP: rows, the SP's typical limit and its share, national
   sp_qc_<omop>_timing.tsv      per SP and for all labs: % of rows per hour of the day and per weekday; for all labs the
                                median value per hour / weekday vs all (same sex x age)
   sp_qc_<omop>_locations.tsv   for all labs (overall, per year), per SP (its shown years) and per SP x year: % of every
-                               row with a number, an outcome text, pos / neg, nothing; % positive; an SP's 3 main texts.
+                               row with a number, an outcome text, pos / neg, nothing; % positive; an SP's 3 main texts;
+                               per SP and all labs the % of rows per TEST_OUTCOME class (pct_H ... pct_NA).
                                Shares only. From outcomes_sp_year.parquet (one pass over the input, every row)
 Flags from where the results are: location_shift (an SP's share of rows with a number changes by >= --loc-step between
 two consecutive years: a reporting change, also given as the likely cause of a value flag of that SP around then) and
@@ -134,7 +138,7 @@ THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "430
 BIN = 0.01  # log10 width of the residual and baseline bins
 RCLIP = 2.0  # residuals clipped to +- this (log10) before binning
 MAX_GAP = 2  # missing months allowed inside a run of an SP's monthly series
-CACHE_VERSION = "v9"
+CACHE_VERSION = "v10"  # v10: + rows with an outcome / an abnormal outcome (n_ocf, n_oca)
 # an upper limit of 999, 9999, 99999, ...: "no upper limit" (some labs send it for one-sided ranges, e.g. HDL)
 SENTINEL = "({x} >= 999 and abs({x} + 1 - power(10, round(log10({x} + 1)))) < 1e-6)"
 SP_ORGS = "sp_orgs_mk.parquet"  # SP x organisation x maakunta counts over the whole input (names)
@@ -185,16 +189,18 @@ KIND_TEXT = {  # one line per kind, for the report
     "location_shift": "the lab moved its results between numbers and outcome texts / pos-neg from one year to the next "
                       "(e.g. '<3' instead of a value): its numeric series changes for a reporting reason",
     "pos_rate": "the lab's share of positive results (extracted::IS_POS) differs from national by >= --pos-x",
+    "outcome_shift": "the lab started or stopped sending TEST_OUTCOME (often only N, normal) from one year to the next: "
+                     "its share of rows with an outcome changes for a reporting reason",
 }
 KINDS = ["step", "episode", "shift", "range", "outliers", "person_jump", "qc_fail", "outcome", "range_change",
-         "location_shift", "pos_rate"]
+         "location_shift", "pos_rate", "outcome_shift"]
 
 INK, MUTED, LINE, SURFACE = "#0b0b0b", "#52514e", "#d6d4cc", "#fcfcfb"
 NEG, POS = "#2a78d6", "#eb6834"  # diverging poles (below / above national)
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
 KIND_COLOR = {"step": "#d03b3b", "episode": "#ec835a", "shift": "#fab219", "range": "#6250d6", "outliers": "#e87ba4",
               "person_jump": "#8f8e86", "qc_fail": "#52514e", "outcome": "#1baf7a", "range_change": "#86b6ef",
-              "location_shift": "#eb6834", "pos_rate": "#008300"}
+              "location_shift": "#eb6834", "pos_rate": "#008300", "outcome_shift": "#9085e9"}
 
 
 class Stages:
@@ -535,15 +541,22 @@ OUTCOMES_SP = "outcomes_sp_year.parquet"  # per OMOP x SP x year (this script's 
 
 def outcome_counts(args, con, by_sp=False):
     """Where each OMOP's results are found, over every row of --input (the row cache keeps only rows with a value):
-    per OMOP x test name (x SP x year with by_sp, not by test) x location pattern x outcome text x pos/neg, rows n and
+    per OMOP x test name (x SP x year with by_sp, not by test) x outcome class x location pattern x outcome text x
+    pos/neg, rows n and
     a people sketch p; without by_sp also OMOP_PEOPLE: rows and exact people per OMOP (two-stage, no distinct state). A
     row's pattern combines "number" (a harmonized value) or "raw number" (a raw value only), "text"
     (extracted::TEST_OUTCOME_TEXT, e.g. '<3') and "pos/neg" (extracted::IS_POS 0 / 1), e.g. "number + text"; "nothing"
-    when it has none. One pass over the input in two plain group-bys (per person first, then the sketch: no distinct
+    when it has none. The outcome class oc is TEST_OUTCOME with HH / LL / AA merged into H / L / A: H, L, N, A, other
+    (any other code), NA (none); a cache from before it is rebuilt. One pass over the input in two plain group-bys (per person first, then the sketch: no distinct
     state), sorted by OMOP (so that one OMOP's slice is read alone), cached next to the rows and rebuilt when the input
     changes (as the rows are). Returns the whole table, or with by_sp its path (read it per OMOP: location_data)."""
     root = ensure_rows([], args, con)  # checks the cache against the input (drops it when the input changed)
     p = root / (OUTCOMES_SP if by_sp else OUTCOMES)
+    if parquet_ok(p):
+        import pyarrow.parquet as pq
+        if "oc" not in pq.read_schema(p).names:
+            log(f"Rows: {p.name} has no outcome class (oc): rebuilding it")
+            p.unlink()
     if not parquet_ok(p):
         inp = Path(args.input).resolve()
         types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
@@ -554,9 +567,12 @@ def outcome_counts(args, con, by_sp=False):
                     else "cast(null as varchar)")
         num = lambda k: f"try_cast(replace({s(k)}, ',', '.') as double)"  # noqa: E731
         omop = f"try_cast({s('omop')} as bigint)"
-        keys = ", k_sp, \"year\"" if by_sp else ", test"
-        sp_cols = (f", {s('sp')} k_sp, try_cast(substr({s('dt')}, 1, 4) as smallint) \"year\"" if by_sp
-                   else f", coalesce({s('test')}, 'NA') test")
+        keys = ", k_sp, \"year\", oc" if by_sp else ", test, oc"
+        oc_cls = (f"case when {s('outcome')} is null then 'NA' when upper({s('outcome')}) in ('H', 'HH') then 'H' "
+                  f"when upper({s('outcome')}) in ('L', 'LL') then 'L' when upper({s('outcome')}) = 'N' then 'N' "
+                  f"when upper({s('outcome')}) in ('A', 'AA') then 'A' else 'other' end")
+        sp_cols = (f", {s('sp')} k_sp, try_cast(substr({s('dt')}, 1, 4) as smallint) \"year\", {oc_cls} oc" if by_sp
+                   else f", coalesce({s('test')}, 'NA') test, {oc_cls} oc")
         log(f"Rows: where the results are (value, raw value, outcome text, pos/neg) per OMOP"
             f"{' x lab x year' if by_sp else ''} in {inp.name} ...")
         con.sql("set enable_progress_bar = true")
@@ -665,6 +681,9 @@ CELL_KINDS = {
     "jump": "jr < $jlo or jr > $jhi", "nojump": "lv is not null and not coalesce(jr < $jlo or jr > $jhi, false)",
     "qcf": "lv is not null and qc_pass = 0", "qcp": "lv is not null and coalesce(qc_pass <> 0, true)",
     "ocm": "lv is not null and oc_mis", "ocok": "lv is not null and not oc_mis",
+    # TEST_OUTCOME sent at all (any code), and abnormal (H / L / A, HH / LL / AA merged in)
+    "ocf": "lv is not null and outcome is not null", "ocnf": "lv is not null and outcome is null",
+    "oca": "lv is not null and oo in ('H', 'L', 'A')", "ocna": "lv is not null and coalesce(oo not in ('H', 'L', 'A'), true)",
     "above": "lv is not null and v > hi_h", "nabove": "lv is not null and hi_h is not null and v <= hi_h",
     "below": "lv is not null and v < lo_h", "nbelow": "lv is not null and lo_h is not null and v >= lo_h",
     "xhi": "lv is not null and hi_h is null", "xlo": "lv is not null and lo_h is null",
@@ -793,6 +812,8 @@ def build(omop, args, con, rows):
                count(*) filter (where lv is not null and oo = 'N' and oe in ('H', 'L')) oc_said_normal,
                count(*) filter (where lv is not null and oo in ('H', 'L', 'A') and oe = 'N') oc_said_abnormal,
                count(*) filter (where lv is not null and ((oo = 'H' and oe = 'L') or (oo = 'L' and oe = 'H'))) oc_flipped,
+               count(*) filter (where lv is not null and outcome is not null) n_ocf,
+               count(*) filter (where lv is not null and oo in ('H', 'L', 'A')) n_oca,
                count(*) filter (where ref_low is not null or ref_high is not null) n_ref,
                count(*) filter (where lv is not null and hi_h is not null) n_hi,
                count(*) filter (where lv is not null and v > hi_h) above,
@@ -1127,6 +1148,8 @@ def detect(omop, data, args, labels, raw_cy=None):
                                ("ok_jump", "obs_jump", "P_jump", "n_v", "P_nojump"),
                                ("ok_qc", "qc_fail", "P_qcf", "n_v", "P_qcp"),
                                ("ok_oc", "oc_mis", "P_ocm", "n_v", "P_ocok"),
+                               ("ok_ocf", "n_ocf", "P_ocf", "n_v", "P_ocnf"),
+                               ("ok_oca", "n_oca", "P_oca", "n_v", "P_ocna"),
                                ("ok_above", "above", "P_above", "n_hi", "P_nabove"),
                                ("ok_below", "below", "P_below", "n_lo", "P_nbelow")):
         cy[name] = cy["pub"] & share_ok(cy[k], cy[pk], cy[n] - cy[k], cy[pc])
@@ -1415,6 +1438,8 @@ def detect(omop, data, args, labels, raw_cy=None):
     ctx = cause_context(dims)
     for fl in flags:
         fl["cause"] = cause(fl, ctx, labels, args)
+    if args.scale == "raw":  # a reporting change: the same rows in every run, flagged once
+        flags += outcome_flags(omop, cy, args)
     fdf = flag_frame(flags, labels)
     cy["sp"] = cy["k_sp"].map(labels.sp)
     cs["sp"] = cs["k_sp"].map(labels.sp)
@@ -1422,6 +1447,38 @@ def detect(omop, data, args, labels, raw_cy=None):
     if len(ranges):
         ranges["sp"] = ranges["k_sp"].map(labels.sp)
     return fdf, cy, ranges, nat, series, cs
+
+
+def outcome_flags(omop, cy, args):
+    """outcome_shift: an SP's share of values with a TEST_OUTCOME changes by >= --oc-step between two consecutive
+    published years (both shares shown, both years >= --min-cell rows): it started or stopped sending outcomes (from or
+    to none at all), or, when its abnormal share (H / L / A, shown in both years) held within a quarter, only N: the
+    lab started (stopped) sending normal results, which fills or empties the 'no outcome' rows without any change in
+    the patients."""
+    flags = []
+    c = cy[cy["pub"]].sort_values(["k_sp", "year"])
+    for sp, g in c.groupby("k_sp"):
+        for a, b in zip(g.itertuples(), list(g.itertuples())[1:]):
+            if b.year != a.year + 1 or not (a.ok_ocf and b.ok_ocf) or min(a.n_v, b.n_v) < args.min_cell:
+                continue
+            fa, fb = a.n_ocf / a.n_v, b.n_ocf / b.n_v
+            if abs(fb - fa) < args.oc_step:
+                continue
+            what = "started" if fb > fa else "stopped"
+            extra = ""
+            if a.ok_oca and b.ok_oca:
+                aa, ab_ = a.n_oca / a.n_v, b.n_oca / b.n_v
+                extra = f"; H/L/A {100 * aa:.0f}% -> {100 * ab_:.0f}%"
+            if min(fa, fb) < 0.01:
+                extra += f": it {what} sending outcomes"
+            elif extra and abs(ab_ - aa) <= 0.25 * max(aa, ab_) + 0.02:  # the abnormal share held: the change is in N
+                extra += f": it {what} sending N (normal) results"
+            flags.append({"omop": omop, "kind": "outcome_shift", "k_sp": sp, "rows": int(b.n_v), "effect": fb - fa,
+                          "start": int(b.year) * 12, "end": int(b.year) * 12 + 11,
+                          "period": f"{int(a.year)}->{int(b.year)}", "cause": "",
+                          "detail": f"values with an outcome (TEST_OUTCOME) {100 * fa:.0f}% -> {100 * fb:.0f}%{extra}"
+                                    ": a reporting change, not a change in values"})
+    return flags
 
 
 FLAG_COLS = ["omop", "kind", "sp", "period", "rows", "effect_x", "detail", "cause", "score", "show", "rows_show",
@@ -1441,7 +1498,7 @@ def flag_frame(flags, labels):
             fdf["cause"] = ""
         fdf["sp"] = fdf["k_sp"].map(labels.sp)
         fdf["effect_x"] = fdf.apply(lambda r: fx(r["effect"]) if r["kind"] in FX_KINDS else
-                                    f"{100 * r['effect']:+.0f} pts" if r["kind"] == "location_shift" else
+                                    f"{100 * r['effect']:+.0f} pts" if r["kind"] in ("location_shift", "outcome_shift") else
                                     f"{10 ** r['effect']:.1f}x", axis=1)
         fdf["score"] = (fdf["effect"].abs() * np.log10(fdf["rows"].clip(lower=1) + 1)).round(3)
         fdf["rank"] = fdf["score"]  # internal sort key, never written
@@ -2303,6 +2360,27 @@ def share_cells(c, keys, top=None):
     return c.assign(ok=ok, pct=100 * c["n"] / tot, pub=pub).drop(columns=["_g", "_i"])
 
 
+OC_CLASSES = ["H", "L", "N", "A", "other", "NA"]  # TEST_OUTCOME classes (outcome_counts: HH / LL / AA merged in)
+
+
+def cross_suppress(t, col="cls"):
+    """Shares within groups (share_cells output: n, p, ok, pub and the class `col`), also suppressed across the groups:
+    per class, a total over all the groups (shown elsewhere) minus the shown groups' cells leaves the hidden cells and
+    the groups too small to list, so those must cover nobody or >= MIN_N people; the smallest shown cells of that
+    class are hidden until they do."""
+    t = t.copy()
+    t["ok"] = t["ok"] & t["pub"]
+    for _, ix in t.groupby(col).groups.items():
+        g = t.loc[ix].sort_values("n")
+        while True:
+            h = g[~g["ok"]]
+            if not (len(h) and h["n"].sum() > 0 and len(pset(h["p"])) < MIN_N and g["ok"].any()):
+                break
+            g.loc[g[g["ok"]].index[0], "ok"] = False
+        t.loc[g.index, "ok"] = g["ok"]
+    return t
+
+
 def location_tables(loc):
     """Gated tables of where an OMOP's results are (outcomes_sp_year.parquet, every row), or None when they cover
     fewer than MIN_N people. Rows without a lab or a year are left out.
@@ -2311,7 +2389,9 @@ def location_tables(loc):
       nat    all labs (all published SP-years); nat_year: all labs per year
       pos    per SP x year (level year), per SP (lab), all labs per year (all_year) and overall (all): pos and neg
              rows, % positive, ok
-      texts  per SP (published years): its 3 largest outcome texts, % of its text rows"""
+      texts  per SP (published years): its 3 largest outcome texts, % of its text rows
+      oc     per SP (published years) and all labs (k_sp __all__): TEST_OUTCOME class (H / L / N / A / other / NA) as %
+             of its rows, ok (also suppressed across the labs, per class: cross_suppress)"""
     if loc is None or loc.empty:
         return None
     d = loc[loc["k_sp"].notna() & loc["year"].notna()].copy()
@@ -2348,7 +2428,12 @@ def location_tables(loc):
     tx = dp[dp["t"].notna()]
     texts = share_cells(cells(tx, ["k_sp", "t"]), ["k_sp"], top=3) if len(tx) else pd.DataFrame(
         columns=["k_sp", "t", "n", "p", "ok", "pct", "pub"])
-    return {"year": year, "lab": lab, "nat": nat, "nat_year": nat_year, "pos": pos, "texts": texts}
+    if "oc" in dp.columns:
+        oc = pd.concat([cross_suppress(share_cells(cells(dp, ["k_sp", "oc"]), ["k_sp"]), "oc"),
+                        share_cells(cells(dp, ["oc"]), []).assign(k_sp="__all__")], ignore_index=True)
+    else:
+        oc = pd.DataFrame(columns=["k_sp", "oc", "n", "p", "ok", "pct", "pub"])
+    return {"year": year, "lab": lab, "nat": nat, "nat_year": nat_year, "pos": pos, "texts": texts, "oc": oc}
 
 
 def number_share(t, keys):
@@ -2578,7 +2663,8 @@ def page_locations(pdf, title, lt, labels, args, page_no):
 def write_locations(omop, lt, labels, args):
     """sp_qc_<omop>_locations.tsv: for all labs (overall and per year), per lab (all its shown years) and per lab x
     year, the % of rows with a number, an outcome text, pos / neg or nothing, the % positive, and a lab's main outcome
-    texts. Shares only (BELOW_THRESHOLD where hidden)."""
+    texts; per lab and for all labs (all years) the % of rows in each TEST_OUTCOME class (pct_H … pct_NA). Shares only
+    (BELOW_THRESHOLD where hidden)."""
     if lt is None:
         return
     p = lt["pos"]
@@ -2587,6 +2673,12 @@ def write_locations(omop, lt, labels, args):
     tx = lt["texts"]
     main = {k: ", ".join(f"{v} {pc:.0f}%" for v, pc in zip(g["t"], g["pct"])) for k, g in tx[tx["ok"]].groupby("k_sp")} \
         if len(tx) else {}
+    ocs = {}
+    for k, g in lt["oc"].groupby("k_sp"):
+        if bool(g["pub"].all()):
+            g = g.set_index("oc")
+            ocs[k] = {f"pct_{c}": (0.0 if c not in g.index else round(float(g.at[c, "pct"]), 1)
+                                   if bool(g.at[c, "ok"]) else BELOW) for c in OC_CLASSES}
     rows = []
     for t, keys, level in ((lt["nat"].assign(k_sp="__all__"), ["k_sp"], "all"), (lt["nat_year"], ["k_sp", "year"], "all_year"),
                            (lt["lab"], ["k_sp"], "lab"), (lt["year"], ["k_sp", "year"], "year")):
@@ -2604,6 +2696,7 @@ def write_locations(omop, lt, labels, args):
                                                       if bool(g.at[cls, "ok"]) else BELOW)
             row["pct_positive"] = pos.get(("lab" if level == "lab" else level, k["k_sp"], yr), "")
             row["main_texts"] = main.get(k["k_sp"], "") if level == "lab" else ""
+            row |= ocs.get(k["k_sp"], {}) if level in ("lab", "all") else {}
             rows.append({**row, "_o": ["all", "all_year", "lab", "year"].index(level)})
     if not rows:
         return
@@ -2611,6 +2704,7 @@ def write_locations(omop, lt, labels, args):
     out = out.sort_values(["_o", "sp", "year"], key=lambda c: c.astype(str)).drop(columns="_o")
     if not len(p):
         out = out.drop(columns="pct_positive")
+    out = out.astype({c: object for c in out.columns if c.startswith("pct_")}).fillna("")
     publish_tsv(out, f"{args.out / f'sp_qc_{omop}'}_locations.tsv", count_cols=())
     log(f"Wrote {args.out / f'sp_qc_{omop}'}_locations.tsv")
 
@@ -2670,6 +2764,9 @@ def write_outputs(omop, fdf, cy, ranges, args, timing=None):
     t["outliers_oe"] = shown(c["oe_out"].round(2), c["ok_out"] & c["oe_out"].notna(), p * c["exp_out"].fillna(0))
     t["qc_fail_pct"] = shown((100 * c["qc_fail"] / c["n_v"].where(c["n_v"] > 0)).round(2), c["ok_qc"], p * c["n_v"])
     t["outcome_mismatch_pct"] = shown((100 * c["oc_mis"] / c["n_v"].where(c["n_v"] > 0)).round(1), c["ok_oc"],
+                                      p * c["n_v"])
+    t["outcome_pct"] = shown((100 * c["n_ocf"] / c["n_v"].where(c["n_v"] > 0)).round(1), c["ok_ocf"], p * c["n_v"])
+    t["outcome_abnormal_pct"] = shown((100 * c["n_oca"] / c["n_v"].where(c["n_v"] > 0)).round(1), c["ok_oca"],
                                       p * c["n_v"])
     t["person_jump_oe"] = shown(c["oe_jump"].round(2), c["ok_jump"] & c["oe_jump"].notna(), p * c["n_j"])
     t["typical_upper_limit"] = shown((10 ** c["lhi_mode"]).round(4), p & c["lhi_mode"].notna(), 0)
@@ -2797,6 +2894,9 @@ def build_parser():
                         "after lowering --min-rows; parameters and code changes are not checked")
     p.add_argument("--loc-step", type=float, default=0.3,
                    help="location_shift: the share of a lab's rows with a number changes by at least this (0-1) "
+                        "between two consecutive years")
+    p.add_argument("--oc-step", type=float, default=0.3,
+                   help="outcome_shift: the share of a lab's values with a TEST_OUTCOME changes by at least this (0-1) "
                         "between two consecutive years")
     p.add_argument("--pos-x", type=float, default=2.0,
                    help="pos_rate: a lab's %% positive at least this many times national (or under 1 / this)")
