@@ -199,7 +199,9 @@ def concept_info(omop_id, names_file, counts_file):
         if len(hit):
             quantity = hit["harmonization_omop::OMOP_QUANTITY"].iloc[0]
             target = hit["harmonization_omop::MEASUREMENT_UNIT"].iloc[0]
-    return name, quantity, target
+    # an empty cell (e.g. a presence test without a unit) is NaN, which is truthy: None instead
+    clean = lambda x: x if isinstance(x, str) and x.strip() and x.strip().upper() != "NA" else None  # noqa: E731
+    return clean(name), clean(quantity), clean(target)
 
 
 def candidate_units(conversion_file, omop_id, quantity, target):

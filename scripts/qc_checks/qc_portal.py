@@ -3362,21 +3362,44 @@ def build_parser():
     p.add_argument("--top-labs", type=int, default=20,
                    help="Service providers (largest by share of results) that get a page; 0: all. All are in the table")
     p.add_argument("--force", action="store_true", help="Rebuild every concept's tables")
-    p.add_argument("--table-workers", type=int, default=4,
+    p.add_argument("--table-workers", type=int, default=None,
                    help="Concepts whose tables are built at once (forked processes; each with 1 / N of --memory-limit "
-                        "and --threads); memory-bound: the largest concepts' rows are queried in duckdb")
+                        f"and --threads). Default: the CPUs, or as many as fit in the memory available at the start "
+                        f"less {RESERVE_MB} MB, at {WORKER_MB} MB each (the largest concept peaked at ~900 MB), "
+                        "whichever is fewer")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1,
                    help="Pages built at once (forked processes) in the site stage (default: every CPU); 1: one by one")
     p.add_argument("--names", type=Path, default=A.DATA_DIR / "LABfi.tsv", help="Usagi mapping (concept names)")
     p.add_argument("--harmonization-counts", type=Path, default=A.DATA_DIR / "harmonization_counts.tsv",
                    help="OMOP_ID -> quantity and harmonized unit")
     p.add_argument("--memory-limit", default=f"{int(S.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
-    p.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads")
+    p.add_argument("--threads", type=int, default=os.cpu_count() or 1,
+                   help="duckdb threads, shared by the table workers (default: the CPUs)")
     return p
+
+
+WORKER_MB = 1200  # a table worker's peak (the 12M-row concept, with the labs tables: ~900 MB) x 1.3
+RESERVE_MB = 3000  # kept free for the OS and the main process
+
+
+def auto_table_workers():
+    """The CPUs, or the workers that fit in the memory available now (less RESERVE_MB) at WORKER_MB each."""
+    cpus = os.cpu_count() or 1
+    try:
+        with open("/proc/meminfo") as f:
+            avail = next(int(x.split()[1]) // 1024 for x in f if x.startswith("MemAvailable:"))
+    except (OSError, StopIteration):
+        return min(cpus, 4)
+    return max(1, min(cpus, (avail - RESERVE_MB) // WORKER_MB))
 
 
 def main():
     args = build_parser().parse_args()
+    if args.table_workers is None:
+        args.table_workers = auto_table_workers()
+        if args.stage in ("tables", "all"):
+            log(f"Tables: {args.table_workers} worker(s) at once ({os.cpu_count()} CPUs, memory available now; "
+                f"--table-workers to set)")
     if args.input is None and args.stage != "site":
         raise SystemExit(f"No engine output found in {S.ENGINE_DIR}: pass --input <engine_output>.parquet")
     omops = None

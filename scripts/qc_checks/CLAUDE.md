@@ -12,7 +12,7 @@ change, including small page tweaks, must keep the rules below. Read `README.md`
   every row).
 - `qc_portal.py`: the static portal. It only collects what the two scripts produced, in two stages: `tables`
   (gated TSVs) and `site` (HTML from those tables only).
-- `scripts/test/run_qc_all.sh`: runs both scripts in parallel over many OMOPs (`--prepare`, then one job per OMOP; `--skip-done`).
+- `run_qc_all.sh`: runs both scripts in parallel over many OMOPs (`--prepare`, then one job per OMOP, scheduled by memory; `--skip-done`, `--resume`); `measure_qc_mem.sh` measures the peak memory it schedules by.
 - The Service Provider naming rule lives in `scripts/sote/region/sp_names.py` (`Labels`). Change it there only;
   sp_qc and the portal import it.
 
