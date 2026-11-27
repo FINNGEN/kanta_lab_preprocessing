@@ -66,7 +66,7 @@ BELOW = S.BELOW
 S.MIN_N = MIN_N
 TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
 SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p13"  # p13: + TEST_OUTCOME classes (where the results are, per test name)
+VERSION = "p17"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars)
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -209,6 +209,116 @@ def sp_info(omop, files):
             for kd, n in d["kind"].value_counts().items():
                 kinds[kd] = kinds.get(kd, 0) + int(n)
     return kinds
+
+
+OC_SQL = ("case when outcome is null then 'NA' when upper(outcome) in ('H', 'HH') then 'H' "
+          "when upper(outcome) in ('L', 'LL') then 'L' when upper(outcome) = 'N' then 'N' "
+          "when upper(outcome) in ('A', 'AA') then 'A' else 'other' end")
+OC_ORDER = ["H", "N", "L", "A", "other", "NA"]
+
+
+QS = (0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95)  # the quantiles the distributions show (p5, deciles, quartiles)
+Q_COLS = [f"q{int(round(x * 100)):02d}" for x in QS]
+
+
+def gated_quantiles(d, qs=QS):
+    """Quantiles of binned values d (b in S.BIN log10 units, n, p sketches) as harmonized values, each kept between the
+    lowest and highest bins with >= MIN_N people beyond them (S.safe_bins, as the labs' boxes); None when d covers
+    fewer than MIN_N people. A dict q05 ... q95."""
+    if d is None or d.empty:
+        return None
+    sb = S.safe_bins(d[["b", "n", "p"]])
+    if sb is None:
+        return None
+    lo, hi = 10 ** (sb[0] * S.BIN), 10 ** (sb[1] * S.BIN)
+    b = d["b"].to_numpy() * S.BIN
+    return {f"q{int(round(x * 100)):02d}": min(max(10 ** S.wq_hist(b, d["n"], x), lo), hi) for x in qs}
+
+
+HIST_BIN = 0.0005  # log10 width of the value histogram's counting bins (~0.1%: fine enough for narrow concepts, e.g. MCH)
+
+
+def value_hist(vb, n_bins=60, base=HIST_BIN):
+    """The concept's histogram of harmonized values (vb: bins b of `base` log10 width, n, p sketches; extra key columns
+    summed over), over the middle 99% of the rows (0.5-99.5%, within the bins with >= MIN_N people beyond; the rows
+    outside pile into the edge bars, so a few gross unit errors don't squeeze the rest into one bar). The bars follow
+    the values actually reported: the counting bins holding >= 0.2% of the busiest one's rows (most results come in
+    fixed steps, e.g. sodium in whole mmol/l, MCH to 0.1 pg, which equal widths on a log scale can't line up with),
+    grouped into about n_bins consecutive runs, the edges halfway between runs; so a concept with few distinct values
+    gets one bar per value and a continuous one nearly equal widths, without empty bars between reported values. Then
+    pooled with their neighbours until each bar covers >= MIN_N people (S.pool_adjacent, clip). lo / hi (harmonized
+    values) and share (% of the rows). Shares only. Empty when too few people."""
+    cols = ["lo", "hi", "share"]
+    if vb.empty:
+        return pd.DataFrame(columns=cols)
+    c = vb.groupby("b", as_index=False)["n"].sum().sort_values("b", ignore_index=True)
+    c["p"] = S.merge_sketch(vb, ["b"]).reindex(c["b"]).to_numpy()
+    sb = S.safe_bins(c)
+    if sb is None:
+        return pd.DataFrame(columns=cols)
+    b_lo = max(sb[0], int(S.wq_hist(c["b"], c["n"], 0.005)))  # the middle 99%, within the safe bins
+    b_hi = min(sb[1], int(S.wq_hist(c["b"], c["n"], 0.995)))
+    if b_hi < b_lo:
+        b_lo, b_hi = sb
+    mid = c[(c["b"] >= b_lo) & (c["b"] <= b_hi)]
+    lattice = mid.loc[mid["n"] >= 0.002 * mid["n"].max(), "b"].to_numpy()  # the values actually reported
+    if len(lattice) == 0:
+        lattice = np.array([b_lo, b_hi])
+    k = int(np.ceil(len(lattice) / n_bins))  # lattice values per bar
+    groups = [lattice[i:i + k] for i in range(0, len(lattice), k)]
+    inner = np.array([(g[-1] + h[0]) / 2 for g, h in zip(groups, groups[1:])])  # edges between runs, in bins
+    edges = np.concatenate([[min(b_lo, groups[0][0]) - 0.5], inner, [max(b_hi, groups[-1][-1]) + 0.5]])
+    c = c.assign(rb=np.searchsorted(inner, c["b"].to_numpy(), side="right"))  # tails into the edge bars
+    cells = c.groupby("rb", as_index=False)["n"].sum()
+    cells["p"] = S.merge_sketch(c, ["rb"]).reindex(cells["rb"]).to_numpy()
+    pools = S.pool_adjacent(cells, "rb", clip=True)
+    if pools.empty:
+        return pd.DataFrame(columns=cols)
+    lo = edges[pools["lo"].to_numpy().astype(int)]
+    hi = edges[pools["hi"].to_numpy().astype(int) + 1]
+    return pd.DataFrame({"lo": 10 ** (lo * base), "hi": 10 ** (hi * base),
+                         "share": (100 * pools["n"] / pools["n"].sum()).round(3).to_numpy()})
+
+
+def age_hist(ag, width=5):
+    """Age at test (ag: 1-year bins b, n, p sketches) in `width`-year bins, pooled with their neighbours until each covers
+    >= MIN_N people; the outer edges move in to where >= MIN_N people lie beyond (S.pool_adjacent, clip), so the
+    youngest and oldest bars hold the tails. age_from / age_to (years, inclusive) and share (% of the rows). Shares
+    only; empty when too few people."""
+    cols = ["age_from", "age_to", "share"]
+    if ag.empty:
+        return pd.DataFrame(columns=cols)
+    a = ag.assign(b5=(ag["b"].clip(lower=0) // width).astype(int))
+    cells = a.groupby("b5", as_index=False)["n"].sum()
+    cells["p"] = S.merge_sketch(a, ["b5"]).reindex(cells["b5"]).to_numpy()
+    pools = S.pool_adjacent(cells, "b5", clip=True)
+    if pools.empty:
+        return pd.DataFrame(columns=cols)
+    return pd.DataFrame({"age_from": (pools["lo"] * width).astype(int), "age_to": (pools["hi"] * width + width - 1).astype(int),
+                         "share": (100 * pools["n"] / pools["n"].sum()).round(3)})
+
+
+def values_by_outcome(vo, hr):
+    """The box plot's table: per TEST_OUTCOME class, p5 / p25 / median / p75 / p95 of the harmonized values, each kept
+    between the lowest and highest bins with >= MIN_N people beyond them (as the labs' boxes); a class covering fewer
+    than MIN_N people only listed (shown False). The concept's most common reference range (harmonized scale) as the
+    columns range_lo / range_hi of every row, when >= MIN_N people carry it. Quantiles only, no counts."""
+    rows = []
+    for oc in OC_ORDER:
+        d = vo[vo["oc"] == oc]
+        if d.empty:
+            continue
+        q = gated_quantiles(d, (0.05, 0.25, 0.5, 0.75, 0.95))
+        rows.append({"outcome": oc, "shown": False} if q is None else {"outcome": oc, "shown": True} | q)
+    t = pd.DataFrame(rows, columns=["outcome", "shown", "q05", "q25", "q50", "q75", "q95"])
+    rlo = rhi = None
+    if len(hr):
+        h = hr.assign(people=[npeople([x]) for x in hr["p"]])
+        h = h[h["people"] >= MIN_N].sort_values("n", ascending=False)
+        if len(h):
+            rlo, rhi = h["lo"].iloc[0], h["hi"].iloc[0]
+    t["range_lo"], t["range_hi"] = rlo, rhi
+    return t
 
 
 def pool_years(yr):
@@ -383,6 +493,13 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
     ab = ", ".join(S.sql_str(x) for x in ABNORMAL)
     oc = sk(CELL + ["ab"], f"(select {X}, upper(outcome) in ({ab}) ab, f from {R} where outcome is not null)")
     vb = sk(CELL + ["b"], f"(select {X}, round(log10(v) / 0.01)::int b, f from {R} where v > 0)")
+    # values by TEST_OUTCOME class (H / L / N / A with HH / LL / AA merged in, other, NA: none), log bins with sketches
+    vo = sk(["oc", "b"], f"(select {OC_SQL} oc, round(log10(v) / {S.BIN})::int b, f from {R} where v > 0)")
+    # the concept's histogram: finer bins than vb (narrow concepts span only a few 0.01-log10 bins)
+    vf = sk(["b"], f"(select round(log10(v) / {HIST_BIN})::int b, f from {R} where v > 0)")
+    # the concept's most common reference range on the harmonized scale (each limit x the row's harmonization factor)
+    hr = sk(["lo", "hi"], "(select round(ref_low * v / v_raw, 3) lo, round(ref_high * v / v_raw, 3) hi, f from "
+                          f"{R} where v > 0 and v_raw > 0 and (ref_low is not null or ref_high is not null))")
     a_cell, a_tests, a_flagged = audit_info(omop, files)
     out = []
     for c in cells[cells["shown"]].itertuples():
@@ -397,12 +514,13 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
         y, n_ = o[o["ab"]], o[~o["ab"]]
         hl = share(y["n"].sum(), npeople(y["p"]), n_["n"].sum(), npeople(n_["p"])) if len(o) else None
         mb = safe_median_bin(sel(vb))
+        cq = gated_quantiles(sel(vb)) or {}  # vb bins are 0.01 log10 = S.BIN
         d = a_tests.get(c.test)
         out.append({"test": c.test, "unit": c.unit, "h_unit": c.h_unit, "people": int(c.people), "rows": int(c.n),
                     "pct_rows": 100 * c.n / rows, "median": 10 ** (mb * 0.01) if mb is not None else None,
                     "with_ref_pct": with_ref, "typical_range": typ, "outcome_hl_pct": hl,
                     "audit_flagged_pct": a_cell.get(key), "ks_d": d[0] if d else None,
-                    "differs": ("yes" if d[1] else "no") if d else ""})
+                    "differs": ("yes" if d[1] else "no") if d else ""} | {k: cq.get(k) for k in Q_COLS})
     comp = pd.DataFrame(out)
     hid = cells[~cells["shown"]]
     if len(hid):  # the pool: >= MIN_N people by construction (checked again here)
@@ -411,6 +529,10 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
             "test": f"(pooled: {len(hid)} test name / unit group{'s' if len(hid) > 1 else ''})", "unit": "",
             "h_unit": "", "people": None, "rows": int(hid["n"].sum()), "pct_rows": 100 * hid["n"].sum() / rows}])],
             ignore_index=True)
+
+    # --- the concept's value distribution: its bins over all cells (the histogram and its quantiles)
+    vbc = vb.groupby("b", as_index=False)["n"].sum()
+    vbc["p"] = S.merge_sketch(vb, ["b"]).reindex(vbc["b"]).to_numpy()
 
     # --- years: adjacent years pooled until each covers >= MIN_N people (pool_years)
     years = pool_years(sk(["year"], f"(select year, f from {R})"))
@@ -429,6 +551,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
     female = 100.0 * nf / (nf + nm) if nf + nm and (nf == 0 or nf >= MIN_N) and (nm == 0 or nm >= MIN_N) else None
     ag = sk(["b"], f"(select floor(age)::int b, f from {R} where age is not null)")
     age = safe_median_bin(ag)
+    age_h = age_hist(ag)
     labs = int(q(f"select count(*) n from (select sp from (select sp, f from {R} where f is not null and sp is not "
                  f"null group by all) group by sp having count(*) >= {MIN_N})")["n"].iloc[0])
     shown_c = comp[comp["people"].notna()]
@@ -447,14 +570,16 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
         "audit": any(k == "audit" for k, _ in files), "audit_flagged_pct": a_flagged,
         "sp": any(k == "sp" for k, _ in files), "sp_flags": sum(kinds.values()) if kinds else 0,
         "sp_flag_kinds": ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])),
-        **osum, "only_outcomes": False}])
+        **osum, "only_outcomes": False}
+        | {f"v_{k}": v for k, v in (gated_quantiles(vbc) or {}).items()}])
     if "test_locations" in where:  # test names without a single number (e.g. only '<x' texts): listed too
         tl = where["test_locations"]
         only = tl[(tl["pct_number"].astype(str) == "0.0") & ~tl["test"].isin(set(comp["test"]))]
         if len(only):
             comp = pd.concat([comp, pd.DataFrame({"test": only["test"], "unit": "", "h_unit": "", "only": "outcomes"})],
                              ignore_index=True)
-    out = {"summary": summary, "composition": comp, "years": years, "labs": concept_labs(omop, files, ids), **where}
+    out = {"summary": summary, "composition": comp, "years": years, "labs": concept_labs(omop, files, ids), **where,
+           "values_by_outcome": values_by_outcome(vo, hr), "value_hist": value_hist(vf), "age_hist": age_h}
     out |= audit_tables(omop, args)
     spy = next((p for k, p in files if k == "sp" and p.name == f"sp_qc_{omop}_sp_year.tsv"), None)
     if spy is not None:
@@ -955,11 +1080,50 @@ def fnum(v):
     return f"{v:.{d}f}".rstrip("0").rstrip(".") if "." in f"{v:.{d}f}" else f"{v:.{d}f}"
 
 
-def year_svg(years):
+def age_svg(ah, median=None, W=650):
+    """'Age at test': the share of the rows per age bin (5 years, pooled to >= MIN_N people: a pooled bar is drawn over
+    its whole span at its average height), the median dashed. From the gated age_hist table (shares only)."""
+    if ah is None or ah.empty:
+        return ""
+    d = ah.astype({"age_from": int, "age_to": int, "share": float}).sort_values("age_from")
+    H, ml, mr, mt, mb = 230, 46, 10, 10, 26
+    x0, x1 = d["age_from"].min(), d["age_to"].max() + 1
+    per = d["share"] / (d["age_to"] - d["age_from"] + 1) * 5  # % per 5 years
+    ymax = per.max() * 1.08
+    X = lambda a: ml + (a - x0) / max(x1 - x0, 1) * (W - ml - mr)  # noqa: E731
+    Y = lambda v: H - mb - v / ymax * (H - mt - mb)  # noqa: E731
+    g = []
+    step = 10 ** np.floor(np.log10(ymax / 2))
+    tick = np.ceil(ymax / 3 / step) * step
+    v = tick
+    while v < ymax:
+        g.append(f'<line x1="{ml}" x2="{W - mr}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="var(--line)"/>'
+                 f'<text x="{ml - 6}" y="{Y(v) + 4:.1f}" text-anchor="end">{v:g}%</text>')
+        v += tick
+    g.append(f'<line x1="{ml}" x2="{W - mr}" y1="{Y(0):.1f}" y2="{Y(0):.1f}" stroke="var(--muted)"/>')
+    for r, pv in zip(d.itertuples(), per):
+        xa, xb, y = X(r.age_from) + 1, X(r.age_to + 1) - 1, Y(pv)
+        pooled = r.age_to - r.age_from + 1 > 5
+        g.append(f'<rect x="{xa:.1f}" y="{y:.1f}" width="{max(xb - xa, 1):.1f}" height="{Y(0) - y:.1f}" '
+                 f'fill="var(--accent)" fill-opacity="{0.6 if pooled else 1}"><title>age {r.age_from}–{r.age_to}: '
+                 f'{r.share:.1f}% of the rows{" (pooled)" if pooled else ""}</title></rect>')
+    for a in range(int(np.ceil(x0 / 10) * 10), x1 + 1, 10 if x1 - x0 <= 60 else 20):
+        g.append(f'<text x="{X(a):.1f}" y="{H - 8}" text-anchor="middle">{a}</text>')
+    lg = ""
+    if num(median):
+        xm = X(float(median) + 0.5)
+        g.append(f'<line x1="{xm:.1f}" x2="{xm:.1f}" y1="{mt}" y2="{Y(0):.1f}" stroke="var(--ink)" stroke-width="1.5" '
+                 f'stroke-dasharray="6 4"><title>median age {int(median)}</title></line>')
+        lg = f'<div class="lg"><span>dashed: median age {int(median)}</span><span>lighter: ages pooled to cover at least {MIN_N} people</span></div>'
+    return (f'<div class="chart"><h3>Age at test</h3><p class="q">How old were the people when tested? Share of the rows '
+            f'per 5 years of age</p><svg viewBox="0 0 {W} {H}" role="img" aria-label="Age at test">{"".join(g)}</svg>{lg}</div>')
+
+
+def year_svg(years, W=1300):
     d = years[years["year_from"].notna()].astype({"year_from": int, "year_to": int}).sort_values("year_from")
     if d.empty:
         return ""
-    W, H, ml, mr, mt, mb = 1300, 230, 46, 10, 10, 26
+    H, ml, mr, mt, mb = 230, 46, 10, 10, 26
     x0, x1 = d["year_from"].min(), d["year_to"].max() + 1
     per = d["rows"] / (d["year_to"] - d["year_from"] + 1)
     ymax = per.max() * 1.08
@@ -1106,20 +1270,11 @@ td .sub { display: block; color: var(--muted); font-size: 15px; }
 .legend-list b { font-weight: 600; margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
 .keyrow { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; color: var(--muted); }
 .keyrow i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
-.charts.wherecharts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.wherecharts .locbars-card { grid-column: 1 / -1; }
-.wherecharts .locbars-card.r3-1 { grid-column: span 2; }
-@media (max-width: 1100px) {
-  .charts.wherecharts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wherecharts .locbars-card.r3-1 { grid-column: 1 / -1; }
-  .wherecharts .locbars-card.r2-1 { grid-column: span 1; }
-  .locbars-card.r2-1 .locbars { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; }
-  .locbars-card.r2-1 .lb-bar { grid-column: 1 / -1; margin-bottom: 8px; }
-}
-@media (max-width: 700px) {
-  .charts.wherecharts { grid-template-columns: minmax(0, 1fr); }
-  .wherecharts .locbars-card, .wherecharts .locbars-card.r2-1 { grid-column: 1 / -1; }
-}
+svg.minibox, svg.spark { display: block; overflow: visible; }
+td.spark-td { padding-top: 4px; padding-bottom: 4px; }
+th .axis { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.charts.wherecharts { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
+.charts.wherepair { grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); margin-top: 14px; }
 .locbars { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 10px 16px;
   align-items: center; margin: 6px 0 10px; }
 .locbars .wherebar { width: 100%; min-width: 0; height: 14px; }
@@ -1164,6 +1319,7 @@ details.kinds { font-size: 16px; color: var(--muted); margin: 0 0 10px; }
 details.kinds summary { cursor: pointer; color: var(--accent); }
 .hm svg text { font-size: 16px; }
 .chart svg.wide-text text { font-size: 17px; }
+.chart svg.small-text text { font-size: 12.5px; }
 .panel { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); padding-top: 14px; }
 td.sharecell { padding-top: 4px; padding-bottom: 4px; }
 td.sharecell svg { display: block; width: 210px; max-width: none; height: 18px; }
@@ -1464,7 +1620,7 @@ def page(title, body, depth, release, built):
 
 
 def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
-    cols = [("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("People", "num"), ("Rows", "num"), ("With a number", "num"),
+    cols = [("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("Values", ""), ("People", "num"), ("Rows", "num"), ("With a number", "num"),
             ("Records / person", "num"), ("Female", "num"), ("Test names", "num"), ("Units", "num"), ("Service Providers", "num"),
             ("Years", "num"), ("Audit: rows flagged", "num"), ("Service Provider flags", "num"), ("Reports", "")]
     head = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in cols)
@@ -1482,13 +1638,18 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
         out_ = 1 if pn is not None and pn < 99 else 0
         only_ = str(s.get("only_outcomes")) == "True"
         dash = '<span class="muted">—</span>'
+        tip = (f"{s['name'] or o}: " + q_tip({k[2:]: s.get(k) for k in s if k.startswith("v_q")}, s["h_unit"])
+               + " (log scale; the outer 0.5% on each side in the edge bars)")
+        spark = spark_hist(s.get("_hist") or [], tip)
+        med = s.get("v_q50")
         body.append(
             f'<tr data-text="{E((o + " " + s["name"] + " " + s["quantity"] + " " + s["h_unit"] + " " + tests).lower())}"'
             f' data-audit="{1 if a else 0}" data-sp="{1 if sp else 0}" data-out="{out_}">'
             f'<td class="mono" data-sort="{o}"><a href="omop/{o}.html">{o}</a></td>'
             f'<td class="name"><a href="omop/{o}.html">{E(s["name"] or "(name not in LABfi)")}</a>'
             f'<span class="sub">{E(s["quantity"])}</span></td>'
-            f'<td class="mono">{E(s["h_unit"])}</td>{count_td(ppl)}{count_td(nrow)}'
+            f'<td class="mono">{E(s["h_unit"])}</td>'
+            f'<td class="spark-td" data-sort="{med if num(med) else ""}">{spark or dash}</td>{count_td(ppl)}{count_td(nrow)}'
             f'<td class="num" data-sort="{"" if pn is None else pn}">{"" if pn is None else (f"{pn:.0f}%" if pn >= 1 else "none" if pn == 0 else "&lt;1%")}</td>'
             f'<td class="num" data-sort="{s["records_per_person"] if num(s["records_per_person"]) else ""}">'
             f'{int(s["records_per_person"]) if num(s["records_per_person"]) else dash if only_ else pct_s(None)}</td>'
@@ -1761,12 +1922,11 @@ def outcome_key():
         '<span><i class="hidkey"></i>hidden</span></div>'
 
 
-def location_outcome_bars(loc, lco, n_small=0):
+def location_outcome_bars(loc, lco):
     """The cross table of where each result is (number / outcome text / pos-neg / nothing: the locations' patterns
     summed into their main location, as the test names' bars) and what TEST_OUTCOME says: one bar per location, each
     100% of that location's rows, with the location's share of all rows next to it (the rows of a pooled pattern
-    without a number are in no location's share). From the audit's gated tables. It comes after the n_small cards of
-    the section and fills the rest of their last row (r3-/r2-: what is left over in 3 / 2 columns), or a row of its own."""
+    without a number are in no location's share). From the audit's gated tables."""
     # a pooled pattern "other (with a number)" is all numbers; "other (no number)" can be any of the rest: left out
     loc = loc.assign(cls=loc["pattern"].map(lambda p: "number" if str(p) == "other (with a number)" else
                                             None if str(p) == "other (no number)" else S.loc_class(p)))
@@ -1783,12 +1943,181 @@ def location_outcome_bars(loc, lco, n_small=0):
                    f'<div class="lb-bar">{outcome_bar(by[cls])}</div>')
     if not trs:
         return ""
-    return (f'<div class="chart locbars-card r3-{n_small % 3} r2-{n_small % 2}"><h3>Outcome by where the result is</h3>'
+    return (f'<div class="chart locbars-card"><h3>Outcome by where the result is</h3>'
             f'<p class="q">Each bar is 100% of the rows whose result is there: what their TEST_OUTCOME says</p>'
             f'<div class="locbars">{"".join(trs)}</div>{outcome_key()}</div>')
 
 
-def where_card(loc, ov, only, ocl=None, lco=None):
+def q_tip(q, unit=""):
+    """A tooltip with the quantiles of a dict / row q (q05 ... q95)."""
+    get = (lambda k: q.get(k)) if isinstance(q, dict) else (lambda k: getattr(q, k, None))  # noqa: E731
+    parts = [f"{lab} {fnum(float(get(k)))}" for k, lab in (("q05", "p5"), ("q10", "p10"), ("q25", "p25"), ("q50", "median"),
+                                                          ("q75", "p75"), ("q90", "p90"), ("q95", "p95")) if num(get(k))]
+    return ", ".join(parts) + (f" {unit}" if unit and parts else "")
+
+
+def mini_box(q, lmin, lmax, band=None, unit="", W=150, H=18):
+    """An inline box plot on a shared log axis [lmin, lmax] (log10): whiskers p5-p95, box p25-p75, median tick; a faint
+    band for the reference range; '' when the quantiles are missing (too few people)."""
+    get = (lambda k: q.get(k)) if isinstance(q, dict) else (lambda k: getattr(q, k, None))  # noqa: E731
+    v = [get(k) for k in ("q05", "q25", "q50", "q75", "q95")]
+    if not all(num(x) and float(x) > 0 for x in v):
+        return ""
+    a, b1, m, b3, z = (float(x) for x in v)
+    X = lambda x: 2 + (min(max(np.log10(x), lmin), lmax) - lmin) / max(lmax - lmin, 1e-9) * (W - 4)  # noqa: E731
+    y = H / 2
+    g = []
+    if band and (num(band[0]) or num(band[1])):
+        xa = X(float(band[0])) if num(band[0]) and float(band[0]) > 0 else 0
+        xb = X(float(band[1])) if num(band[1]) and float(band[1]) > 0 else W
+        g.append(f'<rect x="{xa:.1f}" y="0" width="{max(xb - xa, 1):.1f}" height="{H}" fill="var(--line)" fill-opacity="0.5"/>')
+    g.append(f'<line x1="{X(a):.1f}" x2="{X(z):.1f}" y1="{y}" y2="{y}" stroke="var(--accent)" stroke-width="1.2"/>'
+             f'<rect x="{X(b1):.1f}" y="{y - 5}" width="{max(X(b3) - X(b1), 1.5):.1f}" height="10" rx="1.5" fill="var(--accent)" '
+             f'fill-opacity="0.35" stroke="var(--accent)" stroke-width="1.2"/>'
+             f'<line x1="{X(m):.1f}" x2="{X(m):.1f}" y1="{y - 6}" y2="{y + 6}" stroke="var(--ink)" stroke-width="2"/>')
+    return (f'<svg class="minibox" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="{E(q_tip(q, unit))}">'
+            f'<title>{E(q_tip(q, unit))}</title>{"".join(g)}</svg>')
+
+
+def spark_hist(hist, tip, W=120, H=26):
+    """An inline histogram of a concept's values (hist: lo, hi, share; log scale), the bar heights by density (share per
+    log width, so pooled wide bars are not taller); '' without bars."""
+    if not hist:
+        return ""
+    lo, hi = np.log10(hist[0][0]), np.log10(hist[-1][1])
+    if hi <= lo:
+        return ""
+    dens = [sh / max(np.log10(b) - np.log10(a), 1e-9) for a, b, sh in hist]
+    top = max(dens) or 1
+    X = lambda v: (np.log10(v) - lo) / (hi - lo) * W  # noqa: E731
+    bars = "".join(f'<rect x="{X(a):.2f}" y="{H - H * d / top:.2f}" width="{max(X(b) - X(a) - 0.4, 0.6):.2f}" '
+                   f'height="{H * d / top:.2f}" fill="var(--accent)"/>' for (a, b, _), d in zip(hist, dens))
+    return (f'<svg class="spark" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="{E(tip)}">'
+            f'<title>{E(tip)}</title>{bars}</svg>')
+
+
+def log_ticks(lmin, lmax, most=6):
+    """Axis ticks for a log10 range [lmin, lmax]: 1-2-5 per decade (thinned to at most `most`); for a narrow range
+    (fewer than 3 of those inside, e.g. sodium 123-160), round numbers on a linear step instead."""
+    t = [m * 10 ** e for e in range(int(np.floor(lmin)), int(np.ceil(lmax)) + 1) for m in (1, 2, 5)]
+    t = [x for x in t if lmin <= np.log10(x) <= lmax]
+    while len(t) > most:
+        t = t[::2]
+    if len(t) >= 3:
+        return t
+    a, b = 10 ** lmin, 10 ** lmax
+    raw = (b - a) / max(most - 1, 1)
+    mag = 10 ** np.floor(np.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    return [x for x in np.arange(np.ceil(a / step) * step, b + step * 1e-9, step) if a <= x <= b]
+
+
+def value_hist_svg(vh, h_unit, q=None, band=None):
+    """'Values': the concept's histogram of harmonized values (log scale; bar heights by density, so a pooled wide bar
+    is not taller), the most common reference range as a band behind, the median dashed and p5 / p95 dotted. From the
+    gated value_hist table (shares) and the summary's quantiles."""
+    if vh is None or vh.empty:
+        return ""
+    lo_, hi_ = vh["lo"].astype(float).to_numpy(), vh["hi"].astype(float).to_numpy()
+    sh = vh["share"].astype(float).to_numpy()
+    lmin, lmax = np.log10(lo_.min()), np.log10(hi_.max())
+    if lmax <= lmin:
+        return ""
+    dens = sh / np.maximum(np.log10(hi_) - np.log10(lo_), 1e-9)
+    W, H, ml, mr, mt, mb = 1300, 200, 46, 10, 10, 26
+    X = lambda v: ml + (min(max(np.log10(v), lmin), lmax) - lmin) / (lmax - lmin) * (W - ml - mr)  # noqa: E731
+    Y = lambda d: H - mb - d / dens.max() * (H - mt - mb)  # noqa: E731
+    g = []
+    if band is not None and (num(band[0]) or num(band[1])):
+        xa = X(float(band[0])) if num(band[0]) and float(band[0]) > 0 else ml
+        xb = X(float(band[1])) if num(band[1]) and float(band[1]) > 0 else W - mr
+        g.append(f'<rect x="{xa:.1f}" y="{mt}" width="{max(xb - xa, 1):.1f}" height="{H - mt - mb}" fill="var(--line)" '
+                 f'fill-opacity="0.55"><title>most common reference range: {E(fmt_lim(band[0], band[1]))}</title></rect>')
+    ticks = log_ticks(lmin, lmax, 9)
+    for t in ticks:
+        g.append(f'<line x1="{X(t):.1f}" x2="{X(t):.1f}" y1="{mt}" y2="{H - mb}" stroke="var(--line)"/>'
+                 f'<text x="{X(t):.1f}" y="{H - 8}" text-anchor="middle">{fnum(t)}</text>')
+    g.append(f'<line x1="{ml}" x2="{W - mr}" y1="{H - mb}" y2="{H - mb}" stroke="var(--muted)"/>')
+    unit = f" {h_unit}" if h_unit else ""
+    for a, b, x, d in zip(lo_, hi_, sh, dens):
+        g.append(f'<rect x="{X(a) + 0.5:.1f}" y="{Y(d):.1f}" width="{max(X(b) - X(a) - 1, 0.8):.1f}" '
+                 f'height="{H - mb - Y(d):.1f}" fill="var(--accent)"><title>{fnum(a)}–{fnum(b)}{unit}: {x:.2f}% of the rows'
+                 f'</title></rect>')
+    marks = []
+    if q:
+        for k, dash, lab in (("q50", "6 4", "median"), ("q05", "2 3", "p5"), ("q95", "2 3", "p95")):
+            if num(q.get(k)) and float(q[k]) > 0:
+                x = X(float(q[k]))
+                g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{mt}" y2="{H - mb}" stroke="var(--ink)" stroke-width="1.5" '
+                         f'stroke-dasharray="{dash}"><title>{lab} {fnum(float(q[k]))}{unit}</title></line>')
+                marks.append(f"{lab} {fnum(float(q[k]))}")
+    lg = ('<div class="lg">' + (f'<span>{E(", ".join(marks))}{E(unit)} (dashed: median, dotted: p5 / p95)</span>' if marks else "")
+          + (f'<span><i style="background:var(--line);height:10px"></i>most common reference range '
+             f'{E(fmt_lim(band[0], band[1]))}</span>' if band is not None and (num(band[0]) or num(band[1])) else "")
+          + '<span>the outer 0.5% of the rows on each side in the edge bars</span></div>')
+    return (f'<div class="chart"><h3>Values</h3><p class="q">How are the harmonized values{" (" + E(h_unit) + ")" if h_unit else ""} '
+            f'distributed? Log scale; each bar covers at least {MIN_N} people</p>'
+            f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Values">{"".join(g)}</svg>{lg}</div>')
+
+
+def outcome_box_svg(vbo, h_unit):
+    """'Values by outcome': per TEST_OUTCOME class a horizontal box (p25-p75, the median) with whiskers (p5-p95) on a
+    log scale of the harmonized value, the concept's most common reference range as a band behind; a class of too few
+    people listed without a box. From the gated values_by_outcome table (quantiles only)."""
+    if vbo is None or vbo.empty or not vbo["shown"].astype(str).eq("True").any():
+        return ""
+    v = vbo.copy()
+    v["shown"] = v["shown"].astype(str) == "True"
+    q = ["q05", "q25", "q50", "q75", "q95"]
+    sh = v[v["shown"]]
+    vals = pd.to_numeric(sh[q].stack(), errors="coerce")
+    vals = vals[vals > 0]
+    rlo, rhi = (pd.to_numeric(v[c].iloc[0], errors="coerce") for c in ("range_lo", "range_hi"))
+    ext = list(vals) + [x for x in (rlo, rhi) if pd.notna(x) and x > 0]
+    lmin, lmax = np.log10(min(ext)), np.log10(max(ext))
+    pad = max((lmax - lmin) * 0.06, 0.02)
+    lmin, lmax = lmin - pad, lmax + pad
+    W, ml, mr, mt, rh = 540, 96, 14, 8, 30
+    H = mt + rh * len(v) + 30
+    X = lambda x: ml + (np.log10(x) - lmin) / (lmax - lmin) * (W - ml - mr)  # noqa: E731
+    g = []
+    if pd.notna(rlo) or pd.notna(rhi):  # the reference range band
+        xa = X(rlo) if pd.notna(rlo) and rlo > 0 else ml
+        xb = X(rhi) if pd.notna(rhi) and rhi > 0 else W - mr
+        g.append(f'<rect x="{xa:.1f}" y="{mt}" width="{max(xb - xa, 1):.1f}" height="{rh * len(v)}" fill="var(--line)" '
+                 f'fill-opacity="0.55">'
+                 f'<title>most common reference range: {E(fmt_lim(rlo, rhi))}</title></rect>')
+    ticks = log_ticks(lmin, lmax, 6)
+    for t in ticks:
+        g.append(f'<line x1="{X(t):.1f}" x2="{X(t):.1f}" y1="{mt}" y2="{mt + rh * len(v)}" stroke="var(--line)"/>'
+                 f'<text x="{X(t):.1f}" y="{H - 10}" text-anchor="middle">{fnum(t)}</text>')
+    for i, r in enumerate(v.itertuples()):
+        y = mt + rh * i + rh / 2
+        col = "var(--other)" if r.outcome == "NA" else OC_VAR.get(r.outcome, "var(--other)")  # NA: visible on the band
+        g.append(f'<text x="{ml - 8}" y="{y + 4:.1f}" text-anchor="end">{E(OC_NAME.get(r.outcome, r.outcome))}</text>')
+        if not r.shown:
+            g.append(f'<text x="{ml + 4}" y="{y + 4:.1f}" style="fill:var(--muted)">too few people</text>')
+            continue
+        a, b1, m, b3, z = (float(getattr(r, c)) for c in q)
+        tip = (f"{OC_NAME.get(r.outcome, r.outcome)}: median {fnum(m)}, middle half {fnum(b1)}–{fnum(b3)}, "
+               f"5–95% {fnum(a)}–{fnum(z)}{' ' + h_unit if h_unit else ''}")
+        g.append(f'<g><title>{E(tip)}</title>'
+                 f'<line x1="{X(a):.1f}" x2="{X(z):.1f}" y1="{y:.1f}" y2="{y:.1f}" stroke="{col}" stroke-width="1.5"/>'
+                 f'<line x1="{X(a):.1f}" x2="{X(a):.1f}" y1="{y - 5:.1f}" y2="{y + 5:.1f}" stroke="{col}" stroke-width="1.5"/>'
+                 f'<line x1="{X(z):.1f}" x2="{X(z):.1f}" y1="{y - 5:.1f}" y2="{y + 5:.1f}" stroke="{col}" stroke-width="1.5"/>'
+                 f'<rect x="{X(b1):.1f}" y="{y - 9:.1f}" width="{max(X(b3) - X(b1), 1.5):.1f}" height="18" rx="2" '
+                 f'fill="{col}" fill-opacity="0.35" stroke="{col}" stroke-width="1.5"/>'
+                 f'<line x1="{X(m):.1f}" x2="{X(m):.1f}" y1="{y - 9:.1f}" y2="{y + 9:.1f}" stroke="var(--ink)" '
+                 f'stroke-width="2"/></g>')
+    band = (f'<span><i style="background:var(--line);height:10px"></i>most common reference range '
+            f'{E(fmt_lim(rlo, rhi))}</span>') if pd.notna(rlo) or pd.notna(rhi) else ""
+    return (f'<div class="chart"><h3>Values by outcome</h3><p class="q">The harmonized values{" (" + E(h_unit) + ")" if h_unit else ""} '
+            f'of each TEST_OUTCOME class, log scale: box the middle half, line the median, whiskers 5–95%</p>'
+            f'<svg class="small-text" viewBox="0 0 {W} {H}" role="img" aria-label="Values by outcome">{"".join(g)}</svg>'
+            f'<div class="lg">{band}</div></div>')
+
+
+def where_card(loc, ov, only, ocl=None, lco=None, vbo=None, h_unit=""):
     """The concept's 'Where the results are' section: location patterns (donut), the TEST_OUTCOME classes (donut), the
     outcome by location (bars), pos vs neg (donut), the main outcome texts (bars); from the audit's gated tables
     (patterns with rows, everything else as shares)."""
@@ -1805,12 +2134,6 @@ def where_card(loc, ov, only, ocl=None, lco=None):
         charts.append(f'<div class="chart"><h3>Outcome (TEST_OUTCOME)</h3><p class="q">Share of all the concept&#39;s '
                       f'rows: the lab&#39;s own flag, high / low / normal / abnormal</p>'
                       f'<div class="donutbox">{donut_svg(op, centre, "with an outcome")}{legend_list(op)}</div></div>')
-    pn = ov[ov["location"] == "pos/neg"] if ov is not None and len(ov) else pd.DataFrame()
-    if len(pn):
-        pp = [(v, float(x), "var(--s6)" if v == "pos" else "var(--s3)") for v, x in zip(pn["value"], pn["pct"])]
-        pos = sum(x for v, x, _ in pp if v == "pos")
-        charts.append(f'<div class="chart"><h3>Pos / neg</h3><p class="q">Share of the rows with a pos / neg result</p>'
-                      f'<div class="donutbox">{donut_svg(pp, f"{pos:.0f}%", "positive")}{legend_list(pp)}</div></div>')
     tv = ov[ov["location"] == "text"] if ov is not None and len(ov) else pd.DataFrame()
     if len(tv):
         xmax = float(tv["pct"].astype(float).max()) or 1
@@ -1820,11 +2143,23 @@ def where_card(loc, ov, only, ocl=None, lco=None):
             f'<td class="num">{float(x):.{1 if float(x) < 10 else 0}f}%</td></tr>' for v, x in zip(tv["value"], tv["pct"]))
         charts.append(f'<div class="chart"><h3>Outcome texts</h3><p class="q">The largest, as a share of the rows with an '
                       f'outcome text (e.g. a detection limit &lt;3)</p><table class="plain">{rows}</table></div>')
-    if ocl is not None and len(ocl) and lco is not None and len(lco):  # last: it fills the rest of the last row
-        charts.append(location_outcome_bars(loc, lco, len(charts)))
+    pn = ov[ov["location"] == "pos/neg"] if ov is not None and len(ov) else pd.DataFrame()
+    if len(pn):
+        pp = [(v, float(x), "var(--s6)" if v == "pos" else "var(--s3)") for v, x in zip(pn["value"], pn["pct"])]
+        pos = sum(x for v, x, _ in pp if v == "pos")
+        charts.append(f'<div class="chart"><h3>Pos / neg</h3><p class="q">Share of the rows with a pos / neg result</p>'
+                      f'<div class="donutbox">{donut_svg(pp, f"{pos:.0f}%", "positive")}{legend_list(pp)}</div></div>')
+    pair = []  # the box plot and the bars by location: a row of their own, half each
+    if ocl is not None and len(ocl):
+        box = outcome_box_svg(vbo, h_unit)
+        if box:
+            pair.append(box)
+        if lco is not None and len(lco):
+            pair.append(location_outcome_bars(loc, lco))
     note = ("This concept has no numbers to check: its results are outcome texts or pos / neg only. " if only else "")
     return (f'<section id="where"><h2>Where the results are <small>every row of the concept, with a value or not</small></h2>'
-            f'<div class="charts wherecharts">{"".join(charts)}</div>' + how(
+            f'<div class="charts wherecharts">{"".join(charts)}</div>'
+            + (f'<div class="charts wherepair">{"".join(pair)}</div>' if pair else "") + how(
                 note + "Each row's result is in a number (harmonized; or a raw number the harmonization didn't convert), an "
                 "outcome text (extracted::TEST_OUTCOME_TEXT, e.g. '&lt;3' below a detection limit) or pos / neg "
                 "(extracted::IS_POS), sometimes in two of them, or nowhere. Patterns covering fewer than "
@@ -1953,10 +2288,11 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
     rd = lambda n: read_tsv(d / f"{n}.tsv") if d is not None and (d / f"{n}.tsv").exists() else None  # noqa: E731
     loc, ov, tl, spl = rd("locations"), rd("outcome_values"), rd("test_locations"), rd("sp_locations")
     lco, ocl, to = rd("location_outcomes"), rd("outcome_classes"), rd("test_outcomes")
+    vbo = rd("values_by_outcome")
     has_oc = ocl is not None and len(ocl) and any(str(o) != "NA" for o in ocl["outcome"])
     show_where = loc is not None and len(loc) and (only or has_oc or (num(s.get("pct_number"))
                                                                         and float(s["pct_number"]) < 99))
-    where_html = where_card(loc, ov, only, ocl if has_oc else None, lco) if show_where else ""
+    where_html = where_card(loc, ov, only, ocl if has_oc else None, lco, vbo, s["h_unit"]) if show_where else ""
     sp_where = sp_where_html(spl, paged, ids_by_label or {}) if show_where else ""
     tl_by = {r["test"]: r for r in tl.astype({"test": str}).to_dict("records")} if tl is not None and len(tl) else {}
     to_by = {r["test"]: r for r in to.astype({"test": str}).to_dict("records")} if has_oc and to is not None and len(to) else {}
@@ -1997,9 +2333,23 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
         labs = (f'<div class="card" id="labs"><h3>Service Providers over time</h3><p>The Service Provider report has not been run for this concept. '
                 f'Run <code>sp_qc.py --omop {o}</code> and rebuild the portal.</p></div>')
     hu = E(s["h_unit"])
+    # the distribution column: every test name on the concept's log axis (its histogram's range, else the quantiles')
+    vh = rd("value_hist")
+    ext = ([float(vh["lo"].min()), float(vh["hi"].max())] if vh is not None and len(vh) else
+           [float(x) for x in pd.to_numeric(pd.concat([comp.get("q05", pd.Series(dtype=float)),
+                                                       comp.get("q95", pd.Series(dtype=float))]), errors="coerce").dropna() if x > 0])
+    ax = (np.log10(min(ext)), np.log10(max(ext))) if ext else None
+    rb = None
+    if vbo is not None and len(vbo):
+        rb = (pd.to_numeric(vbo["range_lo"].iloc[0], errors="coerce"), pd.to_numeric(vbo["range_hi"].iloc[0], errors="coerce"))
+    dist_th = (f'Distribution<span class="axis">{fnum(min(ext))} – {fnum(max(ext))}{" " + hu if hu else ""}, log</span>'
+               if ax else "Distribution")
+    dcell = lambda r: (f'<td>{mini_box(r, ax[0], ax[1], rb, s["h_unit"]) or "<span class=muted>—</span>"}</td>'  # noqa: E731
+                       if ax else "<td></td>")
     cols = [("Test name", ""), ("Unit", ""), ("Harmonized unit", ""), ("People", "num"), ("Rows", "num"),
             ("% of rows", "num")] + ([("Where its results are", "")] if tl_by else []) + \
-        ([("Outcome (TEST_OUTCOME)", "")] if to_by else []) + [(f"Median ({hu})" if hu else "Median", "num"), ("With reference range", "num"), ("Typical range", "num"),
+        ([("Outcome (TEST_OUTCOME)", "")] if to_by else []) + [(f"Median ({hu})" if hu else "Median", "num"), (dist_th, ""),
+            ("With reference range", "num"), ("Typical range", "num"),
             ("Outcome H/L", "num"), ("Audit: flagged", "num"), ("Differs (KS D)", "num")]
     head = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in cols)
     trs = []
@@ -2011,12 +2361,12 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
             trs.append(f'<tr data-text="{E(str(r.test).lower())}"><td class="mono">{E(str(r.test))}</td>'
                        f'<td colspan="2" class="muted">no numbers: outcome texts / pos-neg</td>'
                        f'<td class="num"></td><td class="num"></td><td class="num"></td>{wcell(str(r.test))}'
-                       f'<td colspan="6"></td></tr>')
+                       f'<td colspan="7"></td></tr>')
             continue
         if not num(r.people):  # the pooled row
             trs.append(f'<tr class="pinned"><td colspan="3">{E(r.test)}: each covers too few people to show alone</td>'
                        f'<td class="num"></td>{count_td(r.rows)}<td class="num">{r.pct_rows:.1f}%</td>'
-                       f'{"<td></td>" if tl_by else ""}{"<td></td>" if to_by else ""}<td colspan="6"></td></tr>')
+                       f'{"<td></td>" if tl_by else ""}{"<td></td>" if to_by else ""}<td colspan="7"></td></tr>')
             continue
         ks = "" if not num(r.ks_d) else (f'<span class="chip crit">yes · {float(r.ks_d):.2f}</span>'
                                           if r.differs == "yes" else f"{float(r.ks_d):.2f}")
@@ -2025,6 +2375,7 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
             f'<td class="mono">{E(r.unit)}</td><td class="mono">{E(r.h_unit)}</td>{count_td(r.people)}{count_td(r.rows)}'
             f'<td class="num" data-sort="{r.pct_rows}">{r.pct_rows:.1f}%</td>{wcell(r.test)}'
             f'<td class="num" data-sort="{r.median if num(r.median) else ""}">{fnum(float(r.median)) if num(r.median) else pct_s(None)}</td>'
+            f'{dcell(r)}'
             f'<td class="num" data-sort="{r.with_ref_pct if num(r.with_ref_pct) else ""}">{pct_s(r.with_ref_pct, 0)}</td>'
             f'<td class="num">{E(r.typical_range) if isinstance(r.typical_range, str) else ""}</td>'
             f'<td class="num" data-sort="{r.outcome_hl_pct if num(r.outcome_hl_pct) else ""}">'
@@ -2048,7 +2399,8 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
 <div id="panel-omop" class="panel">
 <section><h2>Report</h2><div class="cards">{audit}</div></section>
 <section><h2>Composition <small>the test names and units merged into this concept</small></h2>
-  <div class="charts wide">{year_svg(years)}</div>
+  <div class="charts wide">{value_hist_svg(vh, s["h_unit"], {k[2:]: s.get(k) for k in s if str(k).startswith("v_q")}, rb)}</div>
+  <div class="charts wherepair">{year_svg(years, 650)}{age_svg(rd("age_hist"), s.get("age_median"))}</div>
   {timing_html(tim)}</section>
 {where_html}
 <section>
@@ -3170,8 +3522,12 @@ def _concept_job(d):
     comp, years = (read_tsv(d / f"{n}.tsv") for n in ("composition", "years"))
     comp["test"] = comp["test"].astype(str)
     comp["unit"] = comp["unit"].fillna("").astype(str)
+    hp = d / "value_hist.tsv"
+    if hp.exists():
+        h = read_tsv(hp)
+        s["_hist"] = [(float(a), float(b), float(x)) for a, b, x in zip(h["lo"], h["hi"], h["share"])] if len(h) else []
     for c in ("people", "rows", "pct_rows", "median", "with_ref_pct", "typical_range", "outcome_hl_pct",
-              "audit_flagged_pct", "ks_d", "differs", "only"):  # an outcome-only concept: test names only
+              "audit_flagged_pct", "ks_d", "differs", "only", *Q_COLS):  # an outcome-only concept: test names only
         if c not in comp.columns:
             comp[c] = np.nan
     s["_tests"] = list(comp.loc[comp["people"].notna() | (comp["only"].astype(str) == "outcomes"), "test"])
@@ -3199,7 +3555,8 @@ def _concept_job(d):
                    ("locations", "where_results_are"), ("outcome_values", "outcome_texts_posneg"),
                    ("test_locations", "where_by_test"), ("sp_locations", "where_by_service_provider"),
                    ("location_outcomes", "outcome_by_location"), ("outcome_classes", "outcome_classes"),
-                   ("test_outcomes", "outcome_by_test")):
+                   ("test_outcomes", "outcome_by_test"), ("values_by_outcome", "values_by_outcome"),
+                   ("value_hist", "value_histogram"), ("age_hist", "age_at_test")):
         if (d / f"{n}.tsv").exists():
             shutil.copy2(d / f"{n}.tsv", fdir / f"{pub}.tsv")
     verdicts = read_tsv(fdir / f"omop_{o}_ref_audit_verdicts.tsv") if (fdir / f"omop_{o}_ref_audit_verdicts.tsv").exists() else None
