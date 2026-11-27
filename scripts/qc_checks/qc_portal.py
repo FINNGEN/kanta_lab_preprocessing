@@ -66,7 +66,7 @@ BELOW = S.BELOW
 S.MIN_N = MIN_N
 TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
 SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p19"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept
+VERSION = "p21"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -297,12 +297,16 @@ def value_hist(vb, n_bins=60, base=HIST_BIN):
             mid_v = 10 ** (((cb[0] + cb[-1]) / 2) * base)
             w = step * max(1, round(mid_v * (10 ** width - 1) / step))
             start = (np.floor(v0 / step) + 0.5) * step - w * np.ceil(((np.floor(v0 / step) + 0.5) * step - v0) / w)
-            e = np.unique(np.clip(np.arange(start, v1 + w, w), v0, None))  # no edge at or below 0 (log scale)
-            if len(e) < 2:
-                e = np.array([v0, v1])
+            e = np.arange(start, v1 + w, w)
+            e = e[(e > v0 + w / 2) & (e < v1 - w / 2)]  # inner edges only: no sliver bar at either end (or edge <= 0)
+            e = np.concatenate([[v0], e, [v1]])
         else:  # equal widths on the log scale
             k = max(1, int(np.ceil((np.log10(v1) - np.log10(v0)) / width)))
             e = np.logspace(np.log10(v0), np.log10(v1), k + 1)
+        grow = (min(width, HIST_GAP) - np.log10(e[-1] / e[0])) / 2
+        if grow > 0:  # a cluster narrower than a bar (one heaped value, the clamped tail) is drawn one bar wide; at most
+            e = e.copy()  # HIST_GAP / 2 each side, so it never reaches the next cluster
+            e[0], e[-1] = e[0] / 10 ** grow, e[-1] * 10 ** grow
         edges.append(e)
     # every counting bin into the bar holding its value (bars numbered across clusters, in value order)
     vals = 10 ** (c["b"].to_numpy() * base)
@@ -2074,8 +2078,9 @@ def log_ticks(lmin, lmax, most=6):
 
 def value_hist_svg(vh, h_unit, q=None, band=None):
     """'Values': the concept's histogram of harmonized values (log scale; bar heights by density, so a pooled wide bar
-    is not taller), the most common reference range as a band behind, the median dashed and p5 / p95 dotted. From the
-    gated value_hist table (shares) and the summary's quantiles."""
+    is not taller), the median dashed and p5 / p95 dotted; below the axis, on the same scale, the most common reference
+    range as a box (an arrow towards the open side when it has one limit only). From the gated value_hist table (shares)
+    and the summary's quantiles."""
     if vh is None or vh.empty:
         return ""
     lo_, hi_ = vh["lo"].astype(float).to_numpy(), vh["hi"].astype(float).to_numpy()
@@ -2085,14 +2090,37 @@ def value_hist_svg(vh, h_unit, q=None, band=None):
         return ""
     dens = sh / np.maximum(np.log10(hi_) - np.log10(lo_), 1e-9)
     W, H, ml, mr, mt, mb = 1300, 200, 46, 10, 10, 26
+    has_band = band is not None and ((num(band[0]) and float(band[0]) > 0) or (num(band[1]) and float(band[1]) > 0))
+    H_all = H + (34 if has_band else 0)  # the reference range strip under the axis labels
     X = lambda v: ml + (min(max(np.log10(v), lmin), lmax) - lmin) / (lmax - lmin) * (W - ml - mr)  # noqa: E731
     Y = lambda d: H - mb - d / dens.max() * (H - mt - mb)  # noqa: E731
     g = []
-    if band is not None and (num(band[0]) or num(band[1])):
-        xa = X(float(band[0])) if num(band[0]) and float(band[0]) > 0 else ml
-        xb = X(float(band[1])) if num(band[1]) and float(band[1]) > 0 else W - mr
-        g.append(f'<rect x="{xa:.1f}" y="{mt}" width="{max(xb - xa, 1):.1f}" height="{H - mt - mb}" fill="var(--line)" '
-                 f'fill-opacity="0.55"><title>most common reference range: {E(fmt_lim(band[0], band[1]))}</title></rect>')
+    if has_band:
+        lo_ok, hi_ok = (num(band[i]) and float(band[i]) > 0 for i in (0, 1))
+        xa = X(float(band[0])) if lo_ok else ml
+        xb = X(float(band[1])) if hi_ok else W - mr
+        yc, bh = H + 16, 14
+        tip = f'<title>most common reference range: {E(fmt_lim(band[0], band[1]))}</title>'
+        r = []
+        if lo_ok and hi_ok:  # both limits: a box with end caps
+            r.append(f'<rect x="{xa:.1f}" y="{yc - bh / 2}" width="{max(xb - xa, 2):.1f}" height="{bh}" fill="var(--accent)" '
+                     f'fill-opacity="0.25" stroke="var(--ink)" stroke-width="1.5"/>')
+        else:  # one limit: a cap at the limit and an arrow to the open side
+            xl, xe = (xa, W - mr) if lo_ok else (xb, ml)
+            sgn = 1 if lo_ok else -1
+            r.append(f'<line x1="{xl:.1f}" x2="{xl:.1f}" y1="{yc - bh / 2}" y2="{yc + bh / 2}" stroke="var(--ink)" stroke-width="2"/>'
+                     f'<line x1="{xl:.1f}" x2="{xe - sgn * 9:.1f}" y1="{yc}" y2="{yc}" stroke="var(--ink)" stroke-width="2"/>'
+                     f'<path d="M{xe:.1f},{yc} L{xe - sgn * 10:.1f},{yc - 6} L{xe - sgn * 10:.1f},{yc + 6} Z" fill="var(--ink)"/>')
+        lab = f'reference range {fmt_lim(band[0], band[1])}'
+        if lo_ok and hi_ok:
+            lx, anchor, ly = (xa + xb) / 2, "middle", yc + 5
+            if xb - xa < 9 * len(lab):  # too narrow for the label inside: beside it, on the roomier side
+                lx, anchor = (xb + 8, "start") if xb < (W + ml) / 2 else (xa - 8, "end")
+        else:  # beside the cap, on the roomier side (above the arrow when that is the arrow's side)
+            right = W - mr - xl > xl - ml
+            lx, anchor = (xl + 8, "start") if right else (xl - 8, "end")
+            ly = yc - 5 if right == lo_ok else yc + 5
+        g.append(f'<g>{tip}{"".join(r)}<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}">{E(lab)}</text></g>')
     ticks = log_ticks(lmin, lmax, 9)
     for t in ticks:
         g.append(f'<line x1="{X(t):.1f}" x2="{X(t):.1f}" y1="{mt}" y2="{H - mb}" stroke="var(--line)"/>'
@@ -2112,12 +2140,12 @@ def value_hist_svg(vh, h_unit, q=None, band=None):
                          f'stroke-dasharray="{dash}"><title>{lab} {fnum(float(q[k]))}{unit}</title></line>')
                 marks.append(f"{lab} {fnum(float(q[k]))}")
     lg = ('<div class="lg">' + (f'<span>{E(", ".join(marks))}{E(unit)} (dashed: median, dotted: p5 / p95)</span>' if marks else "")
-          + (f'<span><i style="background:var(--line);height:10px"></i>most common reference range '
-             f'{E(fmt_lim(band[0], band[1]))}</span>' if band is not None and (num(band[0]) or num(band[1])) else "")
+          + ('<span>below: the most common reference range (box, or an arrow when it has one limit only)</span>'
+             if has_band else "")
           + '<span>the outer 0.5% of the rows on each side in the edge bars</span></div>')
     return (f'<div class="chart"><h3>Values</h3><p class="q">How are the harmonized values{" (" + E(h_unit) + ")" if h_unit else ""} '
             f'distributed? Log scale; each bar covers at least {MIN_N} people</p>'
-            f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Values">{"".join(g)}</svg>{lg}</div>')
+            f'<svg viewBox="0 0 {W} {H_all}" role="img" aria-label="Values">{"".join(g)}</svg>{lg}</div>')
 
 
 def outcome_box_svg(vbo, h_unit):
