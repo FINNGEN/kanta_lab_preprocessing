@@ -9,9 +9,11 @@ import csv
 import hashlib
 import io
 import logging
+import os
 import pickle
 import re
 import shutil
+import tempfile
 import urllib.request
 import warnings
 from functools import lru_cache
@@ -126,20 +128,90 @@ def _refresh_from_remote(
         tmp_path.unlink(missing_ok=True)
 
 
+def read_thl_lab_map(path: Path | str) -> dict[str, str]:
+    """A THL codeserver export (";"-delimited, ISO-8859-1) as CodeId -> abbreviation, lowercased with spaces stripped:
+    the test name the engine gives a row carrying that national code."""
+    df = pd.read_csv(path, sep=";", encoding="latin-1", usecols=["CodeId", "Abbreviation"], dtype=str)
+    abbreviation = df["Abbreviation"].fillna("").str.replace(" ", "", regex=False).str.lower()
+    return dict(zip(df["CodeId"], abbreviation))
+
+
+def thl_map_changes(old: dict[str, str], new: dict[str, str]) -> pd.DataFrame:
+    """The codes whose test name differs between two THL maps: code, old, new ("" when absent), change (NEW /
+    REMOVED / CHANGED)."""
+    rows = [(c, old.get(c, ""), new.get(c, ""), "NEW" if c not in old else "REMOVED" if c not in new else "CHANGED")
+            for c in sorted(old.keys() | new.keys(), key=lambda c: (len(c), c)) if old.get(c) != new.get(c)]
+    return pd.DataFrame(rows, columns=["code", "old", "new", "change"])
+
+
+def _known_test_names() -> tuple[set[str], set[str] | None]:
+    """The test names of the harmonisation table, and of the summaries (None when the file isn't there)."""
+    harm = set(get_harmonisation_table()["TEST_NAME"])
+    summ = None
+    if config.SUMMARY_TEST_FILE.exists():
+        summ = set(pd.read_csv(config.SUMMARY_TEST_FILE, sep="\t", usecols=["TEST_NAME"], dtype=str,
+                               keep_default_na=False)["TEST_NAME"])
+    return harm, summ
+
+
+def check_thl_update(timeout: float = 15.0) -> None:
+    """Download THL's lab code list (config.THL_LAB_ID_ABBREVIATION_URL) and compare its code -> test name mapping
+    with the local snapshot (config.THL_LAB_ID_ABBREVIATION_FILE). Other columns (dates, descriptions) are ignored.
+
+      - no download (offline, error): a warning; the run uses the snapshot
+      - same mapping: a log line; the snapshot is left as it is
+      - changed, but none of the old or new names is in the harmonisation table or the summaries: a warning listing
+        the changes; the run uses the new list (the snapshot is overwritten: git shows the change, commit it)
+      - changed, and some names are known: the changes are listed and the run stops with an error, unless the
+        environment variable config.THL_ACCEPT_ENV is 1 (then it goes on with the new list, as above)
+    """
+    url, snap = config.THL_LAB_ID_ABBREVIATION_URL, config.THL_LAB_ID_ABBREVIATION_FILE
+    with tempfile.TemporaryDirectory() as d:
+        fresh = Path(d) / snap.name
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as response, open(fresh, "wb") as f:
+                shutil.copyfileobj(response, f)
+            new = read_thl_lab_map(fresh)
+        except (URLError, OSError, ValueError) as e:
+            warnings.warn(f"THL lab code list: could not download or read {url} ({e}); using the local snapshot "
+                          f"{snap.name}, unchecked.")
+            return
+        old = read_thl_lab_map(snap)
+        changes = thl_map_changes(old, new)
+        if changes.empty:
+            logger.info(f"[reference_data] THL lab code list: up to date ({len(new)} codes, same mapping as {snap.name})")
+            return
+        harm, summ = _known_test_names()
+        names = lambda r: {n for n in (r.old, r.new) if n}  # noqa: E731
+        changes["in_harmonisation"] = [bool(names(r) & harm) for r in changes.itertuples()]
+        changes["in_summaries"] = [bool(names(r) & summ) if summ is not None else None for r in changes.itertuples()]
+        known = changes["in_harmonisation"] | changes["in_summaries"].fillna(False).astype(bool)
+        counts = changes["change"].value_counts().to_dict()
+        listing = changes.to_string(index=False, max_rows=60)
+        where = "harmonisation table and summaries" if summ is not None else \
+            "harmonisation table (no summaries file here)"
+        msg = (f"THL lab code list on the codeserver differs from {snap.name}: {counts}; {int(known.sum())} of them "
+               f"touch test names in the {where}.\n{listing}")
+        if not known.any():
+            warnings.warn(msg + f"\nNone touches a known test name: using the new list ({snap.name} updated, commit it).")
+        else:
+            logger.warning(msg)
+            if os.environ.get(config.THL_ACCEPT_ENV) != "1":
+                raise RuntimeError(f"THL lab code list changed in ways that touch known test names (listed above): "
+                                   f"review them, then rerun with {config.THL_ACCEPT_ENV}=1 to take the new list (or "
+                                   f"update {snap} yourself and commit it).")
+            logger.warning(f"{config.THL_ACCEPT_ENV}=1: THL changes accepted.")
+        shutil.copyfile(fresh, snap)
+        logger.info(f"[reference_data] THL lab code list: {snap.name} updated from the codeserver")
+
+
 @lru_cache(maxsize=1)
 def get_thl_lab_map(verbose: bool = False) -> FallbackToKeyDict:
-    """National (THL) lab id -> abbreviation mapping, lowercased with spaces stripped."""
+    """National (THL) lab id -> abbreviation mapping, lowercased with spaces stripped (the local snapshot, which
+    check_thl_update keeps in line with THL's codeserver at the start of each engine run)."""
 
     def compute():
-        df = pd.read_csv(
-            config.THL_LAB_ID_ABBREVIATION_FILE,
-            sep=";",
-            encoding="latin-1",
-            usecols=["CodeId", "Abbreviation"],
-            dtype=str,
-        )
-        abbreviation = df["Abbreviation"].str.replace(" ", "", regex=False).str.lower()
-        return FallbackToKeyDict(zip(df["CodeId"], abbreviation))
+        return FallbackToKeyDict(read_thl_lab_map(config.THL_LAB_ID_ABBREVIATION_FILE))
 
     result = _cached("thl_lab_map", compute)
     if verbose:
@@ -368,11 +440,38 @@ def read_harmonisation_table(path: Path | str) -> tuple[pd.DataFrame, list[str],
     return df[HARMONISATION_COLUMNS].replace("", "NA"), warns, hashlib.sha256(raw).hexdigest()[:12]
 
 
+LEGACY_MAPPING_COLUMNS = {  # the old Usagi mapping table (LABfi.tsv, before harmonisationTable.tsv) -> the new names
+    "TEST_NAME_ABBREVIATION": "TEST_NAME", "MEASUREMENT_UNIT": "MEASUREMENT_UNIT",
+    "harmonization_omop::OMOP_ID": "concept_id", "harmonization_omop::OMOP_NAME": "concept_name",
+    "harmonization_omop::OMOP_QUANTITY": "has_property", "harmonization_omop::MAPPING_STATUS": "mapping_status"}
+
+
+def read_legacy_mapping_table(path: Path | str) -> pd.DataFrame:
+    """The old Usagi mapping table (LABfi.tsv) in the harmonisation table's layout, for scripts looking at a run made
+    before the switch: concept, name, quantity and status per (test, unit); no unit fix (UNIT = MEASUREMENT_UNIT) and
+    no harmonised unit or conversion (they were in other files), so those are "NA"."""
+    df = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+    df = df[list(LEGACY_MAPPING_COLUMNS)].rename(columns=LEGACY_MAPPING_COLUMNS).replace("", "NA")
+    df["UNIT"] = df["MEASUREMENT_UNIT"]
+    for c in HARMONISATION_COLUMNS:
+        if c not in df:
+            df[c] = "NA"
+    return df[HARMONISATION_COLUMNS]
+
+
 @lru_cache(maxsize=4)
 def load_harmonisation_table(table_file: Path | str | None = None) -> pd.DataFrame:
     """For scripts: a harmonisationTable.tsv read as the engine reads it, without any network refresh. Default: the
-    engine's local snapshot (config.HARMONISATION_TABLE_FILE), which each engine run refreshes from its branch."""
-    return read_harmonisation_table(table_file or config.HARMONISATION_TABLE_FILE)[0]
+    engine's local snapshot (config.HARMONISATION_TABLE_FILE), which each engine run refreshes from its branch. An old
+    Usagi mapping table (LABfi.tsv, e.g. data/legacy/) is read too (read_legacy_mapping_table: names and quantities
+    only), for runs made before the switch."""
+    path = Path(table_file or config.HARMONISATION_TABLE_FILE)
+    with open(path) as f:
+        header = f.readline().rstrip("\n").split("\t")
+    if set(LEGACY_MAPPING_COLUMNS) <= set(header):
+        logger.info(f"[reference_data] {path.name}: old Usagi mapping table, read for names and quantities only")
+        return read_legacy_mapping_table(path)
+    return read_harmonisation_table(path)[0]
 
 
 def concept_conversion_of(t: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -875,6 +974,7 @@ def warm_all(verbose: bool = True) -> None:
     """Load every reference table once, up front, so load/fallback diagnostics print once at
     startup and the per-run pickle cache is populated before any worker process starts.
     """
+    check_thl_update()  # stops the run when THL's code list changed known test names: before anything forks
     get_thl_lab_map(verbose=verbose)
     get_coding_system_map(verbose=verbose)
     get_unit_map(verbose=verbose)

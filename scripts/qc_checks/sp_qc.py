@@ -103,6 +103,7 @@ Privacy (a hard condition): every published number covers >= --min-n (5) people,
     and n - k); if one is found nothing is written. The cache holds hashed person ids: it stays in --cache.
 """
 import argparse
+import csv
 import textwrap
 import json
 import math
@@ -131,6 +132,8 @@ import sp_names  # noqa: E402  (the SP naming rule)
 
 ENGINE_DIR = Path("/mnt/disks/data/kanta/engine")
 ORG_MAP = Path(__file__).resolve().parents[2] / "src/kanta/engine/data/coding_system_map.tsv"
+# the engine's local snapshot of the harmonisation table (each engine run refreshes it); --harmonisation-table overrides
+HARMONISATION_TABLE = Path(__file__).resolve().parents[2] / "src/kanta/engine/data/harmonisationTable.tsv"
 ORG_CODE = sp_names.ORG_CODE
 OUT = Path("/mnt/disks/data/kanta/qc/sp")  # next to omop_ref_audit.py's qc/omop
 CACHE = Path("/mnt/disks/data/kanta/tmp/sp_qc")
@@ -2812,14 +2815,41 @@ def name_slug(name):
     return "_" + s[:60].rstrip("_") if s else ""
 
 
+# the old Usagi mapping table (LABfi.tsv, before harmonisationTable.tsv) -> the harmonisation table's column names
+LEGACY_MAPPING_COLUMNS = {
+    "TEST_NAME_ABBREVIATION": "TEST_NAME", "MEASUREMENT_UNIT": "MEASUREMENT_UNIT",
+    "harmonization_omop::OMOP_ID": "concept_id", "harmonization_omop::OMOP_NAME": "concept_name",
+    "harmonization_omop::OMOP_QUANTITY": "has_property", "harmonization_omop::MAPPING_STATUS": "mapping_status"}
+_TABLE_COLUMNS = ["TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "concept_id", "concept_name", "has_property",
+                  "mapping_status", "HARMONISED_UNIT", "CONVERSION"]
+_TABLES = {}
+
+
+def harmonisation_table(table_file=None):
+    """The columns the QC scripts use (_TABLE_COLUMNS, strings, empty -> "NA") of a harmonisationTable.tsv (default:
+    the engine's local snapshot, HARMONISATION_TABLE), or of the old Usagi LABfi.tsv (names and quantities only: no
+    unit fix, harmonised unit or conversion). Plain pandas, no kanta import, so it works under any python3. Raises
+    when the file is missing or has neither layout."""
+    path = Path(table_file or HARMONISATION_TABLE)
+    if path not in _TABLES:
+        t = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+        if set(LEGACY_MAPPING_COLUMNS) <= set(t.columns):
+            t = t[list(LEGACY_MAPPING_COLUMNS)].rename(columns=LEGACY_MAPPING_COLUMNS)
+            t["UNIT"] = t["MEASUREMENT_UNIT"]
+            t["HARMONISED_UNIT"] = t["CONVERSION"] = ""
+            log(f"Names: {path} is an old Usagi mapping table: names and quantities only")
+        missing = [c for c in _TABLE_COLUMNS if c not in t.columns]
+        if missing:
+            raise ValueError(f"{path}: not a harmonisation table (or old LABfi.tsv): no {missing}")
+        _TABLES[path] = t[_TABLE_COLUMNS].replace("", "NA")
+    return _TABLES[path]
+
+
 def concept_name(omop, table_file=None):
-    """The concept's name from the harmonisation table (default: the engine's local snapshot); None without kanta or
-    when not in the table."""
-    try:
-        from kanta.engine import reference_data
-        return reference_data.concept_names(table_file).get(str(omop))
-    except (ImportError, OSError, ValueError):
-        return None
+    """The concept's name from the harmonisation table (see harmonisation_table); None when not in it."""
+    t = harmonisation_table(table_file)
+    hit = t.loc[(t["concept_id"] == str(omop)) & (t["concept_name"] != "NA"), "concept_name"]
+    return hit.iloc[0] if len(hit) else None
 
 
 # ---------------------------------------------------------------------------
@@ -2842,7 +2872,7 @@ def build_parser():
                    help="The engine's coding_system_map.tsv: fallback SP names when SERVICE_PROVIDER is a real OID (names come "
                         "from the rows' CODING_SYSTEM_MAP)")
     p.add_argument("--harmonisation-table", type=Path, default=None,
-                   help="harmonisationTable.tsv for concept names (default: the engine's local snapshot)")
+                   help="harmonisationTable.tsv for concept names (default: the engine's local snapshot); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities")
     p.add_argument("--out", type=Path, default=OUT, help="Report folder")
     p.add_argument("--cache", type=Path, default=CACHE, help="The extracted rows and the aggregates, per OMOP")
     p.add_argument("--force", action="store_true",

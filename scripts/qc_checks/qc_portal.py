@@ -66,7 +66,7 @@ BELOW = S.BELOW
 S.MIN_N = MIN_N
 TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
 SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p21"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram
+VERSION = "p24"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram; p22: heaped bars sized to their position; p23: small end clusters noted, not drawn; p24: names without the kanta package
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -241,6 +241,9 @@ HIST_BIN = 0.0005  # log10 width of the value histogram's counting bins (~0.1%: 
 HIST_GAP = 0.3  # log10: values further apart than this form separate clusters (e.g. ratio values labelled %)
 HIST_HEAP = 0.8  # within a cluster: when the busiest bins holding this share of its rows are fewer than...
 HIST_HEAPED = 0.5  # ... this share of its bins, its values are heaped (reported in fixed steps, e.g. whole %)
+HIST_MINOR = 1.0  # % of the rows: a value cluster at either end holding less than this is not drawn, only noted (it
+#                    would stretch the axis, e.g. hematocrit as a ratio labelled %)
+HIST_TAIL = 0.5  # % of the rows: a thin tail at either end holding less, over >= 1/4 of the axis, is noted, not drawn
 
 
 def hist_clusters(mid, base=HIST_BIN):
@@ -287,19 +290,25 @@ def value_hist(vb, n_bins=60, base=HIST_BIN):
     c = c.groupby("b", as_index=False).agg(n=("n", "sum"), p=("p", lambda s: sorted({int(x) for v in s if S.has_ids(v)
                                                                                        for x in v})[:S.SKETCH]))
     clusters = hist_clusters(c, base)
-    span = sum((cb[-1] - cb[0] + 1) for cb, _ in clusters) * base  # log10 width covered by values
+    # log10 width covered by values: the clusters' spans within the middle 99% of the rows (what the chart draws: a
+    # thin tail or a small distant cluster is noted, not drawn, so it must not make the drawn bars coarse)
+    q_lo, q_hi = S.wq_hist(c["b"], c["n"], 0.005), S.wq_hist(c["b"], c["n"], 0.995)
+    span = sum(max(0, min(cb[-1] + 1, q_hi) - max(cb[0], q_lo)) for cb, _ in clusters) * base
+    if span <= 0:
+        span = sum((cb[-1] - cb[0] + 1) for cb, _ in clusters) * base
     target = max(min(n_bins, int(np.sqrt(c["n"].sum()))), 8)
     width = max(span / target, base)  # log10 width of a bar
     edges = []  # per cluster: bar edges as values
     for cb, step in clusters:
         v0, v1 = 10 ** ((cb[0] - 0.5) * base), 10 ** ((cb[-1] + 0.5) * base)
-        if step:  # whole steps on the linear scale, centred on the reported values
-            mid_v = 10 ** (((cb[0] + cb[-1]) / 2) * base)
-            w = step * max(1, round(mid_v * (10 ** width - 1) / step))
-            start = (np.floor(v0 / step) + 0.5) * step - w * np.ceil(((np.floor(v0 / step) + 0.5) * step - v0) / w)
-            e = np.arange(start, v1 + w, w)
-            e = e[(e > v0 + w / 2) & (e < v1 - w / 2)]  # inner edges only: no sliver bar at either end (or edge <= 0)
-            e = np.concatenate([[v0], e, [v1]])
+        if step:  # whole steps, centred on the reported values: as many as make the bar ~`width` wide where it is
+            e = [(np.floor(v0 / step) + 0.5) * step]
+            while e[-1] < v1 and len(e) < 10_000:
+                e.append(e[-1] + step * max(1, round(e[-1] * (10 ** width - 1) / step)))
+            e = np.array(e)
+            gap = np.log10(e[1:] / np.maximum(e[:-1], 1e-300)).min() / 2 if len(e) > 1 else 0
+            e = e[(np.log10(np.maximum(e, 1e-300) / v0) > gap) & (np.log10(v1 / e) > gap)]  # inner edges only: no
+            e = np.concatenate([[v0], e, [v1]])  # sliver bar at either end, no edge at or below 0
         else:  # equal widths on the log scale
             k = max(1, int(np.ceil((np.log10(v1) - np.log10(v0)) / width)))
             e = np.logspace(np.log10(v0), np.log10(v1), k + 1)
@@ -1021,6 +1030,8 @@ def _table_job(omop):
     want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": None if only else S.part_mtime(part),
             "everyone": everyone.get(omop),
             "input": str(Path(args.input).resolve()), "labs_mtime": labs_mtime,
+            "harmonisation_table": (lambda t: [str(t.resolve()), t.stat().st_mtime] if t.exists() else str(t))(
+                Path(args.harmonisation_table or S.HARMONISATION_TABLE)),
             "aux": {str(p): p.stat().st_mtime for p in [args.cache / "audit" / f"omop={omop}" / "tables.json",
                                                          args.cache / "audit" / f"omop={omop}" / "outcomes.json",
                                                          root / S.OUTCOMES_SP] +
@@ -1703,7 +1714,7 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
         only_ = str(s.get("only_outcomes")) == "True"
         dash = '<span class="muted">—</span>'
         tip = (f"{s['name'] or o}: " + q_tip({k[2:]: s.get(k) for k in s if k.startswith("v_q")}, s["h_unit"])
-               + " (log scale; the outer 0.5% on each side in the edge bars)")
+               + " (log scale; the outer 0.1% on each side in the edge bars)")
         spark = spark_hist(s.get("_hist") or [], tip)
         med = s.get("v_q50")
         body.append(
@@ -2085,6 +2096,26 @@ def value_hist_svg(vh, h_unit, q=None, band=None):
         return ""
     lo_, hi_ = vh["lo"].astype(float).to_numpy(), vh["hi"].astype(float).to_numpy()
     sh = vh["share"].astype(float).to_numpy()
+    # value clusters = runs of touching bars (value_hist leaves a gap between clusters); a small one at either end is
+    # left out and noted, so it doesn't squeeze the rest (its bars each cover >= MIN_N people, so its share is safe)
+    runs = np.split(np.arange(len(lo_)), np.flatnonzero(lo_[1:] > hi_[:-1] * (1 + 1e-6)) + 1)
+    minor = []
+    while len(runs) > 1 and min(sh[runs[0]].sum(), sh[runs[-1]].sum()) < HIST_MINOR:
+        minor.append(runs.pop(0) if sh[runs[0]].sum() <= sh[runs[-1]].sum() else runs.pop())
+    keep = np.concatenate(runs)
+    notes = [f"{sh[r].sum():.1f}% of the rows at {fnum(lo_[r[0]])}–{fnum(hi_[r[-1]])} (far from the rest: a wrong unit?)"
+             for r in sorted(minor, key=lambda r: lo_[r[0]])]
+    lo_, hi_, sh = lo_[keep], hi_[keep], sh[keep]
+    # a thin tail (< HIST_TAIL % of the rows) spread over >= a quarter of the axis is noted, not drawn
+    span = np.log10(hi_[-1] / lo_[0])
+    i = int(np.searchsorted(np.cumsum(sh), HIST_TAIL))  # bars [0, i) hold < HIST_TAIL %
+    if 0 < i < len(sh) and np.log10(lo_[i] / lo_[0]) >= 0.25 * span:
+        notes.insert(0, f"{sh[:i].sum():.1f}% of the rows at {fnum(lo_[0])}–{fnum(hi_[i - 1])} (thin tail)")
+        lo_, hi_, sh = lo_[i:], hi_[i:], sh[i:]
+    j = len(sh) - int(np.searchsorted(np.cumsum(sh[::-1]), HIST_TAIL))  # bars [j, end) hold < HIST_TAIL %
+    if 0 < j < len(sh) and np.log10(hi_[-1] / hi_[j - 1]) >= 0.25 * span:
+        notes.append(f"{sh[j:].sum():.1f}% of the rows at {fnum(lo_[j])}–{fnum(hi_[-1])} (thin tail)")
+        lo_, hi_, sh = lo_[:j], hi_[:j], sh[:j]
     lmin, lmax = np.log10(lo_.min()), np.log10(hi_.max())
     if lmax <= lmin:
         return ""
@@ -2112,10 +2143,8 @@ def value_hist_svg(vh, h_unit, q=None, band=None):
                      f'<line x1="{xl:.1f}" x2="{xe - sgn * 9:.1f}" y1="{yc}" y2="{yc}" stroke="var(--ink)" stroke-width="2"/>'
                      f'<path d="M{xe:.1f},{yc} L{xe - sgn * 10:.1f},{yc - 6} L{xe - sgn * 10:.1f},{yc + 6} Z" fill="var(--ink)"/>')
         lab = f'reference range {fmt_lim(band[0], band[1])}'
-        if lo_ok and hi_ok:
-            lx, anchor, ly = (xa + xb) / 2, "middle", yc + 5
-            if xb - xa < 9 * len(lab):  # too narrow for the label inside: beside it, on the roomier side
-                lx, anchor = (xb + 8, "start") if xb < (W + ml) / 2 else (xa - 8, "end")
+        if lo_ok and hi_ok:  # beside the box, on the roomier side
+            lx, anchor, ly = (xb + 8, "start", yc + 5) if W - mr - xb > xa - ml else (xa - 8, "end", yc + 5)
         else:  # beside the cap, on the roomier side (above the arrow when that is the arrow's side)
             right = W - mr - xl > xl - ml
             lx, anchor = (xl + 8, "start") if right else (xl - 8, "end")
@@ -2135,14 +2164,17 @@ def value_hist_svg(vh, h_unit, q=None, band=None):
     if q:
         for k, dash, lab in (("q50", "6 4", "median"), ("q05", "2 3", "p5"), ("q95", "2 3", "p95")):
             if num(q.get(k)) and float(q[k]) > 0:
-                x = X(float(q[k]))
-                g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{mt}" y2="{H - mb}" stroke="var(--ink)" stroke-width="1.5" '
-                         f'stroke-dasharray="{dash}"><title>{lab} {fnum(float(q[k]))}{unit}</title></line>')
+                if lmin <= np.log10(float(q[k])) <= lmax:  # off the drawn range (in a cluster not drawn): text only
+                    x = X(float(q[k]))
+                    g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{mt}" y2="{H - mb}" stroke="var(--ink)" stroke-width="1.5" '
+                             f'stroke-dasharray="{dash}"><title>{lab} {fnum(float(q[k]))}{unit}</title></line>')
                 marks.append(f"{lab} {fnum(float(q[k]))}")
     lg = ('<div class="lg">' + (f'<span>{E(", ".join(marks))}{E(unit)} (dashed: median, dotted: p5 / p95)</span>' if marks else "")
           + ('<span>below: the most common reference range (box, or an arrow when it has one limit only)</span>'
              if has_band else "")
-          + '<span>the outer 0.5% of the rows on each side in the edge bars</span></div>')
+          + '<span>the outer 0.1% of the rows on each side in the edge bars</span>'
+          + (f'<span>not drawn: {E("; ".join(notes))}</span>' if notes else "")
+          + '</div>')
     return (f'<div class="chart"><h3>Values</h3><p class="q">How are the harmonized values{" (" + E(h_unit) + ")" if h_unit else ""} '
             f'distributed? Log scale; each bar covers at least {MIN_N} people</p>'
             f'<svg viewBox="0 0 {W} {H_all}" role="img" aria-label="Values">{"".join(g)}</svg>{lg}</div>')
@@ -3821,7 +3853,7 @@ def build_parser():
                    help="Pages built at once (forked processes) in the site stage (default: every CPU); 1: one by one")
     p.add_argument("--harmonisation-table", type=Path, default=None,
                    help="harmonisationTable.tsv: concept names, quantity and harmonized unit (default: the engine's local "
-                        "snapshot, refreshed by each engine run)")
+                        "snapshot, refreshed by each engine run); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities: the harmonized unit then comes from the data")
     p.add_argument("--memory-limit", default=f"{int(S.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 1,
                    help="duckdb threads, shared by the table workers (default: the CPUs)")
@@ -3854,6 +3886,7 @@ def main():
         raise SystemExit(f"No engine output found in {S.ENGINE_DIR}: pass --input <engine_output>.parquet")
     omops = None
     if args.stage in ("tables", "all"):
+        A.concept_info(0, args.harmonisation_table)  # table read (and logged) once here; the forked workers inherit it
         omops = stage_tables(args)
     if args.stage in ("site", "all"):
         stage_site(args, omops)

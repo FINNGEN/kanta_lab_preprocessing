@@ -12,7 +12,7 @@ workflow engine {
     String prefix = "finngen_R14_kanta_laboratory_responses_1.0"
     Boolean test = false
     Int chunk_size = 200000
-    String injection_branch = "master"
+    String injection_branch = "dev"
     String harmonization_branch = "kanta_v4_matchtogeneratedname_wip"
     # an earlier release (its _RELEASE.parquet) to compare this run's per-OMOP counts with
     File old_release_parquet

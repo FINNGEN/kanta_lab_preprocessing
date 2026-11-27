@@ -228,3 +228,21 @@ def test_convertible_units(harm_file):
     # source and fixed units of APPROVED rows with a conversion; nothing from rows that can't convert
     assert {"g/l", "osuus", "ratio", "mmol/l", "umol/l", "mg/l", "mmol/mol", "kpa"} == units
     assert "e9/l" not in units and "ug/min" not in units and "index" not in units and "NA" not in units
+
+
+def test_load_legacy_usagi_table(tmp_path):
+    # scripts looking at a run made before the switch can pass the old LABfi.tsv: names and quantities, no conversion
+    path = tmp_path / "LABfi.tsv"
+    pd.DataFrame([("b-hkr", "%", "3009542", "Hematocrit [Volume Fraction] of Blood", "Volume Fraction", "APPROVED"),
+                  ("p-x", "", "3000001", "Something", "Mass concentration", "NOT-APPROVED")],
+                 columns=["TEST_NAME_ABBREVIATION", "MEASUREMENT_UNIT", "harmonization_omop::OMOP_ID",
+                          "harmonization_omop::OMOP_NAME", "harmonization_omop::OMOP_QUANTITY",
+                          "harmonization_omop::MAPPING_STATUS"]).to_csv(path, sep="\t", index=False)
+    reference_data.load_harmonisation_table.cache_clear()
+    t = reference_data.load_harmonisation_table(path)
+    assert list(t.columns) == reference_data.HARMONISATION_COLUMNS
+    assert t.loc[1, "MEASUREMENT_UNIT"] == "NA" and t.loc[0, "UNIT"] == "%" and t.loc[0, "CONVERSION"] == "NA"
+    info = reference_data.concept_info_of(t)
+    assert info.loc["3009542", "concept_name"] == "Hematocrit [Volume Fraction] of Blood"
+    assert info.loc["3009542", "has_property"] == "Volume Fraction" and info.loc["3009542", "HARMONISED_UNIT"] == "NA"
+    assert reference_data.concept_names(path) == {"3009542": "Hematocrit [Volume Fraction] of Blood", "3000001": "Something"}

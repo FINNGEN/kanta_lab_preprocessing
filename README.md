@@ -163,7 +163,7 @@ flowchart TD
 
 Many lab records carry a numeric value but no unit. The unit injection pipeline lives in
 [FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection); its
-`data/injection_results.tsv` on `master` is fetched by the engine at run time (branch
+`data/injection_results.tsv` on `dev` is fetched by the engine at run time (branch
 switchable via `--injection-branch`), with a committed snapshot in `src/kanta/engine/data/`
 as offline fallback and as a record of the version used. The harmonisation table
 (`DATA/4_BuildHarmonisationTable/harmonisationTable.tsv` of

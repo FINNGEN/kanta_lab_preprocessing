@@ -120,13 +120,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sp_qc as S  # noqa: E402  (row cache, people sketches, publish_tsv)
 
-try:
-    from kanta import config
-    from kanta.engine import reference_data
-    DATA_DIR = Path(config.DATA_DIR)
-except ImportError:  # outside the kanta env: the repo's data folder, no concept info
-    reference_data = None
-    DATA_DIR = Path(__file__).resolve().parents[2] / "src" / "kanta" / "engine" / "data"
+DATA_DIR = Path(__file__).resolve().parents[2] / "src" / "kanta" / "engine" / "data"
 
 BIN = 0.01  # log10 width of the value bins in the cached groups
 HBIN = 0.05  # log10 width of the offset histograms
@@ -185,8 +179,8 @@ def log(msg):
 
 
 # ---------------------------------------------------------------------------
-# Reference tables: the harmonisation table (reference_data.load_harmonisation_table: the engine's local snapshot, which
-# each engine run refreshes, or --harmonisation-table; no network refresh)
+# Reference tables: the harmonisation table (S.harmonisation_table: the engine's local snapshot, which each engine run
+# refreshes, or --harmonisation-table; read with plain pandas, no kanta import, no network refresh)
 # ---------------------------------------------------------------------------
 
 _INFO = {}
@@ -199,11 +193,12 @@ def _clean(x):
 def concept_info(omop_id, table_file=None):
     """(name, quantity, harmonized unit) of a concept from the harmonisation table: its APPROVED rows (the name and
     property of any row when it has none; then no harmonized unit). None where unknown."""
-    if reference_data is None:
-        return None, None, None
-    t = reference_data.load_harmonisation_table(table_file)
-    if table_file not in _INFO:
-        _INFO[table_file] = reference_data.concept_info_of(t)
+    t = S.harmonisation_table(table_file)
+    if table_file not in _INFO:  # per concept of the APPROVED rows: name, property, the most common harmonised unit
+        a = t[(t["mapping_status"] == "APPROVED") & (t["concept_id"] != "NA")]
+        units = a[a["HARMONISED_UNIT"] != "NA"].groupby("concept_id")["HARMONISED_UNIT"].agg(
+            lambda u: u.value_counts().index[0])
+        _INFO[table_file] = a.groupby("concept_id")[["concept_name", "has_property"]].first().join(units).fillna("NA")
     info, o = _INFO[table_file], str(omop_id)
     if o in info.index:
         r = info.loc[o]
@@ -217,9 +212,9 @@ def candidate_units(omop_id, quantity, target, table_file=None):
     rows with a numeric factor into that unit: every concept of the same property (quantity), the concept's own rows
     winning over the others for the same unit (as the old quantity-wide conversion table with its per-concept
     rules). A unit with different factors across concepts takes the most common one."""
-    if not (quantity and target) or reference_data is None:
+    if not (quantity and target):
         return {}
-    t = reference_data.load_harmonisation_table(table_file)
+    t = S.harmonisation_table(table_file)
     r = t[(t["mapping_status"] == "APPROVED") & (t["HARMONISED_UNIT"] == target) & (t["UNIT"] != "NA")]
     f = pd.to_numeric(r["CONVERSION"], errors="coerce")
     r = r[f > 0].assign(f=f[f > 0])
@@ -1169,7 +1164,7 @@ def build_parser():
     p.add_argument("--plots-only", action="store_true", help="Redraw the figures from the cached tables")
     p.add_argument("--harmonisation-table", type=Path, default=None,
                    help="harmonisationTable.tsv: concept names, quantity, harmonized unit and the candidate units for the "
-                        "suggestions (default: the engine's local snapshot, refreshed by each engine run)")
+                        "suggestions (default: the engine's local snapshot, refreshed by each engine run); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities, no suggestions")
     p.add_argument("--shift", type=float, default=3.0,
                    help="Checks 2 and 3: at least this factor off counts as off scale (floor of the tolerance)")
     p.add_argument("--far", type=float, default=3.0,

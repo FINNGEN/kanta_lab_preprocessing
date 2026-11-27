@@ -15,7 +15,7 @@ INJECTION_REPO_URL_TEMPLATE = (
     "https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/"
     "refs/heads/{branch}/data/injection_results.tsv"
 )
-DEFAULT_INJECTION_BRANCH = "master"
+DEFAULT_INJECTION_BRANCH = "dev"
 
 # Start of the local CLIs' output file names (python -m kanta / kanta.intake), e.g. <prefix>_kanta_laboratory_responses_1.0_<date>.parquet;
 # --prefix sets it per run (e.g. finngen_R15). The WDL names its files with its own prefix inputs.
@@ -173,6 +173,16 @@ PROBLEMATIC_MEASUREMENT_STATUS = ["K", "W", "X", "I", "D", "P"]
 # National (THL) lab id -> abbreviation mapping. Raw THL codeserver export: ";"-delimited,
 # ISO-8859-1 encoded, with a "CodeId;Abbreviation;..." header among other columns we don't use.
 THL_LAB_ID_ABBREVIATION_FILE = DATA_DIR / "thl_lab_id_abbrv_map.txt"
+# The same export on THL's codeserver (Laboratoriotutkimusnimikkeistö, classificationKey=88, versionKey=120). Each engine
+# run downloads it and compares its code -> abbreviation mapping with the snapshot above (reference_data.check_thl_update).
+THL_LAB_ID_ABBREVIATION_URL = (
+    "https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=120_1387444168447.txt&pKey=pubfiles0"
+)
+# Test names seen in the data (the summaries' test x unit table), to tell whether a THL change touches our data. Only in
+# a repo checkout (not in the Docker image); without it the check uses the harmonisation table alone.
+SUMMARY_TEST_FILE = DATA_DIR.parents[3] / "scripts" / "summaries" / "results" / "summaryTest.tsv"
+# Set to 1 to accept a THL change that touches known test names (otherwise the engine stops on it).
+THL_ACCEPT_ENV = "KANTA_ACCEPT_THL_CHANGES"
 
 # tutkimuksentekotapa (MEASUREMENT_METHOD) codes -> short English label.
 # Source: THL codeserver classification (CodeId;Abbreviation columns).
