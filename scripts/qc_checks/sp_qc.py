@@ -2812,14 +2812,14 @@ def name_slug(name):
     return "_" + s[:60].rstrip("_") if s else ""
 
 
-def concept_name(omop, names_file):
-    if names_file and Path(names_file).exists():
-        df = pd.read_csv(names_file, sep="\t", dtype=str,
-                         usecols=["harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_NAME"])
-        hit = df[df["harmonization_omop::OMOP_ID"] == str(omop)]
-        if len(hit):
-            return hit["harmonization_omop::OMOP_NAME"].iloc[0]
-    return None
+def concept_name(omop, table_file=None):
+    """The concept's name from the harmonisation table (default: the engine's local snapshot); None without kanta or
+    when not in the table."""
+    try:
+        from kanta.engine import reference_data
+        return reference_data.concept_names(table_file).get(str(omop))
+    except (ImportError, OSError, ValueError):
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -2827,11 +2827,6 @@ def concept_name(omop, names_file):
 # ---------------------------------------------------------------------------
 
 def build_parser():
-    try:
-        from kanta import config
-        names = Path(config.DATA_DIR) / "LABfi.tsv"
-    except ImportError:
-        names = Path(__file__).resolve().parents[2] / "src" / "kanta" / "engine" / "data" / "LABfi.tsv"
     p = argparse.ArgumentParser(description=" ".join(__doc__.strip().splitlines()[2:3]),
                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument("--omop", nargs="+", default=THREAD,
@@ -2846,7 +2841,8 @@ def build_parser():
     p.add_argument("--org-map", type=Path, default=ORG_MAP,
                    help="The engine's coding_system_map.tsv: fallback SP names when SERVICE_PROVIDER is a real OID (names come "
                         "from the rows' CODING_SYSTEM_MAP)")
-    p.add_argument("--names", type=Path, default=names, help="Usagi mapping (concept names)")
+    p.add_argument("--harmonisation-table", type=Path, default=None,
+                   help="harmonisationTable.tsv for concept names (default: the engine's local snapshot)")
     p.add_argument("--out", type=Path, default=OUT, help="Report folder")
     p.add_argument("--cache", type=Path, default=CACHE, help="The extracted rows and the aggregates, per OMOP")
     p.add_argument("--force", action="store_true",
@@ -2956,7 +2952,7 @@ def main():
     log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out}")
     scales = ["raw", "uln", "lln"] if args.scale == "all" else [args.scale]
     def one(omop):
-        name = concept_name(omop, args.names)
+        name = concept_name(omop, args.harmonisation_table)
         res = {}
         with STAGES("locations (by lab)"):
             lt = location_tables(location_data(omop, loc_path, con))  # where the results are, by lab (every row)
@@ -3029,7 +3025,7 @@ def main():
         log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
         if args.skip_done:  # the PDF is written last: there, the OMOP is done
             sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
-            pdf = args.out / f"sp_qc_{omop}{name_slug(concept_name(omop, args.names))}{sfx}.pdf"
+            pdf = args.out / f"sp_qc_{omop}{name_slug(concept_name(omop, args.harmonisation_table))}{sfx}.pdf"
             if up_to_date(pdf, rows / f"omop={omop}"):
                 log(f"OMOP {omop}: done already ({pdf.name}), skipped (--skip-done)")
                 continue

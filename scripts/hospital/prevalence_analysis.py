@@ -29,8 +29,6 @@ Usage:
 """
 
 import argparse
-import tempfile
-import urllib.request
 from collections import Counter
 from pathlib import Path
 
@@ -43,29 +41,17 @@ import pyarrow.parquet as pq
 from scipy.stats import norm
 from tqdm import tqdm
 
+from kanta.engine import reference_data
+
 DEFAULT_ENGINE_DIR = Path("/mnt/disks/data/kanta/engine/")
 DEFAULT_INTERVALS_INPUT = Path("/mnt/disks/data/kanta/hospital/results/hospitalization_intervals_inpat.tsv")
 DEFAULT_OUT_DIR = Path("/mnt/disks/data/kanta/hospital/results/")
 DEFAULT_COLUMNS = ["TEST_NAME", "OMOP_CONCEPT_ID", "CODING_SYSTEM_ORG","SERVICE_PROVIDER_ID"]
 DEFAULT_CHUNKSIZE = 2_000_000
 
-# Full Usagi export (conceptId/conceptName) -- unlike the engine's own trimmed
-# LABfi.tsv (MAPPINGS/), this one is only used here to label OMOP_CONCEPT_ID
-# results for readability, so it's fetched to a temp file and discarded rather
-# than treated as a real reference-data dependency of the engine.
-OMOP_CONCEPT_NAMES_URL = (
-    "https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/"
-    "refs/heads/kanta_v4/VOCABULARIES/LABfi_ALL/LABfi_ALL.usagi.csv"
-)
-
-
 def fetch_omop_concept_names() -> dict[str, str]:
-    """Download the full Usagi export to a temp file, build a conceptId ->
-    conceptName lookup, then discard the file."""
-    with tempfile.NamedTemporaryFile(suffix=".csv") as tmp:
-        urllib.request.urlretrieve(OMOP_CONCEPT_NAMES_URL, tmp.name)
-        df = pd.read_csv(tmp.name, dtype=str, usecols=["conceptId", "conceptName"])
-    return dict(zip(df["conceptId"], df["conceptName"]))
+    """concept_id -> concept_name from the engine's harmonisation table (only used to label OMOP_CONCEPT_ID results)."""
+    return reference_data.concept_names()
 
 
 def load_provider_orgs(path: Path) -> dict[str, str]:

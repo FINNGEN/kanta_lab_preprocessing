@@ -5,7 +5,6 @@ columns below), as new_/old_<parquet name>_omop_analysis.tsv in the current fold
 parquet (--force to recount).
 """
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -13,7 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from kanta import config
+from kanta.engine import reference_data
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from counts import analyze_omop_data  # noqa: E402
@@ -46,8 +45,8 @@ def main():
     parser.add_argument("--new", required=True, help="The new version: a counts.py TSV, or a _RELEASE.parquet (counted first)")
     parser.add_argument("--old", required=True, help="The old version: a counts.py TSV, or a _RELEASE.parquet (counted first)")
     parser.add_argument("--force", action="store_true", help="Recount a parquet even when its counts table is up to date")
-    parser.add_argument("--names", default=config.USAGI_MAPPING_FILE,
-                        help="Usagi mapping TSV providing OMOP_ID -> concept name")
+    parser.add_argument("--names", default=None,
+                        help="harmonisationTable.tsv for OMOP concept names (default: the engine's harmonisation table)")
     
     # Suffix/Naming Options
     parser.add_argument("--new_suffix", default='_new', help="Suffix for new version columns")
@@ -69,13 +68,10 @@ def main():
     new_ver['NAME'] = new_ver['NAME'].astype(str)
     old_ver['NAME'] = old_ver['NAME'].astype(str)
 
-    if os.path.exists(args.names):
-        names = pd.read_csv(args.names, sep='\t', dtype=str)
-        names = names.rename(columns={'harmonization_omop::OMOP_ID': 'NAME',
-                                      'harmonization_omop::OMOP_NAME': 'conceptName'})
-        names = names.dropna(subset=['NAME']).drop_duplicates('NAME')
-    else:
-        print(f"Warning: {args.names} not found. Proceeding without concept names.")
+    try:
+        names = pd.DataFrame(list(reference_data.concept_names(args.names).items()), columns=['NAME', 'conceptName'])
+    except Exception as e:
+        print(f"Warning: no concept names ({e}). Proceeding without them.")
         names = pd.DataFrame(columns=['NAME', 'conceptName'])
 
     # 2. Identify disappeared and appeared OMOP IDs

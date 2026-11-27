@@ -13,7 +13,7 @@ workflow engine {
     Boolean test = false
     Int chunk_size = 200000
     String injection_branch = "master"
-    String harmonization_branch = "kanta_v4"
+    String harmonization_branch = "kanta_v4_matchtogeneratedname_wip"
     # an earlier release (its _RELEASE.parquet) to compare this run's per-OMOP counts with
     File old_release_parquet
   }

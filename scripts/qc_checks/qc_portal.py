@@ -66,7 +66,7 @@ BELOW = S.BELOW
 S.MIN_N = MIN_N
 TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
 SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p17"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars)
+VERSION = "p18"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -446,7 +446,7 @@ def outcome_only_tables(omop, args, files, ids, everyone, con):
     comp = pd.DataFrame({"test": tl["test"], "unit": "", "h_unit": "", "only": "outcomes"})
     spl = out.get("sp_locations")
     labs = int(((spl["year"] == "all") & (spl["sp"] != "all labs")).sum()) if spl is not None else 0
-    name, quantity, target = A.concept_info(omop, args.names, args.harmonization_counts)
+    name, quantity, target = A.concept_info(omop, args.harmonisation_table)
     kinds = sp_info(omop, files)
     dated = years[years["year_from"].notna()]
     summary = pd.DataFrame([{
@@ -556,7 +556,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
                  f"null group by all) group by sp having count(*) >= {MIN_N})")["n"].iloc[0])
     shown_c = comp[comp["people"].notna()]
     hu = shown_c.groupby("h_unit")["rows"].sum()
-    name, quantity, target = A.concept_info(omop, args.names, args.harmonization_counts)
+    name, quantity, target = A.concept_info(omop, args.harmonisation_table)
     kinds = sp_info(omop, files)
     dated_years = years[years["year_from"].notna()]
     summary = pd.DataFrame([{
@@ -1646,7 +1646,7 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
             f'<tr data-text="{E((o + " " + s["name"] + " " + s["quantity"] + " " + s["h_unit"] + " " + tests).lower())}"'
             f' data-audit="{1 if a else 0}" data-sp="{1 if sp else 0}" data-out="{out_}">'
             f'<td class="mono" data-sort="{o}"><a href="omop/{o}.html">{o}</a></td>'
-            f'<td class="name"><a href="omop/{o}.html">{E(s["name"] or "(name not in LABfi)")}</a>'
+            f'<td class="name"><a href="omop/{o}.html">{E(s["name"] or "(name not in the harmonisation table)")}</a>'
             f'<span class="sub">{E(s["quantity"])}</span></td>'
             f'<td class="mono">{E(s["h_unit"])}</td>'
             f'<td class="spark-td" data-sort="{med if num(med) else ""}">{spark or dash}</td>{count_td(ppl)}{count_td(nrow)}'
@@ -3469,8 +3469,13 @@ def lab_report_section(o, d, files, paged, ids_by_label, h_unit):
             f'national picture</small></h2><div class="stackv">{"".join(parts)}</div></section>')
 
 
+# Text columns read as text: a harmonized unit can be "1" (INR, specific gravity: UCUM's dimensionless unit), which
+# would otherwise come back as a number and be dropped as "not a string".
+TEXT_COLS = {c: str for c in ("name", "quantity", "h_unit", "unit", "src_unit", "test", "sp_flag_kinds")}
+
+
 def read_tsv(p):
-    return pd.read_csv(p, sep="\t", keep_default_na=False, na_values=[""])
+    return pd.read_csv(p, sep="\t", keep_default_na=False, na_values=[""], dtype=TEXT_COLS)
 
 
 _DATA_N = re.compile(r'data-n="(\d+)"')
@@ -3726,9 +3731,9 @@ def build_parser():
                         "whichever is fewer")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1,
                    help="Pages built at once (forked processes) in the site stage (default: every CPU); 1: one by one")
-    p.add_argument("--names", type=Path, default=A.DATA_DIR / "LABfi.tsv", help="Usagi mapping (concept names)")
-    p.add_argument("--harmonization-counts", type=Path, default=A.DATA_DIR / "harmonization_counts.tsv",
-                   help="OMOP_ID -> quantity and harmonized unit")
+    p.add_argument("--harmonisation-table", type=Path, default=None,
+                   help="harmonisationTable.tsv: concept names, quantity and harmonized unit (default: the engine's local "
+                        "snapshot, refreshed by each engine run)")
     p.add_argument("--memory-limit", default=f"{int(S.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 1,
                    help="duckdb threads, shared by the table workers (default: the CPUs)")

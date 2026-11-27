@@ -16,6 +16,8 @@
     "MEASUREMENT_UNIT_HARMONIZED": null,
     "OMOP_CONCEPT_ID": null,
     "OMOP_QUANTITY": null,
+    "GROUP_CONCEPT_ID": null,
+    "GROUP_CONCEPT_NAME": null,
     "TEST_OUTCOME": null,
     "TEST_OUTCOME_TEXT_EXTRACTED": null,
     "TEST_OUTCOME_IMPUTED": null,

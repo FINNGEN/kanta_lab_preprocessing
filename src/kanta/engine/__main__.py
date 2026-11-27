@@ -66,9 +66,9 @@ def init_cli():
         type=str,
         default=config.DEFAULT_HARMONIZATION_BRANCH,
         help=(
-            "Branch of FINNGEN/kanta_lab_harmonisation_public to fetch the Usagi tables from "
-            "(MAPPINGS/: LABfi.tsv, UNITSfi.tsv, harmonization_counts.tsv, "
-            f"quantity_source_unit_conversion.tsv; default: {config.DEFAULT_HARMONIZATION_BRANCH}). "
+            "Branch of FINNGEN/kanta_lab_harmonisation_public to fetch the harmonisation table from "
+            "(DATA/4_BuildHarmonisationTable/harmonisationTable.tsv; "
+            f"default: {config.DEFAULT_HARMONIZATION_BRANCH}). "
             "A failed fetch falls back to the local snapshot only on the default branch; "
             "on any other branch it stops the run."
         ),

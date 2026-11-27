@@ -7,7 +7,7 @@ DATA_DIR = Path(__file__).parent / "engine" / "data"
 
 # Unit-injection results released by FINNGEN/kanta_lab_injection (data/injection_results.tsv).
 # Refreshed from INJECTION_REPO_URL_TEMPLATE on load, overwriting the committed snapshot below,
-# same fetch-with-local-fallback mechanism as HARMONIZATION_REPO_URL_TEMPLATE; falls back to the snapshot
+# same fetch-with-local-fallback mechanism as HARMONISATION_TABLE_URL_TEMPLATE; falls back to the snapshot
 # if offline. The branch is a runtime parameter (--injection-branch), so dev results can be
 # tested per run — see reference_data.set_injection_branch().
 INJECTION_RESULTS_FILE = DATA_DIR / "injection_results.tsv"
@@ -16,9 +16,6 @@ INJECTION_REPO_URL_TEMPLATE = (
     "refs/heads/{branch}/data/injection_results.tsv"
 )
 DEFAULT_INJECTION_BRANCH = "master"
-
-# Test-specific unit corrections (e.g. osuus -> ratio for b-hkr).
-OMOP_INJECTION_FILE = DATA_DIR / "omop_injection.tsv"
 
 # Start of the local CLIs' output file names (python -m kanta / kanta.intake), e.g. <prefix>_kanta_laboratory_responses_1.0_<date>.parquet;
 # --prefix sets it per run (e.g. finngen_R15). The WDL names its files with its own prefix inputs.
@@ -91,6 +88,11 @@ OUTPUT_COLUMNS = {
     "harmonization_omop::IS_UNIT_VALID": (False, "IS_UNIT_VALID", "Int8"),
     "harmonization_omop::OMOP_ID": (True, "OMOP_CONCEPT_ID", "string"),
     "harmonization_omop::OMOP_QUANTITY": (True, "OMOP_QUANTITY", "string"),
+    "harmonization_omop::MAPPING_STATUS": (False, "MAPPING_STATUS", "string"),
+    # the concept's LOINC group(s) from the harmonisation table, ";"-joined when several; APPROVED rows only
+    "harmonization_omop::GROUP_CONCEPT_ID": (True, "GROUP_CONCEPT_ID", "string"),
+    "harmonization_omop::GROUP_CONCEPT_NAME": (True, "GROUP_CONCEPT_NAME", "string"),
+    "harmonization_omop::VOCABULARY_ID": (False, "VOCABULARY_ID", "string"),
     # test outcome, non-numerical results
     "TEST_OUTCOME": (True, "TEST_OUTCOME", "string"),
     "extracted::TEST_OUTCOME_TEXT": (True, "TEST_OUTCOME_TEXT_EXTRACTED", "string"),
@@ -283,28 +285,17 @@ TEST_OUTCOME_MAP = {
     ">": "H",
 }
 
-# Public repo hosting Usagi (OMOP) harmonization reference tables (MAPPINGS/<file>). The branch
-# is a runtime parameter (--harmonization-branch, default DEFAULT_HARMONIZATION_BRANCH) — see
+# The harmonisation table of FINNGEN/kanta_lab_harmonisation_public: one row per (TEST_NAME, MEASUREMENT_UNIT after
+# primary injection) with the unit fix, the OMOP concept and the conversion into the harmonised (UCUM) unit. Refreshed
+# from HARMONISATION_TABLE_URL_TEMPLATE on load, overwriting the committed snapshot; falls back to the snapshot if
+# offline. The branch is a runtime parameter (--harmonization-branch, default DEFAULT_HARMONIZATION_BRANCH) — see
 # reference_data.set_harmonization_branch().
-HARMONIZATION_REPO_URL_TEMPLATE = (
+HARMONISATION_TABLE_FILE = DATA_DIR / "harmonisationTable.tsv"
+HARMONISATION_TABLE_URL_TEMPLATE = (
     "https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/"
-    "refs/heads/{branch}/MAPPINGS/{file}"
+    "refs/heads/{branch}/DATA/4_BuildHarmonisationTable/harmonisationTable.tsv"
 )
-DEFAULT_HARMONIZATION_BRANCH = "kanta_v4"
-
-# Usagi-approved MEASUREMENT_UNIT source codes, filtered to unique-for-lab units.
-# Refreshed from HARMONIZATION_REPO_URL_TEMPLATE on load; falls back to this local snapshot if offline.
-USAGI_UNITS_FILE = DATA_DIR / "UNITSfi.tsv"
-
-# Usagi lab-test mapping table (MAPPING_STATUS/OMOP concept id per TEST_NAME_ABBREVIATION).
-# Refreshed from HARMONIZATION_REPO_URL_TEMPLATE on load; falls back to this local snapshot if offline.
-USAGI_MAPPING_FILE = DATA_DIR / "LABfi.tsv"
-
-# Target MEASUREMENT_UNIT per OMOP concept (chosen destination unit for harmonization).
-HARMONIZATION_COUNTS_FILE = DATA_DIR / "harmonization_counts.tsv"
-
-# Per-OMOP-quantity unit conversion factors (source unit -> target unit).
-UNIT_CONVERSION_FILE = DATA_DIR / "quantity_source_unit_conversion.tsv"
+DEFAULT_HARMONIZATION_BRANCH = "kanta_v4_matchtogeneratedname_wip"
 
 # Free-text prefixes stripped from the start of MEASUREMENT_FREE_TEXT before numeric extraction.
 FREE_TEXT_RESULT_STRINGS = [

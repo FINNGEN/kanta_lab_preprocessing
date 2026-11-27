@@ -9,23 +9,10 @@ from kanta.engine.errors import UnitSink
 from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
-def approve_status(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    """Zero out OMOP_ID for non-APPROVED rows in the cached Usagi mapping table."""
-    usagi_mapping = reference_data.get_usagi_mapping()
-    not_approved = usagi_mapping["harmonization_omop::MAPPING_STATUS"] != "APPROVED"
-    usagi_mapping.loc[not_approved, "harmonization_omop::OMOP_ID"] = "0"
-
-    if verbose:
-        print(
-            f"[harmonization] usagi_mapping: {not_approved.sum()}/{len(usagi_mapping)} rows "
-            "not APPROVED (OMOP_ID zeroed)"
-        )
-    return df
-
-
-def check_usagi_unit(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    """Populate harmonization_omop::IS_UNIT_VALID: whether MEASUREMENT_UNIT is Usagi-approved."""
-    is_valid = df["MEASUREMENT_UNIT"].isin(reference_data.get_usagi_units())
+def check_unit_convertible(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+    """Populate harmonization_omop::IS_UNIT_VALID: whether MEASUREMENT_UNIT is a unit the harmonisation table can
+    convert (reference_data.get_convertible_units())."""
+    is_valid = df["MEASUREMENT_UNIT"].isin(reference_data.get_convertible_units())
     df["harmonization_omop::IS_UNIT_VALID"] = np.where(is_valid, "1", "0")
     if verbose:
         counts = df["harmonization_omop::IS_UNIT_VALID"].value_counts().to_dict()
@@ -46,7 +33,7 @@ def extract_measurement(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool 
     "4.1 hyytynyt"          -> unchanged          NA                0                   0
 
     The trailing text is cleaned via normalize_unit_candidate() and only kept as a unit if
-    it's Usagi-recognized (get_usagi_units()).
+    it's a unit the harmonisation table can convert (get_convertible_units()).
     """
     ft_col = "MEASUREMENT_FREE_TEXT"
     value_col = "MEASUREMENT_VALUE"
@@ -63,9 +50,9 @@ def extract_measurement(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool 
     numeric = pd.to_numeric(parts["num"], errors="coerce")
     trailing_candidate = normalize_unit_candidate(parts["trailing"].fillna("NA"))
 
-    usagi_units = reference_data.get_usagi_units()
+    valid_units = reference_data.get_convertible_units()
     is_bare_number = numeric.notna() & (trailing_candidate == "NA")
-    is_number_plus_unit = numeric.notna() & trailing_candidate.isin(usagi_units)
+    is_number_plus_unit = numeric.notna() & trailing_candidate.isin(valid_units)
     can_extract = is_bare_number | is_number_plus_unit
 
     is_missing = df[value_col] == "NA"
@@ -167,7 +154,7 @@ def snapshot_post_inj_unit(df: pd.DataFrame, verbose: bool = False) -> pd.DataFr
     Counterpart to cleaned-pre-inj::MEASUREMENT_UNIT (snapshotted at the top of
     inject_missing_unit, i.e. before primary injection): together the two columns isolate
     exactly what primary injection changed, independent of whatever the secondary fix
-    (fix_unit_based_on_abbreviation) does to the same column right after this. This is the
+    (harmonise()'s unit fix) does to the same column right after this. This is the
     state secondary injection's own statistical re-validation needs to bootstrap from — the
     unit each row had *before* any secondary-fix rule was ever applied to it.
     """
@@ -175,77 +162,51 @@ def snapshot_post_inj_unit(df: pd.DataFrame, verbose: bool = False) -> pd.DataFr
     return df
 
 
-def fix_unit_based_on_abbreviation(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
-    """Secondary injection: harmonize missing/incorrect/incomplete units still present in the data.
+def harmonise(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
+    """Look up each row's (TEST_NAME_ABBREVIATION, MEASUREMENT_UNIT) in the harmonisation table
+    (reference_data.get_harmonisation_lookup(); the unit is the one after primary injection) and apply it:
 
-    Looked up from reference_data.get_omop_injection_table() by (TEST_NAME_ABBREVIATION,
-    MEASUREMENT_UNIT). Examples:
-    - b-hkr "osuus" -> "ratio" (not a formal unit)
-    - du-prot "g" -> "g/24h" (incomplete)
-    - p-krea "mmol/l" -> "umol/l" (incorrect)
-    - -l-ind "NA" -> "index" (missing)
+    1. unit fix (secondary injection): MEASUREMENT_UNIT <- the table's UNIT where it differs, whatever the
+       mapping status; logged to unit_changes as ABBREVIATION_FIX. E.g. b-hkr "osuus" -> "ratio",
+       p-krea "mmol/l" -> "umol/l", -cdt "NA" -> "mg/l".
+    2. mapping: harmonization_omop::OMOP_ID (the concept if APPROVED, "0" if matched but not approved, "NA" if
+       no row), OMOP_QUANTITY, MAPPING_STATUS, and for APPROVED rows the concept's VOCABULARY_ID and LOINC group(s)
+       GROUP_CONCEPT_ID / GROUP_CONCEPT_NAME (";"-joined when several).
+    3. conversion (APPROVED rows with a CONVERSION): harmonization_omop::MEASUREMENT_UNIT and
+       harmonization_omop::MEASUREMENT_VALUE = value x factor, or the formula in X (rounded to 2 decimals).
+
+    TEST    UNIT     VALUE  ->  UNIT    OMOP_ID   H_UNIT  H_VALUE
+    b-hkr   osuus    0.41   ->  ratio   3009542   %       41
+    p-krea  mmol/l   80     ->  umol/l  3020564   umol/L  80
+    b-hb    e9/l     140    ->  e9/l    0         NA      NA        (NOT-APPROVED)
+    xx-new  g/l      5      ->  g/l     NA        NA      NA        (no row)
     """
-    table = reference_data.get_omop_injection_table()
+    lookup = reference_data.get_harmonisation_lookup()
     keys = pd.MultiIndex.from_arrays([df["TEST_NAME_ABBREVIATION"], df["MEASUREMENT_UNIT"]])
-    matched = table.reindex(keys).set_axis(df.index)
+    matched = lookup.reindex(keys).set_axis(df.index)
+    is_matched = matched["UNIT"].notna()
 
-    fix_idx = matched.index[matched["source_unit_clean_fix"].notna()]
-
+    # 1. unit fix
+    is_fix = is_matched & (matched["UNIT"] != df["MEASUREMENT_UNIT"])
+    fix_idx = df.index[is_fix]
     unit_changes.add(
         df.loc[fix_idx],
         err_name="ABBREVIATION_FIX",
         old_unit=df.loc[fix_idx, "MEASUREMENT_UNIT"],
-        new_unit=matched.loc[fix_idx, "source_unit_clean_fix"],
+        new_unit=matched.loc[fix_idx, "UNIT"],
     )
-    df.loc[fix_idx, "MEASUREMENT_UNIT"] = matched.loc[fix_idx, "source_unit_clean_fix"]
+    df.loc[fix_idx, "MEASUREMENT_UNIT"] = matched.loc[fix_idx, "UNIT"]
 
-    if verbose:
-        print(f"[harmonization] fix_unit_based_on_abbreviation: {len(fix_idx)}/{len(df)} units corrected")
+    # 2. mapping
+    for col in ("harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_QUANTITY",
+                "harmonization_omop::MAPPING_STATUS", "harmonization_omop::VOCABULARY_ID",
+                "harmonization_omop::GROUP_CONCEPT_ID", "harmonization_omop::GROUP_CONCEPT_NAME",
+                "harmonization_omop::MEASUREMENT_UNIT"):
+        df[col] = matched[col].fillna("NA").astype(str)
 
-    return df
-
-
-def omop_mapping(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    """Assign harmonization_omop::OMOP_ID / OMOP_QUANTITY by looking up each row's
-    (TEST_NAME_ABBREVIATION, MEASUREMENT_UNIT) in the Usagi mapping table.
-
-    No match -> "NA". Matched but not APPROVED -> "0" (via approve_status()).
-    """
-    join_cols = ["TEST_NAME_ABBREVIATION", "MEASUREMENT_UNIT"]
-    out_cols = ["harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_QUANTITY"]
-
-    mapping = reference_data.get_usagi_mapping().drop_duplicates(subset=join_cols, keep="first")
-    lookup = mapping.set_index(join_cols)[out_cols]
-
-    keys = pd.MultiIndex.from_arrays([df["TEST_NAME_ABBREVIATION"], df["MEASUREMENT_UNIT"]])
-    matched = lookup.reindex(keys).set_axis(df.index).fillna("NA")
-    df[out_cols] = matched
-
-    if verbose:
-        n_matched = (matched["harmonization_omop::OMOP_ID"] != "NA").sum()
-        print(f"[harmonization] omop_mapping: {n_matched}/{len(df)} rows matched to an OMOP_ID")
-
-    return df
-
-
-def unit_harmonization(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    """Convert MEASUREMENT_VALUE into harmonization_omop::MEASUREMENT_VALUE via
-    reference_data.get_conversion_table(). No match or non-numeric value -> "NA".
-
-    OMOP_ID   QUANTITY           UNIT    VALUE  ->  MEASUREMENT_VALUE
-    3020564   Substance Conc.    mmol/l  5      ->  5000      (factor 1000)
-    3004410   Mass fraction      %       10     ->  86.3      ("10.93*X-23.50")
-    9999999   (no match)         g/l     5      ->  NA
-    """
-    join_cols = ["harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_QUANTITY", "MEASUREMENT_UNIT"]
-    table = reference_data.get_conversion_table()
-
-    keys = pd.MultiIndex.from_arrays([df[col] for col in join_cols])
-    matched = table.reindex(keys).set_axis(df.index)
-
-    df["harmonization_omop::MEASUREMENT_UNIT"] = matched["harmonization_omop::MEASUREMENT_UNIT"].fillna("NA")
-    factor = matched["harmonization_omop::CONVERSION_FACTOR"]
-    df["harmonization_omop::CONVERSION_FACTOR"] = factor.fillna("NA")
+    # 3. conversion
+    factor = matched["harmonization_omop::CONVERSION_FACTOR"].fillna("NA").astype(str)
+    df["harmonization_omop::CONVERSION_FACTOR"] = factor
 
     # MEASUREMENT_VALUE is Arrow-backed (string[pyarrow]) from the parquet read, so a
     # non-numeric string like "NA" coerces to a NaN *value* that pyarrow's own validity
@@ -253,41 +214,38 @@ def unit_harmonization(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     # then wrongly report True for every unit-less row. Casting to plain float64 first
     # switches to standard IEEE NaN semantics, where .notna() correctly excludes it.
     value = pd.to_numeric(df["MEASUREMENT_VALUE"], errors="coerce").astype("float64")
-    has_conversion = factor.notna() & value.notna()
-    is_formula = factor.astype(str).str.contains("X", na=False)
+    has_conversion = (factor != "NA") & value.notna()
+    is_formula = factor.str.contains("X", regex=False)
 
     converted = pd.Series(np.nan, index=df.index, dtype=float)
 
     formula_idx = df.index[has_conversion & is_formula]
     converted.loc[formula_idx] = [
-        round(eval(f.replace(",", ".").replace("X", str(v)), {"__builtins__": {}}), 2)
+        round(reference_data.apply_conversion(f, v), 2)
         for f, v in zip(factor.loc[formula_idx], value.loc[formula_idx])
     ]
 
     numeric_idx = df.index[has_conversion & ~is_formula]
-    converted.loc[numeric_idx] = (
-        pd.to_numeric(factor.loc[numeric_idx], errors="coerce") * value.loc[numeric_idx]
-    )
+    converted.loc[numeric_idx] = pd.to_numeric(factor.loc[numeric_idx], errors="coerce") * value.loc[numeric_idx]
 
     df["harmonization_omop::MEASUREMENT_VALUE"] = np.where(converted.notna(), converted.astype(str), "NA")
 
     if verbose:
+        n_approved = int((~df["harmonization_omop::OMOP_ID"].isin(["NA", "0"])).sum())
         print(
-            f"[harmonization] unit_harmonization: {int(converted.notna().sum())}/{len(df)} rows converted "
-            f"({len(formula_idx)} formula, {len(numeric_idx)} numeric)"
+            f"[harmonization] harmonise: {int(is_matched.sum())}/{len(df)} rows in the table "
+            f"({n_approved} approved), {len(fix_idx)} units fixed, {int(converted.notna().sum())} values converted "
+            f"({len(formula_idx)} formula, {len(numeric_idx)} factor)"
         )
     return df
 
 
 def run(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
     df = (
-        df.pipe(approve_status, verbose)
-        .pipe(extract_measurement, unit_changes, verbose)
+        df.pipe(extract_measurement, unit_changes, verbose)
         .pipe(inject_missing_unit, unit_changes, verbose)
         .pipe(snapshot_post_inj_unit, verbose)
-        .pipe(fix_unit_based_on_abbreviation, unit_changes, verbose)
-        .pipe(omop_mapping, verbose)
-        .pipe(unit_harmonization, verbose)
-        .pipe(check_usagi_unit, verbose)
+        .pipe(harmonise, unit_changes, verbose)
+        .pipe(check_unit_convertible, verbose)
     )
     return df

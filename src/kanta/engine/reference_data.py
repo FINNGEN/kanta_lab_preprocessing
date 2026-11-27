@@ -6,6 +6,7 @@ re-parsing them.
 """
 
 import csv
+import hashlib
 import io
 import logging
 import pickle
@@ -56,22 +57,15 @@ _HARMONIZATION_BRANCH: str = config.DEFAULT_HARMONIZATION_BRANCH
 
 
 def set_harmonization_branch(branch: str) -> None:
-    """Point the Usagi tables' remote fetch (LABfi, UNITSfi, harmonization_counts,
-    quantity_source_unit_conversion) at this branch of kanta_lab_harmonisation_public
-    (switchable per run via --harmonization-branch)."""
+    """Point the harmonisation table's remote fetch (harmonisationTable.tsv) at this branch of
+    kanta_lab_harmonisation_public (switchable per run via --harmonization-branch)."""
     global _HARMONIZATION_BRANCH
     _HARMONIZATION_BRANCH = branch
 
 
-def _refresh_harmonization_table(local_path: Path, verbose: bool = False) -> None:
-    """Refresh one MAPPINGS/ table from the selected harmonization branch (file name = local name)."""
-    url = config.HARMONIZATION_REPO_URL_TEMPLATE.format(branch=_HARMONIZATION_BRANCH, file=local_path.name)
-    _refresh_from_remote(
-        url,
-        local_path,
-        strict=_HARMONIZATION_BRANCH != config.DEFAULT_HARMONIZATION_BRANCH,
-        verbose=verbose,
-    )
+def get_harmonization_branch() -> str:
+    """The kanta_lab_harmonisation_public branch this process fetches from."""
+    return _HARMONIZATION_BRANCH
 
 
 def _cached(key: str, compute):
@@ -213,36 +207,14 @@ def get_unit_map(verbose: bool = False) -> dict[str, str]:
 
 
 @lru_cache(maxsize=1)
-def get_usagi_units(verbose: bool = False) -> set[str]:
-    """Usagi-approved lab MEASUREMENT_UNIT source codes, filtered to unique-for-lab units."""
-
-    def compute():
-        _refresh_harmonization_table(config.USAGI_UNITS_FILE, verbose=verbose)
-        df = pd.read_csv(
-            config.USAGI_UNITS_FILE,
-            sep="\t",
-            usecols=["MEASUREMENT_UNIT", "UNIQUE_FOR_LAB"],
-            dtype=str,
-        ).drop_duplicates()
-        return set(df.loc[df["UNIQUE_FOR_LAB"] == "TRUE", "MEASUREMENT_UNIT"]), len(df)
-
-    result, n_total = _cached("usagi_units", compute)
-    if verbose:
-        sample = sorted(result)[:5]
-        logger.info(f"[reference_data] usagi_units: {len(result)}/{n_total} unique-for-lab units loaded, sample {sample}")
-    return result
-
-
-@lru_cache(maxsize=1)
 def get_injection_results(verbose: bool = False) -> pd.DataFrame:
     """Unit-injection targets from kanta_lab_injection (both PASS and FAIL rows kept).
 
     Refreshed from INJECTION_REPO_URL_TEMPLATE (branch set via set_injection_branch(), default
     config.DEFAULT_INJECTION_BRANCH) on load; falls back to the local snapshot at
     config.INJECTION_RESULTS_FILE if offline — same fetch-with-fallback mechanism as
-    get_usagi_units()/get_usagi_mapping(). The local snapshot doubles as a record of which
-    version was actually used for a given run, the same way it already does for the
-    harmonization tables.
+    get_harmonisation_table(). The local snapshot doubles as a record of which version was
+    actually used for a given run, the same way it does for the harmonisation table.
 
     Kept because a bimodal split's low/high pair can have one side FAIL and the other PASS —
     the FAIL side's CUTOFF is still needed. Callers must check OUTCOME before using UNIT.
@@ -318,169 +290,237 @@ def get_injection_table(verbose: bool = False) -> pd.DataFrame:
     return table
 
 
+# --- Harmonisation table (kanta_lab_harmonisation_public DATA/4_BuildHarmonisationTable/harmonisationTable.tsv)
+# One row per (TEST_NAME, MEASUREMENT_UNIT); MEASUREMENT_UNIT is the unit after primary injection, before the
+# test-name unit fixes. A row gives the fixed UNIT, the OMOP concept, and how to convert into HARMONISED_UNIT.
+HARMONISATION_COLUMNS = [
+    "mapping_status", "TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "concept_id", "concept_name", "vocabulary_id",
+    "has_property", "group_concept_id", "group_concept_name", "HARMONISED_UNIT", "CONVERSION",
+]
+HARMONISATION_STATUSES = ("APPROVED", "NOT-APPROVED", "IGNORE")  # plus "ERROR:<reason>"
+_CONVERSION_RE = re.compile(r"^[0-9eE.+*/() X-]+$")
+
+
+def is_valid_conversion(conversion: str) -> bool:
+    """A CONVERSION cell is a plain number or a formula in X made of digits, operators and brackets only (it is
+    eval'd, so nothing else may get through)."""
+    if conversion in ("", "NA"):
+        return True
+    try:
+        float(conversion)
+        return True
+    except ValueError:
+        return "X" in conversion and bool(_CONVERSION_RE.match(conversion))
+
+
+def apply_conversion(conversion: str, value: float) -> float:
+    """value (in the row's UNIT) -> value in HARMONISED_UNIT: a factor multiplies, a formula is evaluated with
+    X = value. The caller has checked is_valid_conversion()."""
+    if "X" in conversion:
+        return float(eval(conversion.replace(",", ".").replace("X", repr(float(value))), {"__builtins__": {}}))
+    return float(conversion) * value
+
+
+def validate_harmonisation_table(df: pd.DataFrame, source: str = "harmonisationTable.tsv") -> list[str]:
+    """Check the table before the engine uses it; raise ValueError on what would make the join wrong, return
+    warnings for what only makes some rows unreachable."""
+    missing = [c for c in HARMONISATION_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"{source}: missing columns {missing}")
+    key = ["TEST_NAME", "MEASUREMENT_UNIT"]
+    dup = df.duplicated(key, keep=False)
+    if dup.any():
+        raise ValueError(f"{source}: {int(dup.sum())} rows share a (TEST_NAME, MEASUREMENT_UNIT) key, "
+                         f"e.g. {df.loc[dup, key].iloc[0].tolist()}")
+    status = df["mapping_status"]
+    bad_status = ~(status.isin(HARMONISATION_STATUSES) | status.str.startswith("ERROR:"))
+    if bad_status.any():
+        raise ValueError(f"{source}: unknown mapping_status {sorted(status[bad_status].unique())[:5]}")
+    bad_conv = ~df["CONVERSION"].map(is_valid_conversion)
+    if bad_conv.any():
+        raise ValueError(f"{source}: CONVERSION neither a number nor a formula in X: "
+                         f"{sorted(df.loc[bad_conv, 'CONVERSION'].unique())[:5]}")
+    warnings_ = []
+    # The engine lower-cases test names and units; the only upper-case units it makes are its own cleaning outputs
+    # (e.g. "-"/"neg" -> "N", "+"/"pos" -> "A" in config.UNIT_REPLACEMENTS / unit_mapping.txt).
+    engine_upper = {r for _, r in config.UNIT_REPLACEMENTS if r != "NA" and re.search("[A-Z]", r)}
+    try:
+        engine_upper |= {u for u in get_unit_map().values() if isinstance(u, str) and re.search("[A-Z]", u)}
+    except (OSError, ValueError):
+        pass
+    upper = df["TEST_NAME"].str.contains("[A-Z]") | (
+        df["MEASUREMENT_UNIT"].str.contains("[A-Z]") & ~df["MEASUREMENT_UNIT"].isin(engine_upper))
+    if upper.any():
+        warnings_.append(f"{int(upper.sum())} keys have upper-case letters the engine never produces, so they can "
+                         f"never match, e.g. {df.loc[upper, key].iloc[0].tolist()}")
+    approved_no_concept = (status == "APPROVED") & df["concept_id"].isin(["", "0"])
+    if approved_no_concept.any():
+        warnings_.append(f"{int(approved_no_concept.sum())} APPROVED rows have no concept_id")
+    return warnings_
+
+
+def read_harmonisation_table(path: Path | str) -> tuple[pd.DataFrame, list[str], str]:
+    """Read and validate a harmonisationTable.tsv: (table with empty cells as "NA", warnings, sha256 prefix)."""
+    path = Path(path)
+    raw = path.read_bytes()
+    df = pd.read_csv(io.BytesIO(raw), sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+    warns = validate_harmonisation_table(df, path.name)
+    return df[HARMONISATION_COLUMNS].replace("", "NA"), warns, hashlib.sha256(raw).hexdigest()[:12]
+
+
+@lru_cache(maxsize=4)
+def load_harmonisation_table(table_file: Path | str | None = None) -> pd.DataFrame:
+    """For scripts: a harmonisationTable.tsv read as the engine reads it, without any network refresh. Default: the
+    engine's local snapshot (config.HARMONISATION_TABLE_FILE), which each engine run refreshes from its branch."""
+    return read_harmonisation_table(table_file or config.HARMONISATION_TABLE_FILE)[0]
+
+
+def concept_conversion_of(t: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(concept_id, UNIT) -> HARMONISED_UNIT, CONVERSION over a table's APPROVED rows with a conversion, and the rows
+    that disagree on a key (first kept)."""
+    rows = t[(t["mapping_status"] == "APPROVED") & (t["CONVERSION"] != "NA") & (t["concept_id"] != "NA")]
+    rows = rows[["concept_id", "UNIT", "HARMONISED_UNIT", "CONVERSION"]].drop_duplicates()
+    conflicts = rows[rows.duplicated(["concept_id", "UNIT"], keep=False)]
+    return rows.drop_duplicates(["concept_id", "UNIT"], keep="first").set_index(["concept_id", "UNIT"]), conflicts
+
+
+def concept_info_of(t: pd.DataFrame) -> pd.DataFrame:
+    """Per concept of a table's APPROVED rows: concept_name, has_property and HARMONISED_UNIT (the most common non-NA
+    one), indexed by concept_id."""
+    t = t[(t["mapping_status"] == "APPROVED") & (t["concept_id"] != "NA")]
+    first = t.groupby("concept_id")[["concept_name", "has_property"]].first()
+    units = t[t["HARMONISED_UNIT"] != "NA"].groupby("concept_id")["HARMONISED_UNIT"].agg(
+        lambda s: s.value_counts().index[0])
+    return first.join(units).fillna("NA")
+
+
+def _harmonisation_url() -> str:
+    return config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch=_HARMONIZATION_BRANCH)
+
+
 @lru_cache(maxsize=1)
-def get_omop_injection_table(verbose: bool = False) -> pd.DataFrame:
-    """Test-specific unit corrections, indexed by (TEST_NAME_ABBREVIATION, MEASUREMENT_UNIT)
-    for a direct row lookup of the corrected unit. Examples:
-    - b-hkr "osuus" -> "ratio" (not a formal unit)
-    - du-prot "g" -> "g/24h" (incomplete)
-    - p-krea "mmol/l" -> "umol/l" (incorrect)
-    - -l-ind "NA" -> "index" (missing)
+def get_harmonisation_table(verbose: bool = False) -> pd.DataFrame:
+    """harmonisationTable.tsv as strings, empty cells as "NA" (the engine's missing value), validated.
+
+    Refreshed from config.HARMONISATION_TABLE_URL_TEMPLATE (branch from set_harmonization_branch()) on load,
+    overwriting the local snapshot config.HARMONISATION_TABLE_FILE; offline, the snapshot is used, unless a
+    non-default branch was asked for (then the run stops: the snapshot isn't that branch).
     """
 
     def compute():
-        df = pd.read_csv(
-            config.OMOP_INJECTION_FILE,
-            sep="\t",
-            usecols=["TEST_NAME_ABBREVIATION", "source_unit_clean", "source_unit_clean_fix"],
-            dtype=str,
-            keep_default_na=False,
-        )
-        df[["source_unit_clean", "source_unit_clean_fix"]] = df[["source_unit_clean", "source_unit_clean_fix"]].replace(
-            "", "NA"
-        )
-        return df.drop_duplicates(subset=["TEST_NAME_ABBREVIATION", "source_unit_clean"], keep="first").set_index(
-            ["TEST_NAME_ABBREVIATION", "source_unit_clean"]
-        )
+        path = config.HARMONISATION_TABLE_FILE
+        _refresh_from_remote(_harmonisation_url(), path,
+                             strict=_HARMONIZATION_BRANCH != config.DEFAULT_HARMONIZATION_BRANCH, verbose=verbose)
+        df, warns, sha = read_harmonisation_table(path)
+        info = {"branch": _HARMONIZATION_BRANCH, "sha256": sha, "rows": len(df),
+                "status": df["mapping_status"].value_counts().to_dict(), "warnings": warns}
+        return df, info
 
-    table = _cached("omop_injection", compute)
+    df, info = _cached("harmonisation_table", compute)
     if verbose:
-        logger.info(f"[reference_data] omop_injection: {len(table)} (abbreviation, unit) corrections loaded")
-        logger.info(table.head(3).to_string())
+        logger.info(f"[reference_data] harmonisation_table: branch {info['branch']}, sha256 {info['sha256']}, "
+                    f"{info['rows']} rows, mapping_status {info['status']}")
+        for w in info["warnings"]:
+            logger.warning(f"[reference_data] harmonisation_table: {w}")
+    return df
+
+
+@lru_cache(maxsize=1)
+def get_harmonisation_lookup(verbose: bool = False) -> pd.DataFrame:
+    """The engine's view of the harmonisation table, indexed by (TEST_NAME, MEASUREMENT_UNIT):
+
+      UNIT                                    the fixed unit (any status)
+      harmonization_omop::MAPPING_STATUS      as in the table
+      harmonization_omop::OMOP_ID             concept_id if APPROVED, else "0"
+      harmonization_omop::OMOP_QUANTITY       has_property
+      harmonization_omop::VOCABULARY_ID       vocabulary_id (LOINC, SNOMED) if APPROVED, else "NA"
+      harmonization_omop::GROUP_CONCEPT_ID    group_concept_id (LOINC group(s), ";"-joined) if APPROVED, else "NA"
+      harmonization_omop::GROUP_CONCEPT_NAME  group_concept_name (";"-joined like the ids) if APPROVED, else "NA"
+      harmonization_omop::MEASUREMENT_UNIT    HARMONISED_UNIT if APPROVED with a CONVERSION, else "NA"
+      harmonization_omop::CONVERSION_FACTOR   CONVERSION if APPROVED, else "NA"
+    """
+
+    def compute():
+        t = get_harmonisation_table()
+        approved = t["mapping_status"] == "APPROVED"
+        converts = approved & (t["CONVERSION"] != "NA")
+        out = pd.DataFrame({
+            "UNIT": t["UNIT"],
+            "harmonization_omop::MAPPING_STATUS": t["mapping_status"],
+            "harmonization_omop::OMOP_ID": t["concept_id"].where(approved, "0"),
+            "harmonization_omop::OMOP_QUANTITY": t["has_property"],
+            "harmonization_omop::VOCABULARY_ID": t["vocabulary_id"].where(approved, "NA"),
+            "harmonization_omop::GROUP_CONCEPT_ID": t["group_concept_id"].where(approved, "NA"),
+            "harmonization_omop::GROUP_CONCEPT_NAME": t["group_concept_name"].where(approved, "NA"),
+            "harmonization_omop::MEASUREMENT_UNIT": t["HARMONISED_UNIT"].where(converts, "NA"),
+            "harmonization_omop::CONVERSION_FACTOR": t["CONVERSION"].where(converts, "NA"),
+        })
+        out.index = pd.MultiIndex.from_arrays([t["TEST_NAME"], t["MEASUREMENT_UNIT"]],
+                                              names=["TEST_NAME", "MEASUREMENT_UNIT"])
+        return out
+
+    table = _cached("harmonisation_lookup", compute)
+    if verbose:
+        n_fix = int((table["UNIT"] != table.index.get_level_values("MEASUREMENT_UNIT")).sum())
+        n_conv = int((table["harmonization_omop::CONVERSION_FACTOR"] != "NA").sum())
+        logger.info(f"[reference_data] harmonisation_lookup: {len(table)} keys, {n_fix} unit fixes, "
+                    f"{n_conv} with a conversion")
     return table
 
 
 @lru_cache(maxsize=1)
-def get_usagi_mapping(verbose: bool = False) -> pd.DataFrame:
-    """Usagi lab-test mapping table: MAPPING_STATUS/OMOP_ID/OMOP_QUANTITY per
-    (TEST_NAME_ABBREVIATION, MEASUREMENT_UNIT) pair.
-
-    "NA"-fills all columns so join keys match the engine's "NA" (not NaN) missing-value convention.
-    """
+def get_convertible_units(verbose: bool = False) -> set[str]:
+    """The cleaned units the harmonisation table can convert: MEASUREMENT_UNIT and the fixed UNIT of every APPROVED
+    row with a CONVERSION, built from the table at load time. The engine's list of valid units: a unit read from
+    free text is kept only if it is in here, and IS_UNIT_VALID says whether a row's unit is."""
 
     def compute():
-        _refresh_harmonization_table(config.USAGI_MAPPING_FILE, verbose=verbose)
-        return pd.read_csv(
-            config.USAGI_MAPPING_FILE,
-            sep="\t",
-            usecols=[
-                "TEST_NAME_ABBREVIATION",
-                "MEASUREMENT_UNIT",
-                "harmonization_omop::OMOP_ID",
-                "harmonization_omop::OMOP_QUANTITY",
-                "harmonization_omop::MAPPING_STATUS",
-            ],
-            dtype=str,
-        ).drop_duplicates().fillna("NA")
+        t = get_harmonisation_table()
+        rows = t[(t["mapping_status"] == "APPROVED") & (t["CONVERSION"] != "NA")]
+        return set(rows["MEASUREMENT_UNIT"]).union(rows["UNIT"]) - {"NA"}
 
-    df = _cached("usagi_mapping", compute)
+    result = _cached("convertible_units", compute)
     if verbose:
-        logger.info(f"[reference_data] usagi_mapping: {len(df)} rows loaded")
-        logger.info(df.head(3).to_string(index=False))
-    return df
+        logger.info(f"[reference_data] convertible_units: {len(result)} units, sample {sorted(result)[:8]}")
+    return result
 
 
 @lru_cache(maxsize=1)
-def get_harmonization_counts(verbose: bool = False) -> pd.DataFrame:
-    """Reads in the target MEASUREMENT_UNIT per (OMOP_ID, OMOP_QUANTITY)."""
+def get_concept_conversion(verbose: bool = False) -> pd.DataFrame:
+    """(OMOP_ID, UNIT) -> HARMONISED_UNIT, CONVERSION over the APPROVED rows with a conversion: how a value in UNIT
+    becomes the concept's harmonised value. One answer per key (the table never disagrees with itself today; if
+    it ever does, the first row wins and a warning names the key). Used to rescale thresholds written in a unit
+    (omop_qc.tsv), and by scripts that need a concept's conversions."""
 
     def compute():
-        _refresh_harmonization_table(config.HARMONIZATION_COUNTS_FILE, verbose=verbose)
-        df = pd.read_csv(
-            config.HARMONIZATION_COUNTS_FILE,
-            sep="\t",
-            usecols=[
-                "harmonization_omop::OMOP_ID",
-                "harmonization_omop::OMOP_QUANTITY",
-                "harmonization_omop::MEASUREMENT_UNIT",
-            ],
-            dtype=str,
-        )
-        df["harmonization_omop::MEASUREMENT_UNIT"] = df["harmonization_omop::MEASUREMENT_UNIT"].fillna("NA")
-        return df
+        return concept_conversion_of(get_harmonisation_table())
 
-    df = _cached("harmonization_counts", compute)
+    table, conflicts = _cached("concept_conversion", compute)
+    if not conflicts.empty:
+        logger.warning(f"[reference_data] concept_conversion: {len(conflicts)} rows disagree on a (concept, unit) "
+                       f"conversion; first kept, e.g. {conflicts.iloc[0].tolist()}")
     if verbose:
-        logger.info(f"[reference_data] harmonization_counts: {len(df)} rows loaded")
-        logger.info(df.head(3).to_string(index=False))
-    return df
-
-
-@lru_cache(maxsize=1)
-def get_unit_conversion(verbose: bool = False) -> pd.DataFrame:
-    """Reads in the conversion factor per (OMOP_QUANTITY, source unit, target unit)."""
-
-    def compute():
-        _refresh_harmonization_table(config.UNIT_CONVERSION_FILE, verbose=verbose)
-        df = pd.read_csv(
-            config.UNIT_CONVERSION_FILE,
-            sep="\t",
-            usecols=[
-                "harmonization_omop::OMOP_QUANTITY",
-                "MEASUREMENT_UNIT",
-                "TO_MEASUREMENT_UNIT",
-                "CONVERSION",
-                "ONLY_TO_OMOP_CONCEPTS",
-            ],
-            dtype=str,
-        ).rename(
-            columns={
-                "TO_MEASUREMENT_UNIT": "harmonization_omop::MEASUREMENT_UNIT",
-                "CONVERSION": "harmonization_omop::CONVERSION_FACTOR",
-            }
-        )
-        df[["MEASUREMENT_UNIT", "harmonization_omop::MEASUREMENT_UNIT"]] = df[
-            ["MEASUREMENT_UNIT", "harmonization_omop::MEASUREMENT_UNIT"]
-        ].fillna("NA")
-        return df
-
-    df = _cached("unit_conversion", compute)
-    if verbose:
-        logger.info(f"[reference_data] unit_conversion: {len(df)} rows loaded")
-        logger.info(df.head(3).to_string(index=False))
-    return df
-
-
-@lru_cache(maxsize=1)
-def get_conversion_table(verbose: bool = False) -> pd.DataFrame:
-    """Build a per-row conversion lookup from unit_conversion + harmonization_counts.
-
-    Input:  OMOP_QUANTITY, MEASUREMENT_UNIT (source), TARGET_UNIT, CONVERSION_FACTOR
-    Output: index (OMOP_ID, OMOP_QUANTITY, MEASUREMENT_UNIT) -> TARGET_UNIT, CONVERSION_FACTOR
-
-    E.g. (3020564, Substance Concentration, mmol/l) -> (umol/l, 1000)
-    """
-
-    def compute():
-        unit_conversion = get_unit_conversion(verbose=verbose)
-        harmonization_counts = get_harmonization_counts(verbose=verbose)
-
-        merged = pd.merge(
-            unit_conversion,
-            harmonization_counts,
-            on=["harmonization_omop::OMOP_QUANTITY", "harmonization_omop::MEASUREMENT_UNIT"],
-            how="inner",
-        )
-
-        applies = merged["ONLY_TO_OMOP_CONCEPTS"].isna() | (
-            merged["ONLY_TO_OMOP_CONCEPTS"] == merged["harmonization_omop::OMOP_ID"]
-        )
-        merged = merged[applies].copy()
-
-        join_cols = ["harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_QUANTITY", "MEASUREMENT_UNIT"]
-        merged["_is_specific"] = merged["ONLY_TO_OMOP_CONCEPTS"].notna()
-        return (
-            merged.sort_values("_is_specific", ascending=False)
-            .drop_duplicates(subset=join_cols, keep="first")
-            .drop(columns=["_is_specific", "ONLY_TO_OMOP_CONCEPTS"])
-            .set_index(join_cols)
-        )
-
-    table = _cached("conversion_table", compute)
-    if verbose:
-        logger.info(f"[reference_data] conversion_table: {len(table)} (OMOP_ID, quantity, unit) conversions ready")
-        logger.info(table.head(3).to_string())
+        logger.info(f"[reference_data] concept_conversion: {len(table)} (concept, unit) conversions")
     return table
+
+
+@lru_cache(maxsize=1)
+def get_concept_info(verbose: bool = False) -> pd.DataFrame:
+    """Per concept (APPROVED rows): concept_name, has_property and HARMONISED_UNIT (the most common non-NA one),
+    indexed by concept_id. For scripts that need names or target units."""
+
+    def compute():
+        return concept_info_of(get_harmonisation_table())
+
+    return _cached("concept_info", compute)
+
+
+def concept_names(table_file: Path | str | None = None) -> dict[str, str]:
+    """concept_id -> concept_name for scripts, from a harmonisationTable.tsv (default: the engine's local snapshot, see
+    load_harmonisation_table()). Every row with a concept, whatever its mapping_status."""
+    t = load_harmonisation_table(table_file)
+    t = t[~t["concept_id"].isin(["NA", "0"])]
+    return dict(zip(t["concept_id"], t["concept_name"]))
 
 
 @lru_cache(maxsize=1)
@@ -685,10 +725,10 @@ def get_omop_qc(verbose: bool = False) -> pd.DataFrame:
     3026361  20         >     e12/l  IMPLAUSIBLE_VALUE
     3026361  0.5        <     e12/l  IMPOSSIBLE_VALUE
 
-    UNIT is the unit THRESHOLD was written in; filters.qc rescales it to the OMOP_ID's current
-    canonical unit (get_conversion_table()) before comparing against real values, so a rule
-    keeps meaning the same thing if that canonical unit ever changes. "NA" means untracked --
-    no rescaling is ever attempted for that row.
+    UNIT is the unit THRESHOLD was written in; get_compiled_omop_qc() rescales it into the
+    OMOP_ID's harmonised unit (get_concept_conversion()) before comparing against real values, so
+    a rule keeps meaning the same thing if that harmonised unit ever changes. "NA" means
+    untracked -- no rescaling is ever attempted for that row.
 
     Not deduplicated: an OMOP_ID can carry several rules. Some rows are placeholder
     "register as checked" entries with SIDE/THRESHOLD blank.
@@ -714,29 +754,22 @@ _QC_UPPER_SIDES = {">", ">="}
 _QC_POINT_SIDES = {"==", "!="}
 
 
-def _rescale_qc_threshold(omop_id: str, quantity: str, threshold: float, file_unit: str,
-                           conversion_table: pd.DataFrame) -> float:
-    """Rescale a QC THRESHOLD from file_unit into the OMOP_ID's current canonical unit, using
-    the exact same conversion_table a real MEASUREMENT_VALUE goes through (see
-    filters.harmonization.unit_harmonization). Never inverts a formula: if there's no *direct*
-    row taking file_unit to the current canonical unit for this OMOP_ID, raise loudly.
+def _rescale_qc_threshold(omop_id: str, threshold: float, file_unit: str,
+                           conversion: pd.DataFrame, concept_info: pd.DataFrame) -> float | None:
+    """Rescale a QC THRESHOLD from file_unit into the OMOP_ID's harmonised unit, with the same
+    (concept, unit) conversion a real MEASUREMENT_VALUE in that unit goes through. A threshold
+    already written in the harmonised unit stays as it is. Never inverts a formula: with no
+    direct conversion, return None (the caller skips the rule and says so).
     """
     if pd.isna(file_unit) or file_unit == "NA":
         return threshold  # untracked unit -- no rescaling has ever applied here
 
-    key = (omop_id, quantity, file_unit)
-    if key not in conversion_table.index:
-        raise ValueError(
-            f"omop_qc.tsv: OMOP_ID {omop_id} (quantity={quantity!r}) has THRESHOLD written in "
-            f"UNIT={file_unit!r}, but there is no direct conversion row for that unit in "
-            f"quantity_source_unit_conversion.tsv reaching this OMOP_ID's current canonical "
-            f"unit. Add one explicitly -- do not infer or invert an existing formula."
-        )
-    factor = conversion_table.loc[key, "harmonization_omop::CONVERSION_FACTOR"]
-    if "X" in str(factor):
-        return float(eval(str(factor).replace(",", ".").replace("X", repr(float(threshold))),
-                           {"__builtins__": {}}))
-    return float(factor) * threshold
+    key = (omop_id, file_unit)
+    if key in conversion.index:
+        return apply_conversion(conversion.loc[key, "CONVERSION"], threshold)
+    if omop_id in concept_info.index and concept_info.loc[omop_id, "HARMONISED_UNIT"] == file_unit:
+        return threshold
+    return None
 
 
 @lru_cache(maxsize=1)
@@ -758,34 +791,25 @@ def get_compiled_omop_qc(verbose: bool = False):
 
     Raises ValueError if any OMOP_ID has more than one lower-bound or more than one
     upper-bound rule (only <=1 of each is supported) -- a real invariant of today's file
-    (verified empirically), not assumed silently.
+    (verified empirically), not assumed silently. A rule whose UNIT has no conversion for its
+    OMOP_ID in the harmonisation table is skipped, with a warning listing it.
     """
 
     def compute():
         rules = get_omop_qc()
-        counts = get_harmonization_counts()
-        conversion_table = get_conversion_table()
-        quantity_map = dict(zip(counts["harmonization_omop::OMOP_ID"],
-                                 counts["harmonization_omop::OMOP_QUANTITY"]))
+        conversion = get_concept_conversion()
+        concept_info = get_concept_info()
 
         registered_ids = set(rules["harmonization_omop::OMOP_ID"])
         active = rules.dropna(subset=["SIDE"]).copy()
 
-        def rescale(row):
-            unit = row["UNIT"]
-            threshold = float(row["THRESHOLD"])
-            if pd.isna(unit) or unit == "NA":
-                return threshold
-            omop_id = row["harmonization_omop::OMOP_ID"]
-            quantity = quantity_map.get(omop_id)
-            if quantity is None:
-                raise ValueError(
-                    f"omop_qc.tsv: OMOP_ID {omop_id} has UNIT={unit!r} but no entry in "
-                    f"harmonization_counts.tsv to determine its quantity for rescaling."
-                )
-            return _rescale_qc_threshold(omop_id, quantity, threshold, unit, conversion_table)
-
-        active["_threshold_rescaled"] = active.apply(rescale, axis=1)
+        active["_threshold_rescaled"] = [
+            _rescale_qc_threshold(omop_id, float(threshold), unit, conversion, concept_info)
+            for omop_id, threshold, unit in zip(active["harmonization_omop::OMOP_ID"], active["THRESHOLD"], active["UNIT"])
+        ]
+        unresolved = active["_threshold_rescaled"].isna()
+        skipped = active.loc[unresolved, ["harmonization_omop::OMOP_ID", "SIDE", "THRESHOLD", "UNIT"]]
+        active = active[~unresolved]
 
         breakpoint_rows = []
         point_rows = []
@@ -831,9 +855,14 @@ def get_compiled_omop_qc(verbose: bool = False):
             point_rows, columns=["harmonization_omop::OMOP_ID", "SIDE", "THRESHOLD", "QC_NOTES"]
         )
 
-        return breakpoints, point_rules, registered_ids
+        return breakpoints, point_rules, registered_ids, skipped
 
-    breakpoints, point_rules, registered_ids = _cached("compiled_omop_qc", compute)
+    breakpoints, point_rules, registered_ids, skipped = _cached("compiled_omop_qc", compute)
+    if len(skipped) and verbose:
+        logger.warning(
+            f"[reference_data] compiled_omop_qc: {len(skipped)} omop_qc.tsv rules skipped, their UNIT has no "
+            f"conversion for that OMOP_ID in the harmonisation table:\n{skipped.to_string(index=False)}"
+        )
     if verbose:
         logger.info(
             f"[reference_data] compiled_omop_qc: {len(breakpoints)} breakpoint rows, "
@@ -849,11 +878,12 @@ def warm_all(verbose: bool = True) -> None:
     get_thl_lab_map(verbose=verbose)
     get_coding_system_map(verbose=verbose)
     get_unit_map(verbose=verbose)
-    get_usagi_units(verbose=verbose)
     get_injection_table(verbose=verbose)
-    get_omop_injection_table(verbose=verbose)
-    get_usagi_mapping(verbose=verbose)
-    get_conversion_table(verbose=verbose)
+    get_harmonisation_table(verbose=verbose)
+    get_harmonisation_lookup(verbose=verbose)
+    get_concept_conversion(verbose=verbose)
+    get_concept_info(verbose=verbose)
+    get_convertible_units(verbose=verbose)
     get_posneg_table(verbose=verbose)
     get_plus_ab_table(verbose=verbose)
     get_ab_limits(verbose=verbose)
