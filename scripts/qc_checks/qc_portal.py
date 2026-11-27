@@ -66,7 +66,7 @@ BELOW = S.BELOW
 S.MIN_N = MIN_N
 TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
 SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p18"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv
+VERSION = "p19"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -238,16 +238,39 @@ def gated_quantiles(d, qs=QS):
 HIST_BIN = 0.0005  # log10 width of the value histogram's counting bins (~0.1%: fine enough for narrow concepts, e.g. MCH)
 
 
+HIST_GAP = 0.3  # log10: values further apart than this form separate clusters (e.g. ratio values labelled %)
+HIST_HEAP = 0.8  # within a cluster: when the busiest bins holding this share of its rows are fewer than...
+HIST_HEAPED = 0.5  # ... this share of its bins, its values are heaped (reported in fixed steps, e.g. whole %)
+
+
+def hist_clusters(mid, base=HIST_BIN):
+    """The value clusters of a concept (mid: counting bins b, n inside the drawable range), split at gaps wider than
+    HIST_GAP, each as (b array, heaped step or None): the step (on the linear scale) when its values are heaped, i.e. a
+    few bins hold most of its rows and the rest sit thinly in between (whole %, ratios x 100, whole mmol/l)."""
+    b, n = mid["b"].to_numpy(), mid["n"].to_numpy()
+    out = []
+    for cb, cn in zip(np.split(b, np.flatnonzero(np.diff(b) > HIST_GAP / base) + 1),
+                      np.split(n, np.flatnonzero(np.diff(b) > HIST_GAP / base) + 1)):
+        seen = cb[cn >= 0.002 * cn.max()]
+        order = np.argsort(-cn, kind="stable")
+        top = np.sort(cb[order[: int(np.searchsorted(np.cumsum(cn[order]), HIST_HEAP * cn.sum())) + 1]])
+        step = None
+        if len(top) >= 3 and len(top) < HIST_HEAPED * len(seen):
+            vals = 10 ** (top * base)
+            step = float(np.median(np.diff(vals)))  # the heaped values' spacing, e.g. 1 (%)
+        out.append((cb, step))
+    return out
+
+
 def value_hist(vb, n_bins=60, base=HIST_BIN):
-    """The concept's histogram of harmonized values (vb: bins b of `base` log10 width, n, p sketches; extra key columns
-    summed over), over the middle 99% of the rows (0.5-99.5%, within the bins with >= MIN_N people beyond; the rows
-    outside pile into the edge bars, so a few gross unit errors don't squeeze the rest into one bar). The bars follow
-    the values actually reported: the counting bins holding >= 0.2% of the busiest one's rows (most results come in
-    fixed steps, e.g. sodium in whole mmol/l, MCH to 0.1 pg, which equal widths on a log scale can't line up with),
-    grouped into about n_bins consecutive runs, the edges halfway between runs; so a concept with few distinct values
-    gets one bar per value and a continuous one nearly equal widths, without empty bars between reported values. Then
-    pooled with their neighbours until each bar covers >= MIN_N people (S.pool_adjacent, clip). lo / hi (harmonized
-    values) and share (% of the rows). Shares only. Empty when too few people."""
+    """The concept's histogram of harmonized values (vb: counting bins b of `base` log10 width, n, p sketches; extra key
+    columns summed over), within the bins with >= MIN_N people beyond (S.safe_bins) and the middle 99.8% of the rows
+    (a few gross errors pile into the edge bars). Bars of equal width, about sqrt(rows) of them (at most n_bins) over
+    the value clusters (hist_clusters: a distant one, e.g. ratio values labelled %, gets bars of its own where it is):
+    equal widths on the log scale, or, where the values are heaped (whole %, whole mmol/l), whole steps on the linear
+    scale centred on the reported values, so every bar holds the same number of them and no comb of full and empty bars
+    appears. Then pooled with their neighbours until each bar covers >= MIN_N people (S.pool_adjacent, clip). lo / hi
+    (harmonized values) and share (% of the rows). Shares only. Empty when too few people."""
     cols = ["lo", "hi", "share"]
     if vb.empty:
         return pd.DataFrame(columns=cols)
@@ -256,28 +279,65 @@ def value_hist(vb, n_bins=60, base=HIST_BIN):
     sb = S.safe_bins(c)
     if sb is None:
         return pd.DataFrame(columns=cols)
-    b_lo = max(sb[0], int(S.wq_hist(c["b"], c["n"], 0.005)))  # the middle 99%, within the safe bins
-    b_hi = min(sb[1], int(S.wq_hist(c["b"], c["n"], 0.995)))
+    b_lo = max(sb[0], int(S.wq_hist(c["b"], c["n"], 0.001)))  # the middle 99.8%, within the safe bins
+    b_hi = min(sb[1], int(S.wq_hist(c["b"], c["n"], 0.999)))
     if b_hi < b_lo:
         b_lo, b_hi = sb
-    mid = c[(c["b"] >= b_lo) & (c["b"] <= b_hi)]
-    lattice = mid.loc[mid["n"] >= 0.002 * mid["n"].max(), "b"].to_numpy()  # the values actually reported
-    if len(lattice) == 0:
-        lattice = np.array([b_lo, b_hi])
-    k = int(np.ceil(len(lattice) / n_bins))  # lattice values per bar
-    groups = [lattice[i:i + k] for i in range(0, len(lattice), k)]
-    inner = np.array([(g[-1] + h[0]) / 2 for g, h in zip(groups, groups[1:])])  # edges between runs, in bins
-    edges = np.concatenate([[min(b_lo, groups[0][0]) - 0.5], inner, [max(b_hi, groups[-1][-1]) + 0.5]])
-    c = c.assign(rb=np.searchsorted(inner, c["b"].to_numpy(), side="right"))  # tails into the edge bars
-    cells = c.groupby("rb", as_index=False)["n"].sum()
-    cells["p"] = S.merge_sketch(c, ["rb"]).reindex(cells["rb"]).to_numpy()
-    pools = S.pool_adjacent(cells, "rb", clip=True)
-    if pools.empty:
+    c = c.assign(b=c["b"].clip(b_lo, b_hi))  # the tails into the edge bars
+    c = c.groupby("b", as_index=False).agg(n=("n", "sum"), p=("p", lambda s: sorted({int(x) for v in s if S.has_ids(v)
+                                                                                       for x in v})[:S.SKETCH]))
+    clusters = hist_clusters(c, base)
+    span = sum((cb[-1] - cb[0] + 1) for cb, _ in clusters) * base  # log10 width covered by values
+    target = max(min(n_bins, int(np.sqrt(c["n"].sum()))), 8)
+    width = max(span / target, base)  # log10 width of a bar
+    edges = []  # per cluster: bar edges as values
+    for cb, step in clusters:
+        v0, v1 = 10 ** ((cb[0] - 0.5) * base), 10 ** ((cb[-1] + 0.5) * base)
+        if step:  # whole steps on the linear scale, centred on the reported values
+            mid_v = 10 ** (((cb[0] + cb[-1]) / 2) * base)
+            w = step * max(1, round(mid_v * (10 ** width - 1) / step))
+            start = (np.floor(v0 / step) + 0.5) * step - w * np.ceil(((np.floor(v0 / step) + 0.5) * step - v0) / w)
+            e = np.unique(np.clip(np.arange(start, v1 + w, w), v0, None))  # no edge at or below 0 (log scale)
+            if len(e) < 2:
+                e = np.array([v0, v1])
+        else:  # equal widths on the log scale
+            k = max(1, int(np.ceil((np.log10(v1) - np.log10(v0)) / width)))
+            e = np.logspace(np.log10(v0), np.log10(v1), k + 1)
+        edges.append(e)
+    # every counting bin into the bar holding its value (bars numbered across clusters, in value order)
+    vals = 10 ** (c["b"].to_numpy() * base)
+    bar = np.zeros(len(c), dtype=int)
+    offset, lo_e, hi_e = 0, [], []
+    for (cb, _), e in zip(clusters, edges):
+        inside = (c["b"].to_numpy() >= cb[0]) & (c["b"].to_numpy() <= cb[-1])
+        bar[inside] = offset + np.clip(np.searchsorted(e, vals[inside], side="right") - 1, 0, len(e) - 2)
+        lo_e.extend(e[:-1]); hi_e.extend(e[1:])
+        offset += len(e) - 1
+    c = c.assign(rb=bar, cl=np.zeros(len(c), dtype=int))
+    for i, (cb, _) in enumerate(clusters):
+        c.loc[(c["b"] >= cb[0]) & (c["b"] <= cb[-1]), "cl"] = i
+    cells = c.groupby(["cl", "rb"], as_index=False)["n"].sum()
+    cells["p"] = S.merge_sketch(c, ["cl", "rb"]).reindex(pd.MultiIndex.from_frame(cells[["cl", "rb"]])).to_numpy()
+    # pooled within each cluster, so no bar spans the gap between two; a cluster of fewer than MIN_N people is counted in
+    # the nearest cluster's edge bar without widening it (as pool_adjacent's clip does with the extreme tails)
+    parts, orphan = [], []
+    for i in sorted(cells["cl"].unique()):
+        pools = S.pool_adjacent(cells[cells["cl"] == i], "rb", clip=True)
+        if pools.empty:
+            orphan.append((i, int(cells.loc[cells["cl"] == i, "n"].sum())))
+        else:
+            parts.append(pools.assign(cl=i))
+    if not parts:
         return pd.DataFrame(columns=cols)
-    lo = edges[pools["lo"].to_numpy().astype(int)]
-    hi = edges[pools["hi"].to_numpy().astype(int) + 1]
-    return pd.DataFrame({"lo": 10 ** (lo * base), "hi": 10 ** (hi * base),
-                         "share": (100 * pools["n"] / pools["n"].sum()).round(3).to_numpy()})
+    pools = pd.concat(parts, ignore_index=True)
+    for i, n in orphan:  # into the nearest shown cluster's facing edge bar
+        j = int((pools["cl"] - i).abs().idxmin())
+        k = pools.index[pools["cl"] == pools.loc[j, "cl"]]
+        pools.loc[k.min() if pools.loc[j, "cl"] > i else k.max(), "n"] += n
+    lo_e, hi_e = np.array(lo_e), np.array(hi_e)
+    lo = lo_e[pools["lo"].to_numpy().astype(int)]
+    hi = hi_e[pools["hi"].to_numpy().astype(int)]
+    return pd.DataFrame({"lo": lo, "hi": hi, "share": (100 * pools["n"] / pools["n"].sum()).round(3).to_numpy()})
 
 
 def age_hist(ag, width=5):
