@@ -41,10 +41,22 @@ def main(
     # Must be set before warm_all(), which triggers the remote fetches.
     reference_data.set_injection_branch(injection_branch)
     reference_data.set_harmonization_branch(harmonization_branch)
+    reference_data.set_input_file(input_file)
     logger.info(f"Reference branches: injection={injection_branch}, harmonization={harmonization_branch}")
 
     # Load every reference table once, up front, before workers start.
     reference_data.warm_all()
+
+    # The run's unit lookup: every unit spelling, what each cleaning step makes of it, its records and people, next
+    # to the unit change log: <prefix>_unit_lookup.tsv. Only spellings of at least config.UNIT_LOOKUP_MIN_PEOPLE
+    # people, so the file can be shared; the run itself uses every spelling.
+    unit_lookup = reference_data.get_unit_lookup()
+    if unit_lookup is not None:
+        lookup_file = unit_file.with_name(unit_file.stem + "_lookup.tsv")
+        shown = unit_lookup[unit_lookup["n_people"] >= config.UNIT_LOOKUP_MIN_PEOPLE]
+        shown.to_csv(lookup_file, sep="\t")
+        logger.info(f"Unit lookup: {len(shown)} of {len(unit_lookup)} spellings (>= "
+                    f"{config.UNIT_LOOKUP_MIN_PEOPLE} people) -> {lookup_file}")
 
     # Per-filter debug output only makes sense for a single chunk (--test).
     verbose = verbose and is_test_run

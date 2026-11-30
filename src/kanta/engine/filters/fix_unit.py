@@ -73,6 +73,37 @@ def fix_measurement_unit(df: pd.DataFrame, unit_changes: UnitSink) -> pd.DataFra
     return df
 
 
+def apply_unit_lookup(df: pd.DataFrame, lookup: pd.DataFrame, unit_changes: UnitSink) -> pd.DataFrame:
+    """strip_unit_characters + fix_measurement_unit through the run's unit lookup (reference_data.get_unit_lookup():
+    every distinct unit value of the input, processed once): one dictionary lookup per row, the same result and the
+    same unit_map / unit_regex log. A value missing from the lookup (it cannot happen when the lookup comes from the
+    same input) is processed row by row as before."""
+    col = "MEASUREMENT_UNIT"
+    in_lookup = df[col].isin(lookup.index)
+    if not in_lookup.all():
+        rest = df.loc[~in_lookup].copy()
+        rest = fix_measurement_unit(strip_unit_characters(rest), unit_changes)
+        df.loc[~in_lookup, col] = rest[col]
+    if not in_lookup.any():
+        return df
+    pre = df.loc[in_lookup, col]
+    stripped = pre.map(lookup["stripped"])
+    cleaned = pre.map(lookup["cleaned"])
+    how = pre.map(lookup["how"])
+    for err_name in ("unit_map", "unit_regex"):
+        changed = how == err_name
+        if changed.any():
+            idx = changed[changed].index
+            unit_changes.add(
+                df.loc[idx],
+                err_name=err_name,
+                old_unit=stripped.loc[idx].astype(df[col].dtype),
+                new_unit=cleaned.loc[idx].astype(df[col].dtype),
+            )
+    df.loc[in_lookup, col] = cleaned.astype(df[col].dtype)
+    return df
+
+
 def fix_test_outcome(df: pd.DataFrame) -> pd.DataFrame:
     """Rewrite TEST_OUTCOME codes to their standard AR/LABRA equivalent (< -> L, > -> H).
 
@@ -85,11 +116,11 @@ def fix_test_outcome(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def run(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
-    df = (
-        df.pipe(strip_unit_characters)
-        .pipe(fix_measurement_unit, unit_changes)
-        .pipe(fix_test_outcome)
-    )
+    lookup = reference_data.get_unit_lookup()
+    if lookup is not None:
+        df = df.pipe(apply_unit_lookup, lookup, unit_changes).pipe(fix_test_outcome)
+    else:  # outside an engine run: no lookup, row by row
+        df = df.pipe(strip_unit_characters).pipe(fix_measurement_unit, unit_changes).pipe(fix_test_outcome)
     if verbose:
         n_unit_changes = sum(len(frame) for frame in unit_changes.frames)
         print(f"[fix_unit] {n_unit_changes} units fixed (dictionary + regex)")

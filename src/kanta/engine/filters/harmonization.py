@@ -32,8 +32,10 @@ def extract_measurement(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool 
     "tulos: 4.82 e12/l"     -> 4.82               e12/l             1                   1
     "4.1 hyytynyt"          -> unchanged          NA                0                   0
 
-    The trailing text is cleaned via normalize_unit_candidate() and only kept as a unit if
-    it's a unit the harmonisation table can convert (get_convertible_units()).
+    The trailing text is cleaned via normalize_unit_candidate() and only kept as a unit if it's a
+    known unit: one the run's own unit column sends often enough (reference_data.get_known_units()),
+    not one the harmonisation table happens to convert, so the table never decides which units reach
+    the summaries it is built from.
     """
     ft_col = "MEASUREMENT_FREE_TEXT"
     value_col = "MEASUREMENT_VALUE"
@@ -50,7 +52,7 @@ def extract_measurement(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool 
     numeric = pd.to_numeric(parts["num"], errors="coerce")
     trailing_candidate = normalize_unit_candidate(parts["trailing"].fillna("NA"))
 
-    valid_units = reference_data.get_convertible_units()
+    valid_units = reference_data.get_known_units()
     is_bare_number = numeric.notna() & (trailing_candidate == "NA")
     is_number_plus_unit = numeric.notna() & trailing_candidate.isin(valid_units)
     can_extract = is_bare_number | is_number_plus_unit

@@ -1,9 +1,9 @@
-import re
 
 import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
+from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
 def extract_positive(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
@@ -22,7 +22,8 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     out-of-range results into extracted::TEST_OUTCOME_TEXT ("NA" if nothing is extracted).
 
     Only text containing config.STATUS_INDICATORS ("<", ">", "yli"/"alle") is considered; the
-    unit is cleaned the same way MEASUREMENT_UNIT is and kept only if the harmonisation table can convert it.
+    unit is cleaned the same way MEASUREMENT_UNIT is (normalize_unit_candidate) and kept only if it is a known unit
+    (reference_data.get_known_units(), as extract_measurement).
     """
     ft_col = "MEASUREMENT_FREE_TEXT"
     col = "extracted::TEST_OUTCOME_TEXT"
@@ -61,13 +62,10 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     trimmed_value = parts["value"].str.replace(r"0+$", "", regex=True).str.replace(r"\.$", "", regex=True)
     parts["value"] = parts["value"].where(~has_dot, trimmed_value)
 
-    strip_pattern = "(" + "|".join(re.escape(char) for char in config.UNIT_STRIP_CHARS) + ")"
-    parts["unit"] = parts["unit"].replace(strip_pattern, "", regex=True)
-    unit_map = reference_data.get_unit_map()
-    is_mapped = parts["unit"].isin(unit_map)
-    parts.loc[is_mapped, "unit"] = parts.loc[is_mapped, "unit"].map(unit_map)
+    has_unit = parts["unit"].notna()
+    parts.loc[has_unit, "unit"] = normalize_unit_candidate(parts.loc[has_unit, "unit"].astype(str)).values
 
-    valid_units = reference_data.get_convertible_units()
+    valid_units = reference_data.get_known_units()
     # parts["value"] stays Arrow-backed (string[pyarrow]) through str.split(expand=True), so
     # .notna() on the raw pd.to_numeric() result would wrongly admit a non-numeric token that
     # happens to coerce to a NaN value (pyarrow's validity bitmap still marks it "not null") --

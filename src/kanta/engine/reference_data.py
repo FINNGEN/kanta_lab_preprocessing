@@ -38,6 +38,18 @@ def set_cache_dir(path: Path) -> None:
     _CACHE_DIR = path
 
 
+# Set via set_input_file() (by main(), before warm_all()): the engine's input, whose unit column get_unit_lookup()
+# counts. None outside an engine run (scripts, unit tests): then there is no lookup and the filters fall back to
+# cleaning row by row, and to the convertible units for free text.
+_INPUT_FILE: Path | None = None
+
+
+def set_input_file(path: Path) -> None:
+    """Point get_unit_lookup() at the engine's input file."""
+    global _INPUT_FILE
+    _INPUT_FILE = Path(path)
+
+
 # Set via set_injection_branch() (by main(), before warm_all() — get_injection_results()'s
 # fetch needs this before it runs). Defaults to config.DEFAULT_INJECTION_BRANCH so a standalone
 # script importing this module directly (without going through main()) still gets sensible
@@ -269,6 +281,7 @@ def get_unit_map(verbose: bool = False) -> dict[str, str]:
             sep="\t",
             usecols=["OLD_UNIT", "MEASUREMENT_UNIT"],
             dtype=str,
+            keep_default_na=False,  # "NA" is a target (a token that is not a unit -> no unit), kept as the string
         )
         return dict(zip(df["OLD_UNIT"], df["MEASUREMENT_UNIT"]))
 
@@ -582,6 +595,74 @@ def get_convertible_units(verbose: bool = False) -> set[str]:
     if verbose:
         logger.info(f"[reference_data] convertible_units: {len(result)} units, sample {sorted(result)[:8]}")
     return result
+
+
+@lru_cache(maxsize=1)
+def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
+    """The run's unit lookup, from its own input: every distinct value of the unit column, processed once as the engine
+    processes a row's unit up to fix_unit (filter_minimal's whitespace and NA keywords, in polars over the input, then
+    fix_unit's cleaning on the distinct values). Indexed by the value fix_unit receives ("unit"), with:
+      stripped    after fix_unit's character strip and lower-casing (not logged)
+      cleaned     after unit_mapping.txt and UNIT_REPLACEMENTS: the row's MEASUREMENT_UNIT
+      how         "unit_map" / "unit_regex" when that step changed the value (logged to _unit.parquet), else ""
+      n_records   rows with that value
+      n_people    distinct people with that value
+    Every unit of the column counts as a unit free text may carry (get_known_units()). None when no input file is set
+    (outside an engine run)."""
+    from kanta.engine.filters.fix_unit import _apply_unit_fixes, _strip_unit_chars  # fix_unit imports this module
+
+    def compute():
+        if _INPUT_FILE is None:
+            return None
+        import polars as pl
+
+        raw_col = next(k for k, v in config.COLUMN_ALIASES.items() if v == "MEASUREMENT_UNIT")
+        person = next((k for k, v in config.COLUMN_ALIASES.items() if v == "FINNGENID"), "FINNGENID")
+        # filter_minimal: remove_spaces (strip, drop all whitespace, missing -> "NA"), then fix_na (NA keywords)
+        unit = (
+            pl.col(raw_col).cast(pl.String).str.strip_chars().str.replace_all(r"\s", "").fill_null("NA")
+        )
+        unit = pl.when(unit.is_in(config.NA_KEYWORDS)).then(pl.lit("NA")).otherwise(unit)
+        lookup = (
+            pl.scan_parquet(_INPUT_FILE)
+            .group_by(unit.alias("unit"))
+            .agg(pl.len().alias("n_records"), pl.col(person).n_unique().alias("n_people"))
+            .collect(engine="streaming")
+            .to_pandas()
+        )
+        lookup["unit"] = lookup["unit"].astype(object)
+        stripped = _strip_unit_chars(lookup["unit"].copy())
+        cleaned, is_mapped = _apply_unit_fixes(stripped)
+        lookup["stripped"] = stripped.values
+        lookup["cleaned"] = cleaned.values
+        lookup["how"] = np.where(
+            stripped.values == cleaned.values, "", np.where(is_mapped.values, "unit_map", "unit_regex")
+        )
+        lookup = lookup.sort_values("n_records", ascending=False)
+        return lookup.set_index("unit")[["stripped", "cleaned", "how", "n_records", "n_people"]]
+
+    lookup = _cached("unit_lookup", compute)
+    if verbose and lookup is not None:
+        column_units = set(lookup["cleaned"]) - {"NA"}
+        logger.info(
+            f"[reference_data] unit_lookup: {len(lookup)} distinct unit values in {_INPUT_FILE}, "
+            f"{len(column_units)} units after cleaning; in the column but not convertible: "
+            f"{len(column_units - get_convertible_units())}; free-text units in all (with the table's units): "
+            f"{len(get_known_units())}"
+        )
+    return lookup
+
+
+@lru_cache(maxsize=1)
+def get_known_units(verbose: bool = False) -> set[str]:
+    """The cleaned units free text may carry: every unit of the run's unit column (get_unit_lookup(); none outside an
+    engine run), plus every unit the harmonisation table lists, whatever the row's status."""
+    t = get_harmonisation_table()
+    units = (set(t["MEASUREMENT_UNIT"]) | set(t["UNIT"])) - {"NA"}
+    lookup = get_unit_lookup()
+    if lookup is not None:
+        units |= set(lookup["cleaned"]) - {"NA"}
+    return units
 
 
 @lru_cache(maxsize=1)
@@ -975,6 +1056,7 @@ def warm_all(verbose: bool = True) -> None:
     startup and the per-run pickle cache is populated before any worker process starts.
     """
     check_thl_update()  # stops the run when THL's code list changed known test names: before anything forks
+    get_unit_lookup(verbose=verbose)
     get_thl_lab_map(verbose=verbose)
     get_coding_system_map(verbose=verbose)
     get_unit_map(verbose=verbose)

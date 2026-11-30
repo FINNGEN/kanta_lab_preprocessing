@@ -215,8 +215,17 @@ ABBREVIATION_REPLACEMENTS = [
 # ignores).
 UNIT_MAP_FILE = DATA_DIR / "unit_mapping.txt"
 
+# Units read from free text (a value followed by a unit, or "<5 mmol/l"): a token is accepted when, cleaned like the
+# unit column, it is a unit the run's own unit column carries (reference_data.get_unit_lookup()), or any unit the
+# harmonisation table lists (whatever the row's status). The table can only add units: the ones the data has always
+# count, so the table never hides a unit from the summaries it is built from.
+# The run writes its unit lookup (<prefix>_unit_lookup.tsv) with the units of at least this many people only.
+UNIT_LOOKUP_MIN_PEOPLE = 5
+
 # Stray characters stripped from MEASUREMENT_UNIT before mapping/regex fixes.
-UNIT_STRIP_CHARS = [" ", "_", ",", ".", "-", "(", ")", "{", "}", "\\", "?", "!"]
+# "-" is kept: it is part of some spellings (INR-arvo, C-aste), and a unit that is only "-" is mapped in
+# unit_mapping.txt, so what happens to it is written down instead of being a side effect of the strip.
+UNIT_STRIP_CHARS = [" ", "_", ",", ".", "(", ")", "{", "}", "\\", "?", "!"]
 
 # Ordered (pattern, replacement) regex pairs applied to whatever MEASUREMENT_UNIT values
 # UNIT_MAP_FILE didn't already resolve. Order matters: earlier patterns can create the
@@ -260,8 +269,8 @@ UNIT_REPLACEMENTS = [
     (r"(gulos(t.*)$|gulo)", "gstool"),
     (r"((u|µ)g/g(\s+)?stool|(u|µ)g/g(f)?)", "ug/g"),
     (r"(^promil(l)?$|^o/oo$)", "promille"),
-    (r"(^\-$|^negat$|^neg$)", "N"),
-    (r"(^pos$|^\+$)", "A"),
+    (r"(^negat$|^neg$)", "N"),
+    (r"(^pos$|^\+$)", "NA"),  # a positive grade (1+..4+) written in the unit column: not a unit
     (r"^p.?g$", "pg"),
     (r"^f.?l$", "fl"),
     (r"\/\/", "/"),

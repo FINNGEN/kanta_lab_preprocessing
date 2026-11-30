@@ -95,6 +95,7 @@ workflow engine {
     errors_parquet_path = "~{run_engine.errors_parquet}",
     abbr_parquet_path = "~{run_engine.abbr_parquet}",
     unit_parquet_path = "~{run_engine.unit_parquet}",
+    unit_lookup_path = "~{run_engine.unit_lookup}",
     release_parquet_path = "~{run_engine.release_parquet}",
     log_path = "~{run_engine.log}",
     change_plot_path = "~{release_counts.change_plot}",
@@ -102,7 +103,7 @@ workflow engine {
     metabolomics_risks_path = "~{metabolomics.risks}",
     # every copied file lands on the local disk
     disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet, run_engine.abbr_parquet,
-                         run_engine.unit_parquet, run_engine.release_parquet, run_engine.log,
+                         run_engine.unit_parquet, run_engine.unit_lookup, run_engine.release_parquet, run_engine.log,
                          release_counts.change_plot, metabolomics.biomarkers, metabolomics.risks], "GB")) + 20
   }
 
@@ -112,6 +113,7 @@ workflow engine {
     File errors_parquet = release.errors_parquet
     File abbr_parquet = release.abbr_parquet
     File unit_parquet = release.unit_parquet
+    File unit_lookup = release.unit_lookup
     File release_parquet = release.release_parquet
     File log = release.log
     File abnormality_table = abnormality.table
@@ -181,6 +183,8 @@ task run_engine {
     File errors_parquet = "~{prefix}_errors.parquet"
     File abbr_parquet = "~{prefix}_abbr.parquet"
     File unit_parquet = "~{prefix}_unit.parquet"
+    # every unit spelling of >= 5 people and what the unit cleaning makes of it
+    File unit_lookup = "~{prefix}_unit_lookup.tsv"
     File release_parquet = "~{prefix}_RELEASE.parquet"
     File log = "~{prefix}.log"
   }
@@ -421,6 +425,7 @@ task release {
     String errors_parquet_path
     String abbr_parquet_path
     String unit_parquet_path
+    String unit_lookup_path
     String release_parquet_path
     String log_path
     # Unprefixed downstream outputs, published with the release name in front: release_counts' plot of the per-OMOP
@@ -436,7 +441,7 @@ task release {
     name="~{release_name}"
     #gcsfuze trick to avoide localization (very slow with HDD and pointless in this case)
     to_fuse() { echo "$1" | sed 's|gs://[^/]*/|/mnt/disks/gcs/|'; }
-    for f in ~{engine_parquet_path} ~{errors_parquet_path} ~{abbr_parquet_path} ~{unit_parquet_path} ~{release_parquet_path} ~{log_path}; do
+    for f in ~{engine_parquet_path} ~{errors_parquet_path} ~{abbr_parquet_path} ~{unit_parquet_path} ~{unit_lookup_path} ~{release_parquet_path} ~{log_path}; do
       base=$(basename "$f")
       cp "$(to_fuse "$f")" "./${base/~{prefix}/$name}"
     done
@@ -452,6 +457,7 @@ task release {
     File errors_parquet = "~{release_name}_errors.parquet"
     File abbr_parquet = "~{release_name}_abbr.parquet"
     File unit_parquet = "~{release_name}_unit.parquet"
+    File unit_lookup = "~{release_name}_unit_lookup.tsv"
     File release_parquet = "~{release_name}_RELEASE.parquet"
     File log = "~{release_name}.log"
     File change_plot = "~{release_name}_relative_change_histograms.png"
