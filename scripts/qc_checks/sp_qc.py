@@ -3030,7 +3030,7 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
-    resolve_run_dir(args, {"out": "sp", "cache": "cache"})
+    run = resolve_run_dir(args, {"out": "sp", "cache": "cache"})
     prof = start_profile(args)
     global MIN_N
     MIN_N = args.min_n
@@ -3068,6 +3068,8 @@ def main():
         # each OMOP's rows (every row), for run_qc_all.sh's ETA: the jobs' run time follows their rows, not their count
         print("OMOP_ROWS " + " ".join(f"{o}:{int(n.get(int(o), 0))}" for o in omops), flush=True)
         print("OMOPS " + " ".join(omops), flush=True)
+        if run is not None:  # every job of run_qc_all.sh gets this folder (--run-dir): one input, one folder
+            print(f"QC_RUN {run}", flush=True)
         end_profile(prof, args, "sp_qc_prepare")
         return
     with STAGES("names"):

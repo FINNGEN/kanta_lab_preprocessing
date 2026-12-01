@@ -14,14 +14,18 @@
 # how long it has run so far), not by rows or jobs.
 #
 # Usage
-#   scripts/qc_checks/run_qc_all.sh [--skip-done | --resume RUN_DIR] [--jobs N] [MIN_ROWS] [LOG_DIR]
+#   scripts/qc_checks/run_qc_all.sh [--input FILE] [--skip-done | --resume RUN_DIR] [--jobs N] [MIN_ROWS] [LOG_DIR]
+#     --input FILE engine output (or release) parquet; default: the latest run in /mnt/disks/data/kanta/engine, resolved
+#                  once here. This one file is passed to prepare and to every job (--input), with prepare's run folder
+#                  (--run-dir, /mnt/disks/data/kanta/qc/<input name>/): every output of the run goes there. Don't put
+#                  --input in SP_QC_ARGS / AUDIT_ARGS (the run stops)
 #     MIN_ROWS     default 12000000
 #     LOG_DIR      default /mnt/disks/data/kanta/tmp; this run's logs in LOG_DIR/qc_all_<date>_<time>/
 #     --skip-done  skip the OMOPs whose reports are already there (newer than their cached rows), as the scripts'
 #                  own --skip-done: e.g. lower MIN_ROWS and only the new OMOPs run (after code or parameter changes,
 #                  run without it)
 #     --resume D   after a stopped run: skip the jobs that run finished (ok, or skipped on purpose), from its logs in
-#                  D (LOG_DIR/qc_all_<date>_<time>); unlike --skip-done right after a code change, it doesn't skip the
+#                  D (LOG_DIR/qc_all_<date>_<time>), with that run's input (unless --input); unlike --skip-done right after a code change, it doesn't skip the
 #                  OMOPs whose reports are from before it. Their logs are copied into the new run's folder
 #     --jobs N     at most N jobs at once (default: the number of CPUs); the jobs that fail (an error, or out of
 #                  memory) are re-run in a second pass with half as many at once and 1.5x the memory estimates, then
@@ -34,8 +38,8 @@
 #                  in RUN_DIR/schedule.log, with the memory available and the running jobs' possible growth
 #   MIN_FREE_MB=... the memory watchdog (default 1500): when the VM's available memory drops below this, the largest
 #                  running job is stopped (and re-run in the next pass with fewer at once), so the VM doesn't freeze
-#   Extra arguments per script, e.g. another input:
-#     SP_QC_ARGS="--input X.parquet" AUDIT_ARGS="--input X.parquet" scripts/qc_checks/run_qc_all.sh
+#   Extra arguments per script (not --input: see --input above), e.g. another run folder for that input:
+#     SP_QC_ARGS="--run-dir /mnt/disks/data/kanta/qc/my_test" scripts/qc_checks/run_qc_all.sh --input X.parquet
 #   PYTHON=... picks the interpreter (default python3).
 # Long runs: start it inside tmux / screen, so closing the terminal does not stop it.
 set -uo pipefail
@@ -43,6 +47,7 @@ set -uo pipefail
 JOBS=${JOBS:-$(nproc)}
 SKIP_DONE=""
 RESUME=""
+INPUT=""
 POS=()
 while (($#)); do
   case "$1" in
@@ -51,6 +56,8 @@ while (($#)); do
     --resume) RESUME=${2:?--resume needs the folder of the stopped run}; shift ;;
     --resume=*) RESUME=${1#*=} ;;
     --jobs=*) JOBS=${1#*=} ;;
+    --input) INPUT=${2:?--input needs a parquet file}; shift ;;
+    --input=*) INPUT=${1#*=} ;;
     -h | --help) sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     -*) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
     *) POS+=("$1") ;;
@@ -66,21 +73,36 @@ LOG_DIR=${POS[1]:-/mnt/disks/data/kanta/tmp}
 QC_DIR=${QC_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}
 [[ -f "$QC_DIR/sp_qc.py" && -f "$QC_DIR/omop_ref_audit.py" ]] || { echo "no sp_qc.py / omop_ref_audit.py in ${QC_DIR:-this folder}: set QC_DIR" >&2; exit 2; }
 PY=${PYTHON:-python3}
+# the input: one file for prepare and every job (a script left to pick its own default could pick a newer run)
+for a in ${SP_QC_ARGS:-} ${AUDIT_ARGS:-}; do
+  [[ $a == --input || $a == --input=* ]] && { echo "--input in SP_QC_ARGS / AUDIT_ARGS: give it to run_qc_all.sh (--input FILE)" >&2; exit 2; }
+done
+if [[ -z $INPUT && -n $RESUME && -s $RESUME/input.txt ]]; then
+  INPUT=$(<"$RESUME/input.txt")  # --resume: the stopped run's input, not whatever is the latest run now
+fi
+if [[ -z $INPUT ]]; then
+  INPUT=$("$PY" -B -c "import sys; sys.path.insert(0, '$QC_DIR'); import sp_qc as S; print(S.latest_engine_output() or '')" 2>/dev/null)
+  [[ -n $INPUT ]] || { echo "no engine output found in /mnt/disks/data/kanta/engine: pass --input FILE" >&2; exit 2; }
+fi
+[[ -f $INPUT ]] || { echo "--input: no such file: $INPUT" >&2; exit 2; }
+INPUT=$(realpath "$INPUT")
 # the shell's own directory may be gone (deleted or replaced while the shell sat in it): python would fail on it
 pwd -P >/dev/null 2>&1 || cd "$HOME" || exit 1
 
 RUN_DIR="$LOG_DIR/qc_all_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RUN_DIR" || exit 1
+echo "$INPUT" >"$RUN_DIR/input.txt"  # for --resume
 RAM_MB=$(awk '/MemTotal/ {printf "%d", $2 / 1024}' /proc/meminfo)
 
 hms() { printf '%02d:%02d:%02d' $(($1 / 3600)) $(($1 % 3600 / 60)) $(($1 % 60)); }
 start=$SECONDS
 
 # --- 1. prepare: rows into the cache, the OMOP list -----------------------------------------------------------------
+echo "== $(date '+%F %T'): input $INPUT"
 echo "== $(date '+%F %T'): OMOPs with >= $N_ROWS rows; at most $JOBS jobs at first${SKIP_DONE:+; skipping the OMOPs done already}; logs in $RUN_DIR"
 cols=$(tput cols 2>/dev/null || echo 120)
 # shellcheck disable=SC2086  # the extra arguments are meant to split
-"$PY" -u "$QC_DIR/sp_qc.py" --all --min-rows "$N_ROWS" --prepare ${SP_QC_ARGS:-} 2>&1 | tee "$RUN_DIR/prepare.log" |
+"$PY" -u "$QC_DIR/sp_qc.py" --all --min-rows "$N_ROWS" --prepare --input "$INPUT" ${SP_QC_ARGS:-} 2>&1 | tee "$RUN_DIR/prepare.log" |
   while IFS= read -r line; do
     [[ $line == "["*"s] "* ]] || continue
     text="prepare $(hms $((SECONDS - start)))  ${line#*] }"
@@ -97,7 +119,10 @@ declare -A OROWS=()  # rows per OMOP (every row), for the ETA
 for kv in $(sed -n 's/^OMOP_ROWS //p' "$RUN_DIR/prepare.log" | tail -1); do OROWS[${kv%%:*}]=${kv#*:}; done
 all_rows=0
 for o in "${OMOPS[@]}"; do all_rows=$((all_rows + ${OROWS[$o]:-0})); done
-echo "== ${#OMOPS[@]} OMOP(s) ($all_rows rows), rows cached in $(hms $((SECONDS - start)))"
+# the run folder prepare used (sp_qc.resolve_run_dir): every job gets it, so all of them read the rows prepare cached
+# and write next to each other (a job given another input stops: the folder belongs to one input file)
+QC_RUN=$(sed -n 's/^QC_RUN //p' "$RUN_DIR/prepare.log" | tail -1)
+echo "== ${#OMOPS[@]} OMOP(s) ($all_rows rows), rows cached in $(hms $((SECONDS - start)))${QC_RUN:+; outputs in $QC_RUN}"
 
 # --- 2. the jobs, in passes: JOBS at a time, then the failed ones again with half as many at a time, and again ------
 job() {  # job <sp_qc|audit> <omop> <duckdb MB> <threads>: one OMOP, its log, its exit code and its wall time (s)
@@ -105,8 +130,8 @@ job() {  # job <sp_qc|audit> <omop> <duckdb MB> <threads>: one OMOP, its log, it
   echo "$EPOCHSECONDS" >"$RUN_DIR/${kind}_$omop.start"  # for the progress bar: how long it has run
   if [[ $kind == sp_qc ]]; then script="$QC_DIR/sp_qc.py"; extra=${SP_QC_ARGS:-}; else script="$QC_DIR/omop_ref_audit.py"; extra=${AUDIT_ARGS:-}; fi
   # shellcheck disable=SC2086
-  "$PY" -u "$script" --omop "$omop" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} $extra \
-    >"$RUN_DIR/${kind}_$omop.log" 2>&1
+  "$PY" -u "$script" --omop "$omop" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} --input "$INPUT" \
+    $extra ${QC_RUN:+--run-dir "$QC_RUN"} >"$RUN_DIR/${kind}_$omop.log" 2>&1
   local rc=$?
   echo $((SECONDS - t0)) >"$RUN_DIR/${kind}_$omop.time"
   echo $rc >"$RUN_DIR/${kind}_$omop.rc"
@@ -250,13 +275,14 @@ kill_tree() {
 }
 
 # how a finished job ended: ok, skipped (the script stopped that OMOP on purpose, e.g. no canonical range), failed (a
-# traceback), killed (out of memory, by the kernel or by the watchdog below): failed and killed are re-run
+# traceback, or the row cache locked by another run's extraction), killed (out of memory, by the kernel or by the
+# watchdog below): failed and killed are re-run
 outcome() {
   local name=$1 rc
   rc=$(<"$RUN_DIR/$name.rc")
   if [[ $rc == 0 ]]; then echo ok
   elif ((rc >= 128)) || grep -qE 'MemoryError|Out of Memory|OutOfMemoryException' "$RUN_DIR/$name.log"; then echo killed
-  elif grep -q '^Traceback' "$RUN_DIR/$name.log"; then echo failed
+  elif grep -qE '^Traceback|is extracting into this cache|Could not set lock on file' "$RUN_DIR/$name.log"; then echo failed
   else echo skipped; fi
 }
 

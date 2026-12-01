@@ -1167,6 +1167,37 @@ def pool_members(cells, key):
     return [(c["keys"], c["n"]) for c in pools]
 
 
+WHERE_CLS = {"number": "a number", "raw": "a raw number only (not harmonized)", "text": "an outcome text",
+             "posneg": "pos / neg", "nothing": "nothing", "pooled": "pooled (no number: text, pos / neg or nothing)"}
+WHERE_VAR = {"number": "var(--s1)", "raw": "var(--loc-raw)", "text": "var(--s2)", "posneg": "var(--s3)",
+             "nothing": "var(--none)", "pooled": "hatch"}
+
+
+def member_outcomes(o, args):
+    """One concept's where-the-results-are and outcome-class shares, as on its own page (the audit's gated tables,
+    read by outcome_tables: shares only, hidden classes BELOW_THRESHOLD): rows_all (every row, with a value or not),
+    loc_<class> (% of every row: a harmonized number, a raw number only, an outcome text, pos / neg, nothing, and the
+    audit's pool of small no-number patterns) and pct_<H, L, N, A, other, NA>. Empty when the audit has none."""
+    out = outcome_tables(o, args, [], None)
+    res = {}
+    loc = out.get("locations")
+    if loc is not None and int(loc["rows"].sum()) > 0:
+        tot = float(loc["rows"].sum())
+        res["rows_all"] = int(tot)
+        acc = dict.fromkeys(WHERE_CLS, 0.0)
+        for pat, n in zip(loc["pattern"].astype(str), loc["rows"]):
+            k = ("number" if pat.startswith("number") or pat == "other (with a number)" else "raw"
+                 if pat.startswith("raw number") else "pooled" if pat.startswith("other") else "text"
+                 if "text" in pat else "posneg" if "pos/neg" in pat else "nothing")
+            acc[k] += 100.0 * float(n) / tot
+        res |= {f"loc_{k}": round(v, 2) for k, v in acc.items()}
+    ocl = out.get("outcome_classes")
+    if ocl is not None and len(ocl):
+        d = {str(r.outcome): r.pct for r in ocl.itertuples()}
+        res |= {f"pct_{k}": d.get(k, 0.0) for k in OC_VAR}
+    return res
+
+
 def group_tables(gid, gname, members, nested, con, args, root):
     """One LOINC group's gated tables from its members' cached rows (members: published OMOP ids with rows; nested:
     bit masks over `members` of the other published groups inside this one).
@@ -1175,7 +1206,9 @@ def group_tables(gid, gname, members, nested, con, args, root):
       members      per member: people and rows (as on its own page), % of the group's rows, value quantiles
       composition  member x test name x unit x harmonized unit, gated per member exactly as on its own page
       years        rows per year x member, years pooled until each member's part is nobody or >= MIN_N people
-      value_hist   each member's histogram of values (value_hist on its rows: the bars and shares of its own page)"""
+      value_hist   each member's histogram of values (value_hist on its rows: the bars and shares of its own page)
+    The members table also carries each member's where-the-results-are and outcome-class shares (member_outcomes:
+    the audit's gated tables, as on its own page)."""
     R = "(" + " union all ".join(f"select '{o}' o, * from read_parquet({S.sql_str(str(root / f'omop={o}' / '*.parquet'))})"
                                  for o in members) + ")"
     X = "coalesce(test, 'NA') test, coalesce(unit, 'NA') unit, coalesce(h_unit, 'NA') h_unit"
@@ -1227,7 +1260,7 @@ def group_tables(gid, gname, members, nested, con, args, root):
                     "pct_rows": share(k, npeople([mrows.loc[o, "p"]]), int(others["n"].sum()), npeople(others["p"])),
                     "test_names": int(comp.loc[(comp["omop"] == o) & comp["people"].notna(), "test"].nunique())}
                    | (gated_quantiles(vb[vb["o"] == o].drop(columns="o")) or {}))
-    mem = pd.DataFrame(mem)
+    mem = pd.DataFrame([m | member_outcomes(m["omop"], args) for m in mem])
 
     # each member's histogram of values: value_hist on its own rows, as on its page (the same bars and shares)
     vf = sk(["o", "b"], f"(select o, round(log10(v) / {HIST_BIN})::int b, f from {R} where v > 0)")
@@ -1539,6 +1572,10 @@ td .sub { display: block; color: var(--muted); font-size: 15px; }
 .stack span { display: block; height: 100%; }
 .stack span.hid { background: repeating-linear-gradient(45deg, var(--none) 0 3px, var(--surface) 3px 6px); }
 .wherebar { width: 150px; min-width: 150px; }
+#members .wherebar { width: 100px; min-width: 100px; }
+#members th { white-space: normal; }
+.keys { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 10px 0 4px; font-size: 15px; }
+.keys b { display: block; font-weight: 600; margin-bottom: 2px; color: var(--ink); }
 .donutbox { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .chart .donutbox svg { width: 190px; height: 190px; max-width: 190px; flex: none; }
 .legend-list { list-style: none; margin: 0; padding: 0; font-size: 15px; }
@@ -2038,6 +2075,26 @@ def group_values_svg(vh, mem, col, W=1300, H=260):
             f'values disagree: a different unit or scale, another specimen, or a mapping to check.</p></div>')
 
 
+def member_where_td(r):
+    """A members-table cell: the concept's results by where they are (member_outcomes' loc_ shares), one stacked bar."""
+    vals = {k: pd.to_numeric(getattr(r, f"loc_{k}", None), errors="coerce") for k in WHERE_CLS}
+    if all(pd.isna(v) for v in vals.values()):
+        return '<td><span class="muted">—</span></td>'
+    spans = "".join(
+        f'<span{" class=hid" if WHERE_VAR[k] == "hatch" else ""} style="width:{v:.2f}%'
+        f'{"" if WHERE_VAR[k] == "hatch" else ";background:" + WHERE_VAR[k]}" title="{E(WHERE_CLS[k])}: {v:.1f}%"></span>'
+        for k, v in vals.items() if pd.notna(v) and v > 0)
+    tip = "; ".join(f"{WHERE_CLS[k]} {v:.1f}%" for k, v in vals.items() if pd.notna(v) and v > 0)
+    num_ = vals["number"] if pd.notna(vals["number"]) else 0
+    return f'<td data-sort="{num_:.2f}"><div class="stack wherebar" role="img" aria-label="{E(tip)}">{spans}</div></td>'
+
+
+def member_where_key():
+    return '<div class="keyrow">' + "".join(
+        f'<span><i {"class=hidkey" if v == "hatch" else f"style=background:{v}"}></i>{E(WHERE_CLS[k])}</span>'
+        for k, v in WHERE_VAR.items()) + "</div>"
+
+
 def group_page(gs, mem, comp, yrs, have_page, vh=None):
     """A LOINC group's page: its concepts side by side (people, rows, share, values on one axis), results per year by
     concept and the test names x units of each, from the group's gated tables."""
@@ -2071,14 +2128,16 @@ def group_page(gs, mem, comp, yrs, have_page, vh=None):
             f'<td class="mono" data-sort="{o}"><i class="dot" style="background:{col[o]}"></i>'
             f'{f"<a href=../omop/{o}.html>{o}</a>" if o in have_page else o}</td>'
             f'<td class="name">{link}<span class="sub">{E(r.quantity if isinstance(r.quantity, str) else "")}</span></td>'
-            f'<td class="mono">{E(r.h_unit if isinstance(r.h_unit, str) else "")}</td>{count_td(r.people)}{count_td(r.rows)}'
+            f'<td class="mono">{E(r.h_unit if isinstance(r.h_unit, str) else "")}</td>{count_td(r.people)}'
+            f'{count_td(getattr(r, "rows_all", None))}{count_td(r.rows)}'
             f'<td class="num" data-sort="{r.pct_rows if num(r.pct_rows) else ""}">{pct_s(r.pct_rows)}</td>'
-            f'<td class="num">{int(r.test_names)}</td>'
+            f'{member_where_td(r)}{oc_td(r._asdict())}'
             f'<td class="num" data-sort="{med if num(med) else ""}">{fnum(float(med)) if num(med) else pct_s(None)}</td>'
-            f'<td class="spark-td">{mini_box(r, lmin, lmax, unit=r.h_unit if isinstance(r.h_unit, str) else "", W=220) or pct_s(None)}</td></tr>')
+            f'<td class="spark-td">{mini_box(r, lmin, lmax, unit=r.h_unit if isinstance(r.h_unit, str) else "", W=150) or pct_s(None)}</td></tr>')
     mhead = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in (
-        ("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("People", "num"), ("Results", "num"), ("% of the group", "num"),
-        ("Test names", "num"), ("Median", "num"), ("Values (p5–p95, log scale)", "")))
+        ("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("People", "num"), ("All results", "num"),
+        ("With a value", "num"), ("% of the group", "num"), ("Where the results are", ""), ("Outcome", ""),
+        ("Median", "num"), ("Values (p5–p95, log scale)", "")))
     unit_note = (f'<p class="note"><b>The concepts have different harmonized units</b> ({E(", ".join(units))}): their '
                  f'values are drawn on one axis as they are, so compare the boxes with the units in mind.</p>'
                  if len(units) > 1 else "")
@@ -2107,7 +2166,12 @@ def group_page(gs, mem, comp, yrs, have_page, vh=None):
   <p class="lead">The OMOP concepts the harmonisation table puts in this LOINC group, side by side. Their numbers are the
   same as on their own pages (results with a value).</p>{unit_note}
   <div class="tablebox"><table class="sortable" id="members" data-limit="25"><thead><tr>{mhead}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
-  <p class="how"><b>How to read:</b> one row per concept. Values: the box is the middle half of the results (p25–p75),
+  <div class="keys"><div><b>Where the results are</b>{member_where_key()}</div><div><b>Outcome</b>{outcome_key()}</div></div>
+  <p class="how"><b>How to read:</b> one row per concept. All results: every row of the concept (a number, an outcome
+  text such as '&lt;3', pos / neg or nothing); with a value: those with a number, which the rest of the page is about.
+  Where the results are: each concept's results split by what they carry (a concept whose results are mostly a raw
+  number or text, next to one with harmonized numbers, is a mapping or unit to check). Outcome: the lab's own
+  H / N / L / A flag per result (hatched: classes of too few people). Values: the box is the middle half of the results (p25–p75),
   the whiskers p5–p95, the dark tick the median, all concepts on one log axis: boxes that don't overlap are concepts
   whose values disagree (a different scale, unit or specimen). Hover a box for its quantiles.</p>
 </section>
