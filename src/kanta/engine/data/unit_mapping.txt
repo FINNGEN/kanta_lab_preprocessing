@@ -107,7 +107,7 @@ aru	au	regex
 terveysl	terveysl	regex	
 solu/nk	u/field	regex	
 µmol	umol	regex	
-µg/gkreatiniini	ug/gtiniini	regex	
+µg/gkreatiniini	ug/g	regex	was ug/gtiniini (the krea regex left tiniini)
 s/coyks	s/cou	regex	
 kpl/näköke	u/nke	regex	
 x10^9/l	e9/l	regex	

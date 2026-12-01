@@ -126,7 +126,7 @@ BIN = 0.01  # log10 width of the value bins in the cached groups
 HBIN = 0.05  # log10 width of the offset histograms
 XLIM = 3.5  # offsets drawn within +- this (log10); beyond, piled at the edge
 CACHE_VERSION = "g2"  # groups: from the shared row cache, with people sketches
-TABLES_VERSION = "t2"
+TABLES_VERSION = "t3"  # t3: canonical strata rows gated on their own people (a stratum's slice of shown groups)
 OUTCOMES_VERSION = "o4"  # where the results are (sp_qc.outcome_counts), gated; o2: + per test name; o3: + TEST_OUTCOME
 #                           classes; o4: the classes per location class
 OUT_TOP = 12  # outcome texts drawn by name; the rest pooled as "other texts"
@@ -488,14 +488,28 @@ def ks_tests(g, args):
 
 def canonical_table(g, canon):
     """The canonical range per stratum, shown when the stratum's base rows cover >= MIN_N people; `rows` counts the
-    base rows of shown groups only (like every other count)."""
-    out = []
+    base rows of shown groups only (like every other count), and is itself shown only when those rows cover nobody or
+    >= MIN_N people (a group shown overall can have a 1-person slice in one sex x age stratum). The 'all' rows are
+    hidden too when 'all' less the shown strata would leave 1 to MIN_N - 1 people (no back-calculation)."""
+    out, shown_sets = [], {}
     for r in canon.itertuples():
         b = g[g["base"]] if r.sex == "all" else g[g["base"] & (g["sex"] == r.sex) & (g["age"] == r.age)]
         ok = npeople(b["p"]) >= S.MIN_N
-        out.append({"sex": r.sex, "age": r.age, "rows": str(int(b.loc[b["shown"], "n"].sum())) if ok else BELOW,
+        sb = b[b["shown"].astype(bool)]
+        n_sb = int(sb["n"].sum())
+        rows_ok = ok and (n_sb == 0 or npeople(sb["p"]) >= S.MIN_N)
+        if rows_ok and r.sex != "all":
+            shown_sets[(r.sex, r.age)] = set(sb.index)
+        out.append({"sex": r.sex, "age": r.age, "rows": str(n_sb) if rows_ok else BELOW,
                     "lower": r.lower if ok else np.nan, "upper": r.upper if ok else np.nan, "use": bool(r.use and ok)})
-    return pd.DataFrame(out)
+    out = pd.DataFrame(out)
+    allr = out.index[(out["sex"] == "all") & (out["rows"] != BELOW)]
+    if len(allr):  # 'all' less the shown strata: nobody or >= MIN_N people, else 'all' is hidden too
+        sb = g[g["base"] & g["shown"].astype(bool)]
+        rest = sb.drop(index=[i for ix in shown_sets.values() for i in ix if i in sb.index])
+        if int(rest["n"].sum()) > 0 and npeople(rest["p"]) < S.MIN_N:
+            out.loc[allr, "rows"] = BELOW
+    return out
 
 
 def offsets_table(g, keep):

@@ -3737,7 +3737,7 @@ def audit_section(o, d, files):
     canon = ""
     if cp is not None:
         c = pd.read_csv(cp, sep="\t", dtype=str, keep_default_na=False)
-        c = c[(c["use"] == "True") & (c["rows"] != BELOW)]
+        c = c[c["use"] == "True"]  # use: the stratum covers >= MIN_N people (its rows count may still be hidden)
         canon = " · ".join(f'{"all" if r.sex == "all" else r.sex + " " + r.age}: '
                            f'{fmt_lim(pd.to_numeric(r.lower, errors="coerce"), pd.to_numeric(r.upper, errors="coerce"))}'
                            for r in c.itertuples())

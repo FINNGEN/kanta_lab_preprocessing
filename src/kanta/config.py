@@ -232,7 +232,7 @@ UNIT_STRIP_CHARS = [" ", "_", ",", ".", "(", ")", "{", "}", "\\", "?", "!"]
 # text later patterns match on.
 UNIT_REPLACEMENTS = [
     (r"(^\*+$|^$)", "NA"),
-    (r"\bc\b", "°c"),
+    (r"(?<!°)\bc\b", "°c"),  # a bare c is Celsius; not after a degree sign (°c would become °°c)
     (r"(^(\b)?\d+(?=e\d+))", ""),
     (r"(à?x?(10)?e0?(?=\d)|x?10(\^|\*)|^\^(?=[0-9]+.?l))", "e"),
     (r"(y|µ)ks(ikkö)?", "u"),
@@ -250,12 +250,12 @@ UNIT_REPLACEMENTS = [
     (r"^(m)?mmo(l)?/", "mmol/"),
     (r"(mo(t|l|i)?(l)?)(?=$)|nol", "mol"),
     (r"^mmol.?(l|i).?$", "mmol/l"),
-    (r"krea", ""),
+    (r"krea(t(iniini)?)?", ""),  # creatinine ratios drop the creatinine; whole word (krea alone left kreat -> t)
     (r"^mmol.?mol.?$", "mmol/mol"),
     (r"(^(m)?m(h)?/h$|^mh.?h$)", "mm/h"),
     (r"^.?mg.?l$", "mg/l"),
     (r"^ml/min.*", "ml/min/173m2"),
-    (r"^inrarvo$", "inr"),
+    (r"^inr.*$", "inr"),  # any unit starting with inr (inr-arvo, inr-yksikkö, which the yks rule above makes inr-u)
     (r"^mg/lfeu$", "mg/l"),
     (r"^mo(l)?sm/kg.*$", "mosm/kgh2o"),
     (r"(^tilo(s)?$|^(til)osuu(s)$)", "osuus"),
