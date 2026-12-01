@@ -1152,13 +1152,14 @@ def build_parser():
     p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows (all rows, "
                    "with a number or not)")
     p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
-    p.add_argument("--input", type=Path, default=S.latest_engine_output(),
-                   help=f"Engine output (or release) parquet (default: the most recent run in {S.ENGINE_DIR}, "
-                        f"now %(default)s)")
-    p.add_argument("--out-dir", type=Path, default=Path("/mnt/disks/data/kanta/qc/omop"),
-                   help="Report folder (sp_qc.py writes next to it, in qc/sp)")
-    p.add_argument("--cache", type=Path, default=S.CACHE,
-                   help="sp_qc.py's cache: the rows (rows_<input>/, shared) and this script's groups and tables (audit/)")
+    p.add_argument("--input", type=Path, default=None,
+                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(S.ENGINE_DIR) + (f" (now {S.latest_engine_output()})" if S.latest_engine_output() else ""))
+    S.add_run_dir_arg(p)
+    p.add_argument("--out-dir", type=Path, default=None,
+                   help="Report folder (default: <run dir>/omop; sp_qc.py writes next to it, in <run dir>/sp)")
+    p.add_argument("--cache", type=Path, default=None,
+                   help="sp_qc.py's cache: the rows (rows_<input>/, shared) and this script's groups and tables (audit/) "
+                        "(default: <run dir>/cache)")
     p.add_argument("--extract-batch", type=int, default=40, help="OMOPs extracted per pass over the input")
     p.add_argument("--force", action="store_true", help="Rebuild the groups and tables (not the shared rows)")
     p.add_argument("--plots-only", action="store_true", help="Redraw the figures from the cached tables")
@@ -1254,6 +1255,7 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
 
 def main():
     args = build_parser().parse_args()
+    S.resolve_run_dir(args, {"out_dir": "audit", "cache": "cache"})
     prof = S.start_profile(args)
     S.MIN_N = args.min_n
     omops = ([args.omop_id] if args.omop_id else []) + [x for o in args.omop for x in o.split(",") if x.strip()]
@@ -1265,6 +1267,7 @@ def main():
         raise SystemExit(f"Not an OMOP id: {', '.join(bad)}")
     if args.input is None:
         raise SystemExit(f"No engine output found in {S.ENGINE_DIR}: pass --input <engine_output>.parquet")
+    log(f"input: {Path(args.input).resolve()}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.cache / "duckdb").mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()

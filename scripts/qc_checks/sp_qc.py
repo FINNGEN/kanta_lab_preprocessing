@@ -135,8 +135,9 @@ ORG_MAP = Path(__file__).resolve().parents[2] / "src/kanta/engine/data/coding_sy
 # the engine's local snapshot of the harmonisation table (each engine run refreshes it); --harmonisation-table overrides
 HARMONISATION_TABLE = Path(__file__).resolve().parents[2] / "src/kanta/engine/data/harmonisationTable.tsv"
 ORG_CODE = sp_names.ORG_CODE
-OUT = Path("/mnt/disks/data/kanta/qc/sp")  # next to omop_ref_audit.py's qc/omop
-CACHE = Path("/mnt/disks/data/kanta/tmp/sp_qc")
+# every output of one input in one folder: QC_ROOT/<input file name>/ (--run-dir), never mixed with another run's
+QC_ROOT = Path("/mnt/disks/data/kanta/qc")
+RUN_PARTS = {"sp": "sp", "audit": "omop", "cache": "cache", "tables": "portal_tables", "site": "portal"}
 THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "43054903", "3020460", "3019550"]
 BIN = 0.01  # log10 width of the residual and baseline bins
 RCLIP = 2.0  # residuals clipped to +- this (log10) before binning
@@ -166,6 +167,9 @@ COLUMNS = {
     # results outside the value columns (outcome_counts only, not in the row cache): a '<x' / '>x' text, pos / neg
     "out_text": ("extracted::TEST_OUTCOME_TEXT", "TEST_OUTCOME_TEXT_EXTRACTED"),
     "is_pos": ("extracted::IS_POS", "OUTCOME_POS_EXTRACTED"),
+    # the concept's LOINC group(s), ";"-joined (omop_groups only, not in the row cache)
+    "grp": ("harmonization_omop::GROUP_CONCEPT_ID", "GROUP_CONCEPT_ID"),
+    "grp_name": ("harmonization_omop::GROUP_CONCEPT_NAME", "GROUP_CONCEPT_NAME"),
 }
 REQUIRED = {"omop", "sp", "f", "dt", "sex", "age", "v", "v_raw"}  # the rest is left null when the input lacks it
 BELOW = "BELOW_THRESHOLD"
@@ -373,6 +377,58 @@ def load_labels(args, rows):
 # 0 Rows per OMOP (duckdb, from the engine output, cached until it changes)
 # ---------------------------------------------------------------------------
 
+def resolve_run_dir(args, parts):
+    """The run folder of --input (--run-dir, default QC_ROOT/<input file name without .parquet>) and the folders inside it
+    for the options in `parts` ({attribute: RUN_PARTS key}) left unset. The folder belongs to one input file: its
+    input.json records the file (path, size, modification time) on first use, and a run whose --input is another file,
+    or the same file rewritten since, stops (outputs of two runs never mix, whatever the caches think). Options given
+    explicitly are used as they are. No --input: the one recorded in --run-dir, else the latest engine run. Returns the
+    run folder (None when every part was given)."""
+    if args.input is None:
+        rec = Path(args.run_dir) / "input.json" if args.run_dir is not None else None
+        args.input = (Path(json.loads(rec.read_text())["input"]) if rec is not None and rec.exists()
+                      else latest_engine_output())
+    if all(getattr(args, a) is not None for a in parts) and args.run_dir is None:
+        return None
+    if args.input is None:
+        if args.run_dir is None:
+            raise SystemExit(f"No engine output found in {ENGINE_DIR}: pass --input <engine_output>.parquet (or --run-dir)")
+        want = None
+    else:
+        inp = Path(args.input).resolve()
+        if not inp.is_file():
+            raise SystemExit(f"{inp}: no such input file")
+        st = inp.stat()
+        want = {"input": str(inp), "size": st.st_size, "mtime": st.st_mtime}
+    run = Path(args.run_dir) if args.run_dir is not None else QC_ROOT / Path(args.input).stem
+    meta_p = run / "input.json"
+    if meta_p.exists() and want is not None:
+        have = json.loads(meta_p.read_text())
+        if {k: have.get(k) for k in want} != want:
+            same = have.get("input") == want["input"]
+            raise SystemExit(
+                f"{run} holds the QC of {have.get('input')} ({have.get('size')} bytes, modified "
+                f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(have.get('mtime') or 0))})"
+                + ("; that file has been rewritten since" if same else f", not of {want['input']}")
+                + f". Pass --run-dir <another folder> for this input, or delete {run} to start it over.")
+    elif want is not None:
+        run.mkdir(parents=True, exist_ok=True)
+        meta_p.write_text(json.dumps(want, indent=1) + "\n")
+    elif not meta_p.exists():
+        raise SystemExit(f"{run}: not a QC run folder (no input.json); pass --input")
+    for a, k in parts.items():
+        if getattr(args, a) is None:
+            setattr(args, a, run / RUN_PARTS[k])
+    log(f"run folder: {run}")
+    return run
+
+
+def add_run_dir_arg(p):
+    p.add_argument("--run-dir", type=Path, default=None,
+                   help=f"Folder for every output of this input (reports, caches, portal); default {QC_ROOT}/<input file "
+                        f"name>. It belongs to one input file: another file (or the same one rewritten) stops the run")
+
+
 def latest_engine_output(engine_dir=ENGINE_DIR):
     """Most recent engine output: runs sit in <engine_dir>/<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet; the one
     with the latest date in its folder name (ties: the newest file), or None if there is none."""
@@ -534,6 +590,39 @@ def omop_counts(args, con):
         types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
         log(f"Rows: counting the rows per OMOP in {inp.name} ...")
         copy_atomic(con, f"select omop, count(*) n from ({extract_query(inp, types, None)}) group by omop", p)
+    return pd.read_parquet(p)
+
+
+OMOP_GROUPS = "omop_groups.parquet"  # OMOP x LOINC group (id, name) as the run's rows carry them (qc_portal.py)
+
+
+def omop_groups(args, con):
+    """Each OMOP's LOINC group(s), from the run's GROUP_CONCEPT_ID / GROUP_CONCEPT_NAME (";"-joined when several; only
+    APPROVED rows carry one), split into one row per OMOP x group id with its name and rows n (private, for ordering:
+    never published). One plain group-by over three columns of --input, cached next to the rows (rebuilt with them).
+    An input without the columns (a run before the harmonisation table) gives an empty table."""
+    root = ensure_rows([], args, con)  # checks the cache against the input (drops it when the input changed)
+    p = root / OMOP_GROUPS
+    if not parquet_ok(p):
+        inp = Path(args.input).resolve()
+        types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
+        col = {k: next((c for c in COLUMNS[k] if c and c in types), None) for k in ("omop", "grp", "grp_name")}
+        if col["grp"] is None:
+            log(f"Rows: {inp.name} has no {COLUMNS['grp'][0]} / {COLUMNS['grp'][1]} column: no LOINC groups")
+            q = "select 0::bigint omop, ''::varchar grp, ''::varchar grp_name, 0::bigint n where false"
+        else:
+            s = lambda k: (f"""nullif(nullif(trim(cast("{col[k]}" as varchar)), ''), 'NA')""" if col[k]  # noqa: E731
+                           else "cast(null as varchar)")
+            log(f"Rows: LOINC groups per OMOP from {inp.name} ...")
+            # per distinct (OMOP, ids, names) first (a handful per OMOP), then split the ";"-joined lists in step
+            q = f"""
+with c as (select try_cast({s('omop')} as bigint) omop, {s('grp')} g_ids, {s('grp_name')} g_names, count(*) n
+           from read_parquet({sql_str(inp)}) where {s('grp')} is not null group by all),
+     u as (select omop, n, unnest(string_split(g_ids, ';')) grp,
+                  unnest(string_split(coalesce(g_names, ''), ';')) grp_name from c where omop > 0)
+select omop, trim(grp) grp, any_value(nullif(trim(grp_name), '')) grp_name, sum(n)::bigint n
+from u where trim(grp) not in ('', 'NA') group by 1, 2"""
+        copy_atomic(con, q, p)
     return pd.read_parquet(p)
 
 
@@ -2863,8 +2952,8 @@ def build_parser():
                    help="OMOP ids, space- or comma-separated (default: the QC-thread concepts)")
     p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows")
     p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
-    p.add_argument("--input", type=Path, default=latest_engine_output(),
-                   help="Engine output (or release) parquet; default: the latest run in " + str(ENGINE_DIR))
+    p.add_argument("--input", type=Path, default=None,
+                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(ENGINE_DIR) + (f" (now {latest_engine_output()})" if latest_engine_output() else ""))
     p.add_argument("--sp-names", type=Path, default=None,
                    help="kanta_sp_names.tsv from scripts/sote/region/sp_names.py (e.g. the pipeline's) for the SP names; "
                         "default: count them over --input")
@@ -2873,8 +2962,10 @@ def build_parser():
                         "from the rows' CODING_SYSTEM_MAP)")
     p.add_argument("--harmonisation-table", type=Path, default=None,
                    help="harmonisationTable.tsv for concept names (default: the engine's local snapshot); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities")
-    p.add_argument("--out", type=Path, default=OUT, help="Report folder")
-    p.add_argument("--cache", type=Path, default=CACHE, help="The extracted rows and the aggregates, per OMOP")
+    add_run_dir_arg(p)
+    p.add_argument("--out", type=Path, default=None, help="Report folder (default: <run dir>/sp)")
+    p.add_argument("--cache", type=Path, default=None,
+                   help="The extracted rows and the aggregates, per OMOP (default: <run dir>/cache)")
     p.add_argument("--force", action="store_true",
                    help="Rebuild these OMOPs' aggregates (not the shared row cache: see --force-rows)")
     p.add_argument("--force-rows", action="store_true",
@@ -2939,6 +3030,7 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
+    resolve_run_dir(args, {"out": "sp", "cache": "cache"})
     prof = start_profile(args)
     global MIN_N
     MIN_N = args.min_n
@@ -2955,6 +3047,7 @@ def main():
         log("duckdb: no time zone support, times as stored")
     if args.input is None:
         raise SystemExit(f"No engine output in {ENGINE_DIR}: pass --input")
+    log(f"input: {Path(args.input).resolve()}")
     # --omop 3036481 3009201, or 3036481,3009201 (or both mixed)
     omops = [o.strip() for x in args.omop for o in str(x).split(",") if o.strip()]
     bad = [o for o in omops if not o.isdigit()]

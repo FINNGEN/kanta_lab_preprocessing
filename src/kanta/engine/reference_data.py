@@ -607,8 +607,8 @@ def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
       how         "unit_map" / "unit_regex" when that step changed the value (logged to _unit.parquet), else ""
       n_records   rows with that value
       n_people    distinct people with that value
-    Every unit of the column counts as a unit free text may carry (get_known_units()). None when no input file is set
-    (outside an engine run)."""
+    The column's units with enough records count as units free text may carry (get_known_units()). None when no input
+    file is set (outside an engine run)."""
     from kanta.engine.filters.fix_unit import _apply_unit_fixes, _strip_unit_chars  # fix_unit imports this module
 
     def compute():
@@ -655,13 +655,18 @@ def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
 
 @lru_cache(maxsize=1)
 def get_known_units(verbose: bool = False) -> set[str]:
-    """The cleaned units free text may carry: every unit of the run's unit column (get_unit_lookup(); none outside an
-    engine run), plus every unit the harmonisation table lists, whatever the row's status."""
+    """The cleaned units free text may carry: every unit the harmonisation table lists, whatever the row's status, plus
+    the units of the run's unit column (get_unit_lookup(); none outside an engine run) with at least
+    config.FREE_TEXT_UNIT_MIN_RECORDS records that are not a bare number. In the 2026-11-30 run a stray `0` in the
+    column (11 records) made ~19.7k glucose free texts like "4.7 (0)" read as unit `0`, which then blocked primary
+    injection. Numbers the table lists (UCUM `1`) stay."""
     t = get_harmonisation_table()
     units = (set(t["MEASUREMENT_UNIT"]) | set(t["UNIT"])) - {"NA"}
     lookup = get_unit_lookup()
     if lookup is not None:
-        units |= set(lookup["cleaned"]) - {"NA"}
+        n = lookup.groupby("cleaned")["n_records"].sum().drop("NA", errors="ignore")
+        n = n[(n >= config.FREE_TEXT_UNIT_MIN_RECORDS) & ~n.index.to_series().str.fullmatch(r"[\d.,]+")]
+        units |= set(n.index)
     return units
 
 

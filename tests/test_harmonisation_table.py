@@ -246,3 +246,21 @@ def test_load_legacy_usagi_table(tmp_path):
     assert info.loc["3009542", "concept_name"] == "Hematocrit [Volume Fraction] of Blood"
     assert info.loc["3009542", "has_property"] == "Volume Fraction" and info.loc["3009542", "HARMONISED_UNIT"] == "NA"
     assert reference_data.concept_names(path) == {"3009542": "Hematocrit [Volume Fraction] of Blood", "3000001": "Something"}
+
+
+def test_known_units_from_the_column(harm_file, monkeypatch):
+    harm_file(ROWS + [("APPROVED", "u-ph", "1", "1", "3015736", "pH", "1", "1")])
+    column = pd.DataFrame({
+        "cleaned":   ["mmol/l", "mmol/l", "mmol/24h", "0", "5170", "1.5", "NA", "atj/2h", "1"],
+        "n_records": [60, 40, 500, 500, 500, 500, 500, 99, 31351],
+    })
+    monkeypatch.setattr(reference_data, "get_unit_lookup", lambda *a, **k: column)
+    reference_data.get_known_units.cache_clear()
+    try:
+        units = reference_data.get_known_units()
+    finally:
+        reference_data.get_known_units.cache_clear()
+    # mmol/l reaches 100 records over two raw spellings; digits inside a unit are fine; the table's units count
+    # whatever their count (UCUM 1 is the only bare number kept, from the table)
+    assert {"mmol/l", "mmol/24h", "1", "g/l", "kpa", "ug/min", "index"} <= units
+    assert not {"0", "5170", "1.5", "NA", "atj/2h"} & units  # bare numbers, and a unit under 100 records

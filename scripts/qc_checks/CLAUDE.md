@@ -46,6 +46,13 @@ change, including small page tweaks, must keep the rules below. Read `README.md`
 - Caches are keyed on inputs and versions: bump `VERSION` / `LABS_VERSION` (portal) or `BASE_VERSION` (sp_qc row
   cache) when a cached table's content changes. Write caches atomically (`S.copy_atomic`, `S.parquet_ok`).
 - One OMOP's failure is logged and skipped; it never stops the run.
+- One folder per input: every output and cache of a run lives in `qc/<input name>/` (`S.resolve_run_dir`), never
+  shared between inputs. New outputs go inside it.
+- LOINC groups: the landing table shows each concept's LOINC group(s), searchable. Only groups with more
+  than one OMOP concept get their own page (and a row in a groups tab); a single-concept group is plain text on the
+  concept row. The concept -> group map comes from the run's data (`GROUP_CONCEPT_ID`), not the table file. Group
+  pages rerun the per-concept queries on the members' cached rows (never sum published tables) and are gated at
+  group level, including against the concept pages and overlapping groups.
 
 ## Memory (the data VM has 16 GB and freezes on out-of-memory)
 - No per-group `count(distinct …)` or quantiles over the full data in duckdb. Use two-stage group-bys, sketches and

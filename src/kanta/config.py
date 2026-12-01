@@ -332,6 +332,10 @@ FREE_TEXT_MEASUREMENT_REPLACEMENTS = [
     (r",", "."),
 ]
 
+# A unit of the run's own unit column counts as a unit free text may carry only with at least this many records
+# (summed over the raw spellings that clean to it); the harmonisation table's units count whatever their count.
+FREE_TEXT_UNIT_MIN_RECORDS = 100
+
 # Tokens in MEASUREMENT_FREE_TEXT that signal an out-of-range comparison (Finnish "yli"/"alle"
 # mean "over"/"under" and get normalized to ">"/"<").
 STATUS_INDICATORS = ("<", ">", "yli", "alle")

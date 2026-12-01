@@ -72,7 +72,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_CLEANED` | Numeric value, on the scale the lab reported | Filled from the free text when the value column is empty (`IS_VALUE_EXTRACTED`). Not harmonized. |
 | `MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_CLEANED` | Unit, cleaned and completed | Cleaned (dictionary + regex), taken from the free text when missing, completed by primary unit injection, then fixed by test name and unit from the harmonisation table [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv) (see [Unit injection](#unit-injection)). Changes are logged in `_unit.parquet`. |
 | `IS_VALUE_EXTRACTED` | `IS_VALUE_EXTRACTED` | Value taken from the free text | `1`: the value column was empty and the free text was a number (e.g. `tulos: 4.82 e12/l`). |
-| `IS_UNIT_EXTRACTED` | `IS_UNIT_EXTRACTED` | Unit taken from the free text | `1`: the free text after the number was a unit the harmonisation table can convert. |
+| `IS_UNIT_EXTRACTED` | `IS_UNIT_EXTRACTED` | Unit taken from the free text | `1`: the free text after the number was a known unit (in the harmonisation table, or in the unit column with >= 100 records and not a bare number; see [Harmonization](#harmonization)). |
 | `harmonization_omop::MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_HARMONIZED` | Value in the OMOP concept's target unit | The value times the factor, or through the formula in `X` (e.g. `(X+23.50)/10.93`, rounded to 2 decimals), given by the row's test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). Only for APPROVED rows with a conversion; `NA` otherwise or when the value isn't numeric. |
 | `harmonization_omop::MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_HARMONIZED` | Target unit of the harmonized value | UCUM, as in the harmonisation table (e.g. `g/L`, `10*9/L`, `mm[Hg]`, `1` for INR, pH and specific gravity). |
 | `harmonization_omop::IS_UNIT_VALID` | NA | Whether the harmonisation table can convert the unit | The units of its APPROVED rows with a conversion, built when the table is loaded. |
@@ -83,7 +83,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `harmonization_omop::GROUP_CONCEPT_NAME` | `GROUP_CONCEPT_NAME` | Name(s) of those LOINC groups | `;`-joined in the same order as `GROUP_CONCEPT_ID`. |
 | `harmonization_omop::VOCABULARY_ID` | NA | Vocabulary of the OMOP concept | `LOINC` or `SNOMED`; APPROVED rows only. |
 | `TEST_OUTCOME` | `TEST_OUTCOME` | Outcome sent by the lab (H high, L low, N normal, A abnormal, ...) | AR/LABRA exception codes ([AR/LABRA - Poikkeustilanneviestit](https://91.202.112.142/codeserver/pages/publication-view-page.xhtml?distributionKey=10329&versionKey=324&returnLink=fromVersionPublicationList), following HL7 v2 table 0078); `<` and `>` are rewritten to `L` and `H`. N.B. clinicians report it is generated automatically and not always reliable, e.g. on panels it can apply to the whole panel while the free text differs per test. Conflicts with `OUTCOME_POS_EXTRACTED` are flagged in `QC_NOTES`; in general prefer the extracted columns. |
-| `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if recognised. For `+`-style results (`+`, `++`, `3+`, mostly urine strips) the whitelisted text itself. |
+| `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if it is a known unit (as for `IS_UNIT_EXTRACTED`). For `+`-style results (`+`, `++`, `3+`, mostly urine strips) the whitelisted text itself. |
 | `imputed::TEST_OUTCOME` | `TEST_OUTCOME_IMPUTED` | Outcome imputed from the harmonized value | `L` / `H` / `N` from per-OMOP limits in [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv), learned from rows that have both a value and a lab outcome (WDL `abnormality`), in the harmonized units of the run they were learned from: rebuild them when the target units change. `*` (`L*`, `H*`): the limit was hard to estimate, use with caution. See the [handbook](https://docs.finngen.fi/finngen-data-specifics/red-library-data-individual-level-data/what-phenotype-files-are-available-in-sandbox-1/kanta-lab-values/data). |
 | `extracted::IS_POS` | `OUTCOME_POS_EXTRACTED` | Positive (`1`) or negative (`0`) result from the free text | Free texts containing `pos`/`neg`, each checked by hand, in [`negpos_mapping.tsv`](/src/kanta/engine/data/negpos_mapping.tsv) (RH pos/neg skipped). `+`-style results by free text and OMOP concept in [`kanta_plusplus_abnormality.tsv`](/src/kanta/engine/data/kanta_plusplus_abnormality.tsv). |
 | `QC_PASS` | `QC_PASS` | Numeric QC status | `2`: unchecked; `1`: the concept has QC rules and the row passed; `0`: failed a rule in [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv) (impossible/implausible values, unresolvable units; each threshold is written in a unit and converted into the concept's harmonized unit through the harmonisation table when loaded, and a rule with no conversion is skipped with a warning) or has an outcome conflict. These are the filters used for GWAS and downstream analyses; check them against your own needs. |
@@ -242,8 +242,16 @@ The table has one row per test name × text, built by [`scripts/ref_ranges/ref_t
 
 ## [HARMONIZATION](/src/kanta/engine/filters/harmonization.py)
 - values from free text: where the value is missing and the free text is a number (after stripping prefixes like
-  `tulos:`), it becomes the value (`IS_VALUE_EXTRACTED`), and a unit after it the unit (`IS_UNIT_EXTRACTED`), if the
-  harmonisation table can convert it
+  `tulos:`), it becomes the value (`IS_VALUE_EXTRACTED`), and a unit after it the unit (`IS_UNIT_EXTRACTED`), if it
+  is a known unit. A text with anything else after the number (e.g. `4.7 (0)`) is not extracted. Known units, after
+  the same cleaning as the unit column:
+  - every unit the harmonisation table lists (source or fixed, whatever the mapping status), and
+  - every unit of the run's own unit column with at least 100 records (`FREE_TEXT_UNIT_MIN_RECORDS` in the config),
+    except bare numbers (`0`, `5170`: a value or code typed into the unit field). Digits inside a unit are fine
+    (`mmol/24h`); the only numeric unit is the table's UCUM `1`.
+
+  The same list decides which units `TEST_OUTCOME_TEXT_EXTRACTED` keeps. It only governs free text: a row whose unit
+  column says `0` keeps it (and is not harmonised, the table having no such pair).
 - primary unit injection: a missing unit is guessed per test name from the value distributions
   (`injection_results.tsv`; see [Unit injection](#unit-injection)); overlapping value ranges are noted in `QC_NOTES`
 - one lookup of the test name and the unit (after primary injection) in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv), which gives:
@@ -264,6 +272,8 @@ earlier release:
   often listed it as not approved (`0`);
 - INR, pH and specific gravity without a unit are harmonized with unit `1`, but their cleaned unit stays empty (before:
   `inr`, `ratio`);
+- units read from free text come from the table and the run's own unit column (>= 100 records, no bare numbers)
+  instead of UNITSfi, so a few rare spellings are no longer extracted and some new ones are;
 - new release columns `GROUP_CONCEPT_ID` and `GROUP_CONCEPT_NAME`.
 
 ## [OUTCOME](/src/kanta/engine/filters/outcome.py)
