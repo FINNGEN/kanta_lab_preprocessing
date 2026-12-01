@@ -15560,15 +15560,6 @@ glukbel-vp	mmol/l	21	66	0.6	6.9
 glukbel-vp	mmol/l	21	66	0.7	7.3
 glukbel-vp	mmol/l	21	66	0.8	8.2
 glukbel-vp	mmol/l	21	66	0.9	10.2
-glukoosi	0	26	29	0.1	4.6
-glukoosi	0	26	29	0.2	4.8
-glukoosi	0	26	29	0.3	4.9
-glukoosi	0	26	29	0.4	5.1
-glukoosi	0	26	29	0.5	5.3
-glukoosi	0	26	29	0.6	5.5
-glukoosi	0	26	29	0.7	5.9
-glukoosi	0	26	29	0.8	6.2
-glukoosi	0	26	29	0.9	6.7
 glukoosi	mmol/l	60	72	0.1	5.0
 glukoosi	mmol/l	60	72	0.2	5.2
 glukoosi	mmol/l	60	72	0.3	5.4
@@ -17099,15 +17090,6 @@ i-stathct	%	8	9	0.6	43.0
 i-stathct	%	8	9	0.7	44.0
 i-stathct	%	8	9	0.8	46.0
 i-stathct	%	8	9	0.9	49.0
-i-stathct	%pcv	6	6	0.1	34.0
-i-stathct	%pcv	6	6	0.2	37.0
-i-stathct	%pcv	6	6	0.3	38.0
-i-stathct	%pcv	6	6	0.4	40.0
-i-stathct	%pcv	6	6	0.5	41.0
-i-stathct	%pcv	6	6	0.6	42.0
-i-stathct	%pcv	6	6	0.7	45.0
-i-stathct	%pcv	6	6	0.8	46.0
-i-stathct	%pcv	6	6	0.9	47.0
 i-stathct		61	124	0.1	0.34
 i-stathct		61	124	0.2	0.37
 i-stathct		61	124	0.3	0.4
@@ -21536,15 +21518,6 @@ ly-tbspppd	spot/e6lymfos	42	45	0.6	107.0
 ly-tbspppd	spot/e6lymfos	42	45	0.7	161.0
 ly-tbspppd	spot/e6lymfos	42	45	0.8	270.0
 ly-tbspppd	spot/e6lymfos	42	45	0.9	531.0
-ly-tbspppd	spot/e6pbmc	8	8	0.1	40.0
-ly-tbspppd	spot/e6pbmc	8	8	0.2	52.0
-ly-tbspppd	spot/e6pbmc	8	8	0.3	72.0
-ly-tbspppd	spot/e6pbmc	8	8	0.4	110.0
-ly-tbspppd	spot/e6pbmc	8	8	0.5	160.0
-ly-tbspppd	spot/e6pbmc	8	8	0.6	190.0
-ly-tbspppd	spot/e6pbmc	8	8	0.7	330.0
-ly-tbspppd	spot/e6pbmc	8	8	0.8	720.0
-ly-tbspppd	spot/e6pbmc	8	8	0.9	980.0
 ly-tbspppd		25	26	0.1	0.0
 ly-tbspppd		25	26	0.2	9.0
 ly-tbspppd		25	26	0.3	19.0
@@ -26108,15 +26081,6 @@ p-gluc	mmol/l	44	90	0.6	7.6
 p-gluc	mmol/l	44	90	0.7	8.2
 p-gluc	mmol/l	44	90	0.8	8.9
 p-gluc	mmol/l	44	90	0.9	10.5
-p-gluk	0	1081	1639	0.1	4.5
-p-gluk	0	1081	1639	0.2	4.7
-p-gluk	0	1081	1639	0.3	4.9
-p-gluk	0	1081	1639	0.4	5.1
-p-gluk	0	1081	1639	0.5	5.3
-p-gluk	0	1081	1639	0.6	5.7
-p-gluk	0	1081	1639	0.7	6.0
-p-gluk	0	1081	1639	0.8	6.3
-p-gluk	0	1081	1639	0.9	6.7
 p-gluk	mmol	37	47	0.1	5.1
 p-gluk	mmol	37	47	0.2	5.5
 p-gluk	mmol	37	47	0.3	5.8
@@ -26279,15 +26243,6 @@ p-gluk-sn	mmol/l	34	125	0.6	10.1
 p-gluk-sn	mmol/l	34	125	0.7	11.5
 p-gluk-sn	mmol/l	34	125	0.8	13.6
 p-gluk-sn	mmol/l	34	125	0.9	16.4
-p-gluk-vt	0	148	245	0.1	4.3
-p-gluk-vt	0	148	245	0.2	4.5
-p-gluk-vt	0	148	245	0.3	4.6
-p-gluk-vt	0	148	245	0.4	4.7
-p-gluk-vt	0	148	245	0.5	4.8
-p-gluk-vt	0	148	245	0.6	4.9
-p-gluk-vt	0	148	245	0.7	5.0
-p-gluk-vt	0	148	245	0.8	5.2
-p-gluk-vt	0	148	245	0.9	5.3
 p-gluk-vt	1	143	337	0.1	5.0
 p-gluk-vt	1	143	337	0.2	5.7
 p-gluk-vt	1	143	337	0.3	6.3
@@ -26306,15 +26261,6 @@ p-gluk-vt	mmol/l	137	204	0.6	5.8
 p-gluk-vt	mmol/l	137	204	0.7	6.5
 p-gluk-vt	mmol/l	137	204	0.8	7.6
 p-gluk-vt	mmol/l	137	204	0.9	9.7
-p-gluk.	0	37	41	0.1	4.5
-p-gluk.	0	37	41	0.2	4.8
-p-gluk.	0	37	41	0.3	4.9
-p-gluk.	0	37	41	0.4	5.1
-p-gluk.	0	37	41	0.5	5.3
-p-gluk.	0	37	41	0.6	5.5
-p-gluk.	0	37	41	0.7	5.8
-p-gluk.	0	37	41	0.8	6.1
-p-gluk.	0	37	41	0.9	6.7
 p-gluk.	mmol/l	26	75	0.1	4.6
 p-gluk.	mmol/l	26	75	0.2	4.9
 p-gluk.	mmol/l	26	75	0.3	5.2
@@ -44558,15 +44504,6 @@ s-tbeabg	ru/ml	9	10	0.6	89.0
 s-tbeabg	ru/ml	9	10	0.7	124.0
 s-tbeabg	ru/ml	9	10	0.8	142.0
 s-tbeabg	ru/ml	9	10	0.9	160.0
-s-tbeabg	vieu/ml	6	7	0.1	160.0
-s-tbeabg	vieu/ml	6	7	0.2	190.0
-s-tbeabg	vieu/ml	6	7	0.3	260.0
-s-tbeabg	vieu/ml	6	7	0.4	290.0
-s-tbeabg	vieu/ml	6	7	0.5	390.0
-s-tbeabg	vieu/ml	6	7	0.6	500.0
-s-tbeabg	vieu/ml	6	7	0.7	620.0
-s-tbeabg	vieu/ml	6	7	0.8	750.0
-s-tbeabg	vieu/ml	6	7	0.9	900.0
 s-tbetot	titre	7	9	0.1	20.0
 s-tbetot	titre	7	9	0.2	20.0
 s-tbetot	titre	7	9	0.3	40.0

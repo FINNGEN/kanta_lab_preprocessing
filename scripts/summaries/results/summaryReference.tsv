@@ -572,7 +572,7 @@ b-crp-vt	mg/l	Adult-Female	0.0	6.048082	16472	10226
 b-crp-vt	mg/l	Adult-Male	0.0	6.473915	10274	6216
 b-crp-vt	mg/l	Minor-Female	0.0	7.625	40	33
 b-crp-vt	mg/l	Minor-Male	0.0	5.6	30	20
-b-crp-vt		Adult-Female	0.0	10.0	2011	1164
+b-crp-vt		Adult-Female	0.0	10.0	2012	1165
 b-crp-vt		Adult-Male	0.0	10.0	1390	872
 b-crp-vt		Minor-Female	0.0	10.0	17	10
 b-crpp	mg/l	Adult-Female		9.78125	4000	2704
@@ -679,7 +679,7 @@ b-eryt	e12/l	Adult-Female	3.899116	5.200582	5994268	278550
 b-eryt	e12/l	Adult-Male	4.267923	5.699953	4948102	193040
 b-eryt	e12/l	Minor-Female	3.96075	5.208589	53057	5262
 b-eryt	e12/l	Minor-Male	4.103861	5.313309	51146	3044
-b-eryt		Adult-Female	3.89995	5.200559	34334	13201
+b-eryt		Adult-Female	3.89995	5.200559	34335	13201
 b-eryt		Adult-Male	4.260311	5.698229	32736	10948
 b-eryt		Minor-Female	3.926389	5.216667	144	81
 b-eryt		Minor-Male	4.171739	5.453623	69	47
@@ -969,8 +969,8 @@ b-hkr	osuus	Adult-Female	0.350918	0.46123	3146093	174161
 b-hkr	osuus	Adult-Male	0.391751	0.502252	2690116	120714
 b-hkr	osuus	Minor-Female	0.343368	0.453793	8950	2333
 b-hkr	osuus	Minor-Male	0.353369	0.469543	5584	836
-b-hkr		Adult-Female	2.360082	3.104108	49773	17268
-b-hkr		Adult-Male	2.179136	2.799289	47643	14137
+b-hkr		Adult-Female	2.360738	3.10497	49774	17269
+b-hkr		Adult-Male	2.179909	2.80028	47644	14138
 b-hkr		Minor-Female	5.525652	7.253478	161	96
 b-hkr		Minor-Male	10.318421	13.468158	76	54
 b-hkr(erytrosyytit,tilavuusosuus)	osuus	Adult-Female	0.35	0.46	40729	8340
@@ -1123,7 +1123,7 @@ b-leuk	e9/l	Adult-Female	3.397699	8.20037	5746332	277254
 b-leuk	e9/l	Adult-Male	3.398589	8.201547	4741953	192084
 b-leuk	e9/l	Minor-Female	4.553	12.937183	52414	5071
 b-leuk	e9/l	Minor-Male	4.657657	13.377901	50534	2958
-b-leuk		Adult-Female	3.399692	8.200356	35417	13812
+b-leuk		Adult-Female	3.399687	8.200356	35419	13814
 b-leuk		Adult-Male	3.399991	8.201897	33470	11396
 b-leuk		Minor-Female	3.75503	9.794675	169	88
 b-leuk		Minor-Male	4.112329	11.39863	73	51
@@ -1616,8 +1616,8 @@ b-tromsit		Adult-Female	150.0	360.0	11	7
 b-tromsit		Adult-Male	150.0	360.0	13	9
 b-troponin-t,kvantitatiivinen-oma		Adult-Female	0.0	50.0	11	9
 b-troponin-t,kvantitatiivinen-oma		Adult-Male	0.0	50.0	10	8
-b-tt-inrv		Adult-Female	2.0	3.0	1039	69
-b-tt-inrv		Adult-Male	2.0	3.0	2145	91
+b-tt-inrv		Adult-Female	2.0	3.0	1041	69
+b-tt-inrv		Adult-Male	2.0	3.0	2149	91
 b-tvk	%	Adult-Female	1.234522	3.422139	533	434
 b-tvk	%	Adult-Male	5.857143	12.428571	63	56
 b-tvk	e9/l	Adult-Female	0.01	0.09	509	418
@@ -2216,7 +2216,7 @@ e-mch	pg	Minor-Female	25.110774	32.837698	54029	5316
 e-mch	pg	Minor-Male	24.893824	32.63476	52215	3071
 e-mch	pg/cell	Adult-Female	27.0	33.0	11819	1102
 e-mch	pg/cell	Adult-Male	27.0	33.0	9475	1013
-e-mch		Adult-Female	27.000166	33.000166	36184	14402
+e-mch		Adult-Female	27.000166	33.000166	36185	14403
 e-mch		Adult-Male	27.000087	33.000087	34583	12105
 e-mch		Minor-Female	26.468927	32.830508	177	93
 e-mch		Minor-Male	26.117647	32.929412	85	55
@@ -3885,7 +3885,7 @@ l-monos	%	Minor-Male	0.91943	6.906533	1194	180
 l-monos	e9/l	Adult-Female	0.2	0.802049	781	259
 l-monos	e9/l	Adult-Male	0.2	0.8	570	138
 l-monos	e9/l	Minor-Female	0.2	0.8	18	8
-l-monos		Adult-Female	3.707037	11.725926	2700	1447
+l-monos		Adult-Female	3.706775	11.725657	2701	1448
 l-monos		Adult-Male	3.653863	11.669832	2317	1293
 l-monos		Minor-Female	2.428571	9.285714	42	15
 l-monos		Minor-Male	0.441176	5.794118	34	9
@@ -5273,7 +5273,7 @@ p-gluk	mmol/l	Adult-Female	4.016341	6.296132	438788	100127
 p-gluk	mmol/l	Adult-Male	4.017218	6.256349	518001	83485
 p-gluk	mmol/l	Minor-Female	3.847324	6.765248	12667	1387
 p-gluk	mmol/l	Minor-Male	3.834615	6.8167	14851	1286
-p-gluk		Adult-Female	4.185833	6.016338	6285	2424
+p-gluk		Adult-Female	4.185835	6.016399	6286	2425
 p-gluk		Adult-Male	4.189174	6.014826	7926	2229
 p-gluk		Minor-Female	4.194406	6.007925	429	36
 p-gluk		Minor-Male	4.184293	6.021466	191	41
@@ -5428,7 +5428,7 @@ p-k	mmol/l	Minor-Female	3.310355	5.120477	35566	3282
 p-k	mmol/l	Minor-Male	3.305002	5.141066	38467	2212
 p-k	mmol/mol	Adult-Female	3.456322	4.8	87	75
 p-k	mmol/mol	Adult-Male	3.46	4.8	60	54
-p-k		Adult-Female	3.441524	4.805871	24085	10858
+p-k		Adult-Female	3.441526	4.805871	24086	10858
 p-k		Adult-Male	3.440045	4.804987	25289	10089
 p-k		Minor-Female	3.420863	4.860432	139	71
 p-k		Minor-Male	3.383486	4.869725	109	60
@@ -7932,7 +7932,7 @@ s-klotsa	nmol/l	Adult-Male	1099.677589	1818.489492	3940	597
 s-klotsa	umol/l	Adult-Female	2.069366	4.914984	4952	482
 s-klotsa	umol/l	Adult-Male	2.545493	5.199073	5392	556
 s-klotsa		Adult-Female	257.582234	421.854822	197	114
-s-klotsa		Adult-Male	180.625095	296.01673	263	133
+s-klotsa		Adult-Male	178.591353	292.71203	266	133
 s-klotsapiini	nmol/l	Adult-Female	1100.0	1800.0	810	184
 s-klotsapiini	nmol/l	Adult-Male	1100.0	1800.0	1231	196
 s-klotsapiini		Adult-Female	1100.0	1800.0	10	9

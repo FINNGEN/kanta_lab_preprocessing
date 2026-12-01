@@ -67,7 +67,7 @@ import omop_ref_audit as A  # noqa: E402  (concept info, verdicts)
 MIN_N = 5  # fixed: every published number covers >= 5 people
 BELOW = S.BELOW
 S.MIN_N = MIN_N
-VERSION = "p25"  # p25: composition cells pooled in a fixed order (shared with the LOINC group pages); p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram; p22: heaped bars sized to their position; p23: small end clusters noted, not drawn; p24: names without the kanta package
+VERSION = "p26"  # p26: reference limits rounded to significant digits (tiny harmonized ones were 0); p25: composition cells pooled in a fixed order (shared with the LOINC group pages); p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram; p22: heaped bars sized to their position; p23: small end clusters noted, not drawn; p24: names without the kanta package
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -570,7 +570,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
            f"group by all")
     cells = gate_cells_comp(cells.merge(cp, on=CELL, how="left"))
     ref = sk(CELL + ["has_ref"], f"(select {X}, (ref_low is not null or ref_high is not null) has_ref, f from {R})")
-    rmode = sk(CELL + ["lo", "hi"], f"(select {X}, round(ref_low, 4) lo, round(ref_high, 4) hi, f from {R} "
+    rmode = sk(CELL + ["lo", "hi"], f"(select {X}, {S.sig_round('ref_low', 4)} lo, {S.sig_round('ref_high', 4)} hi, f from {R} "
                                     f"where ref_low is not null or ref_high is not null)")
     ab = ", ".join(S.sql_str(x) for x in ABNORMAL)
     oc = sk(CELL + ["ab"], f"(select {X}, upper(outcome) in ({ab}) ab, f from {R} where outcome is not null)")
@@ -580,7 +580,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
     # the concept's histogram: finer bins than vb (narrow concepts span only a few 0.01-log10 bins)
     vf = sk(["b"], f"(select round(log10(v) / {HIST_BIN})::int b, f from {R} where v > 0)")
     # the concept's most common reference range on the harmonized scale (each limit x the row's harmonization factor)
-    hr = sk(["lo", "hi"], "(select round(ref_low * v / v_raw, 3) lo, round(ref_high * v / v_raw, 3) hi, f from "
+    hr = sk(["lo", "hi"], f"(select {S.sig_round('ref_low * v / v_raw', 4)} lo, {S.sig_round('ref_high * v / v_raw', 4)} hi, f from "
                           f"{R} where v > 0 and v_raw > 0 and (ref_low is not null or ref_high is not null))")
     a_cell, a_tests, a_flagged = audit_info(omop, files)
     out = []
@@ -1120,6 +1120,7 @@ def stage_tables(args):
 # can be differenced against the concept pages or the other groups' pages
 # ---------------------------------------------------------------------------
 
+GROUP_VERSION = "g2"  # the group tables' own cache version (with VERSION); g2: + where the results are, outcome classes
 GROUPS = "groups"  # --tables/groups/: group_map.tsv (published concept -> group), groups.tsv, <group id>/ (its tables)
 
 
@@ -1311,7 +1312,7 @@ def group_stage(args, con, root):
         nested = [sum(1 << pos[o] for o in m2) for g2, m2 in multi.items()
                   if g2 != g and set(m2) < set(m)]  # published groups inside this one (equal sets publish equal numbers)
         tdir = gdir / g
-        want = {"version": VERSION, "members": m, "nested": sorted(nested), "name": names.get(g),
+        want = {"version": VERSION, "group_version": GROUP_VERSION, "members": m, "nested": sorted(nested), "name": names.get(g),
                 "rows": {o: S.part_mtime(root / f"omop={o}") for o in m},
                 "input": str(Path(args.input).resolve())}
         meta_p = tdir / "meta.json"
@@ -1572,8 +1573,11 @@ td .sub { display: block; color: var(--muted); font-size: 15px; }
 .stack span { display: block; height: 100%; }
 .stack span.hid { background: repeating-linear-gradient(45deg, var(--none) 0 3px, var(--surface) 3px 6px); }
 .wherebar { width: 150px; min-width: 150px; }
-#members .wherebar { width: 100px; min-width: 100px; }
+#members .wherebar { width: 94px; min-width: 94px; }
 #members th { white-space: normal; }
+#members td:first-child { white-space: nowrap; }
+#members td.name { max-width: 250px; overflow-wrap: anywhere; }
+#members td .below { white-space: normal; }
 .keys { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 10px 0 4px; font-size: 15px; }
 .keys b { display: block; font-weight: 600; margin-bottom: 2px; color: var(--ink); }
 .donutbox { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
@@ -2123,21 +2127,25 @@ def group_page(gs, mem, comp, yrs, have_page, vh=None):
         name = r.name if isinstance(r.name, str) and r.name else f"OMOP {o}"
         link = f'<a href="../omop/{o}.html">{E(name)}</a>' if o in have_page else E(name)
         med = getattr(r, "q50", None)
+        hu = E(r.h_unit if isinstance(r.h_unit, str) else "")
+        hu = re.sub(r"([/.])", r"\1<wbr>", hu) if len(hu) > 8 else hu  # a long unit wraps after / or . only
+        ln = pd.to_numeric(getattr(r, "loc_number", None), errors="coerce")
+        miss = ('<span class="muted" title="no harmonized values">none</span>' if pd.notna(ln) and ln == 0
+                else pct_s(None))  # no harmonized number at all (e.g. no unit), or hidden (too few people)
         trs.append(
             f'<tr data-text="{E((o + " " + name + " " + (r.h_unit if isinstance(r.h_unit, str) else "")).lower())}">'
             f'<td class="mono" data-sort="{o}"><i class="dot" style="background:{col[o]}"></i>'
             f'{f"<a href=../omop/{o}.html>{o}</a>" if o in have_page else o}</td>'
             f'<td class="name">{link}<span class="sub">{E(r.quantity if isinstance(r.quantity, str) else "")}</span></td>'
-            f'<td class="mono">{E(r.h_unit if isinstance(r.h_unit, str) else "")}</td>{count_td(r.people)}'
+            f'<td class="mono">{hu}</td>{count_td(r.people)}'
             f'{count_td(getattr(r, "rows_all", None))}{count_td(r.rows)}'
             f'<td class="num" data-sort="{r.pct_rows if num(r.pct_rows) else ""}">{pct_s(r.pct_rows)}</td>'
             f'{member_where_td(r)}{oc_td(r._asdict())}'
-            f'<td class="num" data-sort="{med if num(med) else ""}">{fnum(float(med)) if num(med) else pct_s(None)}</td>'
-            f'<td class="spark-td">{mini_box(r, lmin, lmax, unit=r.h_unit if isinstance(r.h_unit, str) else "", W=150) or pct_s(None)}</td></tr>')
+            f'<td class="spark-td" data-sort="{med if num(med) else ""}">{mini_box(r, lmin, lmax, unit=r.h_unit if isinstance(r.h_unit, str) else "", W=150) or miss}</td></tr>')
     mhead = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in (
         ("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("People", "num"), ("All results", "num"),
         ("With a value", "num"), ("% of the group", "num"), ("Where the results are", ""), ("Outcome", ""),
-        ("Median", "num"), ("Values (p5–p95, log scale)", "")))
+        ("Values (p5–p95, median; log scale)", "")))
     unit_note = (f'<p class="note"><b>The concepts have different harmonized units</b> ({E(", ".join(units))}): their '
                  f'values are drawn on one axis as they are, so compare the boxes with the units in mind.</p>'
                  if len(units) > 1 else "")
@@ -2172,7 +2180,7 @@ def group_page(gs, mem, comp, yrs, have_page, vh=None):
   Where the results are: each concept's results split by what they carry (a concept whose results are mostly a raw
   number or text, next to one with harmonized numbers, is a mapping or unit to check). Outcome: the lab's own
   H / N / L / A flag per result (hatched: classes of too few people). Values: the box is the middle half of the results (p25–p75),
-  the whiskers p5–p95, the dark tick the median, all concepts on one log axis: boxes that don't overlap are concepts
+  the whiskers p5–p95, the dark tick the median (sort the column by it), all concepts on one log axis: boxes that don't overlap are concepts
   whose values disagree (a different scale, unit or specimen). Hover a box for its quantiles.</p>
 </section>
 <section>{group_values_svg(vh, mem, col)}</section>

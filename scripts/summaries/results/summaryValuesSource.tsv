@@ -1382,7 +1382,6 @@ b-gluk	mmol/l	Source	650	339
 b-gluk		Extracted	377	317
 b-gluk		Source	420	365
 b-gluk(vo.hoitaja)	atj/25t	Source	10	8
-b-gluk(vo.hoitaja)	atj/2h	Extracted	15	10
 b-gluk(vo.hoitaja)	atj/2t	Source	13	10
 b-gluk(vo.hoitaja)	atj/3t	Source	11	10
 b-gluk(vo.hoitaja)		Extracted	62	48
@@ -1851,7 +1850,6 @@ b-lyp	%	Source	175	153
 b-magnesium	mmol/l	Source	9	9
 b-magnesium,kokoveren	mmol/l	Source	9	9
 b-mcv	fl	Source	1253	819
-b-mdc	%leuk	Extracted	22	18
 b-mdc	%leuk	Source	38	32
 b-meta	%	Source	14	11
 b-mn	mmol/l	Source	10	7
@@ -2003,7 +2001,6 @@ b-pbnp-vt		Source	86	75
 b-pbnp-vt(viitas.)	ng/l	Source	10	8
 b-pco2	kpa	Source	34915	9116
 b-pco2		Extracted	582	324
-b-pdc	%leuk	Extracted	22	18
 b-pdc	%leuk	Source	38	32
 b-perklet	umol/l	Source	43	32
 b-perusverenkuvajatrombosyytit	form	Source	17	10
@@ -2251,7 +2248,6 @@ b-trveadp	pru	Extracted	332	300
 b-trveadp	pru	Source	435	286
 b-trveasa	au	Extracted	147	125
 b-trveasa	au	Source	193	163
-b-tt-inrv	v	Extracted	6	6
 b-tt-inrv		Extracted	95	59
 b-tt-inrv		Source	3359	144
 b-tvk	%	Source	787	538
@@ -2264,7 +2260,6 @@ b-tvk	pg	Source	17	14
 b-täydellinenverenkuva(hb,mcv/hkr,erytrosyytit,leukosyytit,trombosyytit,leukosyyttieneritte	form	Source	33	24
 b-urea-vt	mmol/l	Source	1121	851
 b-vakuly	estimate	Source	12	12
-b-vakuly	u/500ly	Extracted	6	6
 b-vakuly	u/500ly	Source	14	14
 b-vasp	%	Source	172	164
 b-vasp		Extracted	24	24
@@ -2720,7 +2715,6 @@ cp-gluk-hy	mmol/l	Extracted	9618	595
 cp-gluk-hy	mmol/l	Source	6390	700
 cp-gluk-l		Extracted	12	11
 cp-gluk-lb	mmol/l	Source	10492	591
-cp-gluk-o	15t	Extracted	8	8
 cp-gluk-o		Extracted	88	27
 cp-gluk-oliuska		Extracted	93	47
 cp-gluk-po	mmol/l	Extracted	1745	135
@@ -2934,7 +2928,6 @@ du-ca(laskennallinen)	mmol	Source	42	39
 du-ca(laskennallinen)	mmol/l	Source	7	7
 du-cl	mmol	Source	423	369
 du-cl		Extracted	55	54
-du-cu	ug/24h	Extracted	40	17
 du-cu	umol	Source	93	59
 du-cu	umol/24h	Source	132	106
 du-cu		Extracted	16	12
@@ -4077,7 +4070,6 @@ gluk30min		Source	354	341
 gluk60min		Extracted	8	8
 gluk60min		Source	351	338
 glukbel-vp	mmol/l	Source	664	216
-glukoosi	0	Extracted	290	260
 glukoosi	mmol/l	Source	724	607
 glukoosi(gluk.ras0)	mmol/l	Source	11	11
 glukoosi(gluk.ras2h)	mmol/l	Source	11	11
@@ -4115,7 +4107,6 @@ glukoosi,plasmasta,pikamittarilla	mmol/l	Source	68	54
 glukoosi,plasmasta,pikamittarilla		Extracted	97	67
 glukoosi,vieritesti	mmol/l	Source	194	169
 glukoosi,vieritesti		Extracted	112	98
-glukoosi,vieritutkimus	0	Extracted	42	41
 glukoosi,vieritutkimus		Extracted	203	163
 glukoosi,vieritutkimus		Source	304	254
 glukoosi,vieritutkimus,plasmastapolab	1	Source	35	22
@@ -5638,7 +5629,6 @@ ly-tbspppd	sp/e6lym	Source	78	74
 ly-tbspppd	spot/e6ly	Source	23	22
 ly-tbspppd	spot/e6lymfos	Extracted	273	262
 ly-tbspppd	spot/e6lymfos	Source	180	171
-ly-tbspppd	spot/e6pbmc	Extracted	82	82
 ly-tbspppd		Extracted	10	9
 ly-tbspppd		Source	251	243
 ly-tcd4/8		Source	10	9
@@ -6672,7 +6662,6 @@ p-ferrit	ug/l	Source	464845	149550
 p-ferritiini	ug/l	Source	18667	10201
 p-ferritiinikela65	ug/l	Source	9	8
 p-ferritin	ug/l	Source	95	59
-p-fgf23	kru/l	Extracted	15	12
 p-fgf23	kru/l	Source	27	17
 p-fgf23in	ng/l	Source	8	7
 p-fibr	g/l	Extracted	1220	747
@@ -6803,7 +6792,6 @@ p-glu/2h		Extracted	15	15
 p-glu/30m	mmol/l	Source	228	213
 p-gluc	mmol/l	Source	904	448
 p-gluc-vt		Source	23	19
-p-gluk	0	Extracted	16397	10818
 p-gluk	mmol	Source	468	374
 p-gluk	mmol/l	Extracted	35747	24567
 p-gluk	mmol/l	Source	1242463	248332
@@ -6838,12 +6826,10 @@ p-gluk-po	mmol/l	Source	820	282
 p-gluk-po		Extracted	88	63
 p-gluk-pt	mmol/l	Source	64	61
 p-gluk-sn	mmol/l	Source	1252	343
-p-gluk-vt	0	Extracted	2452	1489
 p-gluk-vt	1	Extracted	1923	1036
 p-gluk-vt	1	Source	1455	586
 p-gluk-vt	mmol/l	Source	2048	1376
 p-gluk-vt/0m	mmol/l	Source	27	20
-p-gluk.	0	Extracted	413	374
 p-gluk.	mmol/l	Source	752	269
 p-gluk.		Source	65	23
 p-gluk/120	mmol/l	Source	95	82
@@ -7165,7 +7151,6 @@ p-kors-9h	nmol/l	Source	210	185
 p-kors-9h		Extracted	9	9
 p-kors30m	nmol/l	Source	34	27
 p-kors60m	nmol/l	Source	26	20
-p-korsol	0	Extracted	38	31
 p-korsol	nmol/l	Extracted	2566	1962
 p-korsol	nmol/l	Source	56220	24177
 p-korsol.	nmol/l	Source	102	94
@@ -10642,7 +10627,6 @@ s-koriongonadotropiini-b-alayksikkö,vapaa,1.trimesterinseula	ug/l	Source	122	11
 s-koriongonadotropiini-b-alayksikkö,vapaa1.trimesterinseula	ug/l	Source	593	563
 s-koriongonadotropiini-b-alayksikkö,vapaaxmom,down-seulassa	mom	Source	526	503
 s-kors/r	nmol/l	Source	1204	1030
-s-korsol	0	Extracted	16	14
 s-korsol	nmol/l	Extracted	1503	1243
 s-korsol	nmol/l	Source	47515	21412
 s-kortisoli	nmol/l	Source	821	367
@@ -10862,7 +10846,6 @@ s-metalb	nmol/l	Source	28	27
 s-metanef	nmol/l	Source	146	117
 s-metanefriini	nmol/l	Source	469	402
 s-metmal	form	Source	39	30
-s-metmal	nmol/	Extracted	23	21
 s-metmal	nmol/l	Source	212	191
 s-metmal		Extracted	12	12
 s-metnef	nmol/l	Source	5703	4475
@@ -10989,7 +10972,6 @@ s-natriumkela65	mmol/l	Source	19	19
 s-natriureettinenpeptidi,b-tyypinn-terminaalinenpropeptidi	ng/l	Source	17	14
 s-naudlie	u/ml	Source	23	21
 s-nbosd6e	u/ml	Source	73	56
-s-negadab	ie/ml	Extracted	8	8
 s-negadab	mu/ml	Source	28	14
 s-net	mg/l	Source	51	16
 s-neurofilamentti,kevytketjus	ng/l	Source	6	6
@@ -11914,7 +11896,6 @@ s-tattare	u/ml	Source	63	62
 s-tbeabg	eiu	Source	74	63
 s-tbeabg	ru/ml	Source	105	92
 s-tbeabg	u/ml	Source	8	8
-s-tbeabg	vieu/ml	Extracted	58	53
 s-tbeabg	vieu/ml	Source	15	14
 s-tbeabg		Extracted	12	11
 s-tbeabm	index	Source	16	15
@@ -13117,7 +13098,6 @@ u-huum-10,ph		Extracted	246	10
 u-huum-10,ph		Source	138	7
 u-huum-7,ominaispaino		Extracted	257	6
 u-huum-7,ph		Extracted	315	6
-u-hva-lap	ug/mg	Extracted	40	9
 u-hva-lap	ug/mg	Source	44	12
 u-hyalie	e6/l	Source	15275	4893
 u-hyalie		Extracted	9	8
@@ -13347,7 +13327,6 @@ u-mapga	mmol/l	Source	24	12
 u-metnefl	umol/l	Source	6	6
 u-mg	mmol/l	Source	137	109
 u-mg		Extracted	17	17
-u-momalap	ug/mg	Extracted	40	9
 u-momalap	ug/mg	Source	43	11
 u-mukon	umol/l	Source	18	17
 u-muu		Source	18	17
@@ -13381,7 +13360,6 @@ u-nitriitti(kval)	estimate	Source	24624	12556
 u-nitriitti(kval)		Extracted	185	176
 u-normetl	umol/l	Source	7	7
 u-oksal	umol/l	Source	9	8
-u-okskre	umol/mmol	Extracted	6	6
 u-om.p		Extracted	67	45
 u-om.p-r		Source	9	9
 u-om.p.		Extracted	104	95

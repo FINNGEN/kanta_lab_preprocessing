@@ -1091,7 +1091,6 @@ b-ghba1cp	%	Source	887	486
 b-gluk	mmol/l	PrimaryInjection	13	13
 b-gluk	mmol/l	Source	650	339
 b-gluk(vo.hoitaja)	atj/25t	Source	10	8
-b-gluk(vo.hoitaja)	atj/2h	PrimaryInjection	15	10
 b-gluk(vo.hoitaja)	atj/2t	Source	13	10
 b-gluk(vo.hoitaja)	atj/3t	Source	11	10
 b-gluk,vieritesti	mmol/l	PrimaryInjection	48	39
@@ -1425,7 +1424,6 @@ b-lyp	%	Source	175	153
 b-magnesium	mmol/l	Source	9	9
 b-magnesium,kokoveren	mmol/l	Source	9	9
 b-mcv	fl	Source	1253	819
-b-mdc	%leuk	PrimaryInjection	22	18
 b-mdc	%leuk	Source	38	32
 b-meta	%	Source	14	11
 b-mksyn	form	Source	7	7
@@ -1548,7 +1546,6 @@ b-pb	umol/l	Source	222	147
 b-pbnp-pt	ng/l	Source	9	9
 b-pbnp-vt(viitas.)	ng/l	Source	10	8
 b-pco2	kpa	Source	35552	9169
-b-pdc	%leuk	PrimaryInjection	22	18
 b-pdc	%leuk	Source	38	32
 b-perklet	umol/l	Source	43	32
 b-perusverenkuvajatrombosyytit	form	Source	17	10
@@ -1736,7 +1733,6 @@ b-trveadp	pru	PrimaryInjection	332	300
 b-trveadp	pru	Source	435	286
 b-trveasa	au	PrimaryInjection	147	125
 b-trveasa	au	Source	193	163
-b-tt-inrv	v	PrimaryInjection	6	6
 b-tvk	%	Source	787	538
 b-tvk	e9/l	Source	637	491
 b-tvk	fl	Source	17	14
@@ -1747,7 +1743,6 @@ b-tvk	pg	Source	17	14
 b-täydellinenverenkuva(hb,mcv/hkr,erytrosyytit,leukosyytit,trombosyytit,leukosyyttieneritte	form	Source	33	24
 b-urea-vt	mmol/l	Source	1121	851
 b-vakuly	estimate	Source	12	12
-b-vakuly	u/500ly	PrimaryInjection	6	6
 b-vakuly	u/500ly	Source	14	14
 b-vasp	%	Source	172	164
 b-vnaspi	u	Source	13	11
@@ -2090,7 +2085,6 @@ cp-gluk	mmol/l	Source	1990	264
 cp-gluk-hy	mmol/l	PrimaryInjection	9620	595
 cp-gluk-hy	mmol/l	Source	6395	702
 cp-gluk-lb	mmol/l	Source	10492	591
-cp-gluk-o	15t	PrimaryInjection	8	8
 cp-gluk-po	mmol/l	PrimaryInjection	1746	135
 cp-gluk-po	mmol/l	Source	782	115
 cp-glukoosi	1	Source	72	44
@@ -2246,7 +2240,6 @@ du-ca	mmol/24h	Source	208	156
 du-ca(laskennallinen)	mmol	Source	42	39
 du-ca(laskennallinen)	mmol/l	Source	7	7
 du-cl	mmol	Source	423	369
-du-cu	ug/24h	PrimaryInjection	40	17
 du-cu	umol	Source	93	59
 du-cu	umol/24h	Source	132	106
 du-dopam	umol/24h	Source	10	10
@@ -3116,7 +3109,6 @@ gluk120	mmol/l	Source	7	7
 gluk1h	mmol/l	Source	282	200
 gluk2h	mmol/l	Source	280	199
 glukbel-vp	mmol/l	Source	664	216
-glukoosi	0	PrimaryInjection	290	260
 glukoosi	mmol/l	Source	724	607
 glukoosi(gluk.ras0)	mmol/l	Source	11	11
 glukoosi(gluk.ras2h)	mmol/l	Source	11	11
@@ -3141,7 +3133,6 @@ glukoosi,plasmasta,osatutkimus	mmol/l	Source	297	99
 glukoosi,plasmasta,paastotilassa	mmol/l	Source	64	46
 glukoosi,plasmasta,pikamittarilla	mmol/l	Source	68	54
 glukoosi,vieritesti	mmol/l	Source	194	169
-glukoosi,vieritutkimus	0	PrimaryInjection	42	41
 glukoosi,vieritutkimus,plasmastapolab	1	Source	35	22
 glukoosi-koe,0h	mmol/l	Source	11	9
 glukoosi-koe,2h	mmol/l	Source	11	9
@@ -4260,7 +4251,6 @@ ly-tbspppd	sp/e6lym	Source	78	74
 ly-tbspppd	spot/e6ly	Source	23	22
 ly-tbspppd	spot/e6lymfos	PrimaryInjection	273	262
 ly-tbspppd	spot/e6lymfos	Source	180	171
-ly-tbspppd	spot/e6pbmc	PrimaryInjection	82	82
 ly-tsc-fc	form	Source	16	15
 ly-tt-cd8	%	Source	1219	630
 lykopeeni	umol/l	Source	305	249
@@ -4959,7 +4949,6 @@ p-ferrit	ug/l	Source	464887	149551
 p-ferritiini	ug/l	Source	18667	10201
 p-ferritiinikela65	ug/l	Source	9	8
 p-ferritin	ug/l	Source	95	59
-p-fgf23	kru/l	PrimaryInjection	15	12
 p-fgf23	kru/l	Source	27	17
 p-fgf23in	ng/l	Source	8	7
 p-fibr	g/l	PrimaryInjection	1236	763
@@ -5039,7 +5028,6 @@ p-glu/1h	mmol/l	Source	684	451
 p-glu/2h	mmol/l	Source	1814	1307
 p-glu/30m	mmol/l	Source	228	213
 p-gluc	mmol/l	Source	904	448
-p-gluk	0	PrimaryInjection	16397	10818
 p-gluk	mmol	Source	468	374
 p-gluk	mmol/l	PrimaryInjection	36309	24975
 p-gluk	mmol/l	Source	1242355	248249
@@ -5060,12 +5048,10 @@ p-gluk-pa	mmol/l	Source	6	6
 p-gluk-po	mmol/l	Source	820	282
 p-gluk-pt	mmol/l	Source	64	61
 p-gluk-sn	mmol/l	Source	1252	343
-p-gluk-vt	0	PrimaryInjection	2452	1489
 p-gluk-vt	1	PrimaryInjection	3315	1388
 p-gluk-vt	1	Source	63	44
 p-gluk-vt	mmol/l	Source	2048	1376
 p-gluk-vt/0m	mmol/l	Source	27	20
-p-gluk.	0	PrimaryInjection	413	374
 p-gluk.	mmol/l	Source	752	269
 p-gluk/120	mmol/l	Source	95	82
 p-gluk/1h	mmol/l	Source	60	48
@@ -5297,7 +5283,6 @@ p-kors-0m	nmol/l	Source	34	27
 p-kors-9h	nmol/l	Source	210	185
 p-kors30m	nmol/l	Source	34	27
 p-kors60m	nmol/l	Source	26	20
-p-korsol	0	PrimaryInjection	38	31
 p-korsol	nmol/l	PrimaryInjection	2628	1990
 p-korsol	nmol/l	Source	56202	24166
 p-korsol.	nmol/l	Source	102	94
@@ -7911,7 +7896,6 @@ s-koriongonadotropiini-b-alayksikkö,vapaa,1.trimesterinseula	ug/l	Source	122	11
 s-koriongonadotropiini-b-alayksikkö,vapaa1.trimesterinseula	ug/l	Source	593	563
 s-koriongonadotropiini-b-alayksikkö,vapaaxmom,down-seulassa	mom	Source	526	503
 s-kors/r	nmol/l	Source	1204	1030
-s-korsol	0	PrimaryInjection	16	14
 s-korsol	nmol/l	PrimaryInjection	1509	1248
 s-korsol	nmol/l	Source	47509	21409
 s-kortisoli	nmol/l	Source	821	367
@@ -8100,7 +8084,6 @@ s-metalb	nmol/l	Source	28	27
 s-metanef	nmol/l	Source	146	117
 s-metanefriini	nmol/l	Source	469	402
 s-metmal	form	Source	39	30
-s-metmal	nmol/	PrimaryInjection	23	21
 s-metmal	nmol/l	Source	212	191
 s-metnef	nmol/l	Source	5834	4562
 s-metnefriini	nmol/l	Source	185	157
@@ -8200,7 +8183,6 @@ s-natriumkela65	mmol/l	Source	19	19
 s-natriureettinenpeptidi,b-tyypinn-terminaalinenpropeptidi	ng/l	Source	17	14
 s-naudlie	u/ml	Source	24	22
 s-nbosd6e	u/ml	Source	73	56
-s-negadab	ie/ml	PrimaryInjection	8	8
 s-negadab	mu/ml	Source	28	14
 s-net	mg/l	Source	51	16
 s-neurofilamentti,kevytketjus	ng/l	Source	6	6
@@ -8913,7 +8895,6 @@ s-tattare	u/ml	Source	65	64
 s-tbeabg	eiu	Source	74	63
 s-tbeabg	ru/ml	Source	105	92
 s-tbeabg	u/ml	Source	8	8
-s-tbeabg	vieu/ml	PrimaryInjection	58	53
 s-tbeabg	vieu/ml	Source	15	14
 s-tbeabm	index	Source	16	15
 s-tbetot	titre	Source	88	76
@@ -9822,7 +9803,6 @@ u-hemsi-o	estimate	Source	7	6
 u-hg	nmol/l	Source	109	42
 u-huuml-o	form	Source	6	6
 u-huumlct	form	Source	9	8
-u-hva-lap	ug/mg	PrimaryInjection	40	9
 u-hva-lap	ug/mg	Source	44	12
 u-hyalie	e6/l	Source	15275	4893
 u-hyalier	e6/l	Source	11470	4233
@@ -9943,7 +9923,6 @@ u-mapga	mmol/l	Source	24	12
 u-metad-o	estimate	Source	156	104
 u-metnefl	umol/l	Source	6	6
 u-mg	mmol/l	Source	138	110
-u-momalap	ug/mg	PrimaryInjection	40	9
 u-momalap	ug/mg	Source	43	11
 u-mukon	umol/l	Source	18	17
 u-muulier	e6/l	Source	11538	4271
@@ -9966,7 +9945,6 @@ u-nitr-o	form	Source	834	575
 u-nitriitti(kval)	estimate	Source	24624	12556
 u-normetl	umol/l	Source	7	7
 u-oksal	umol/l	Source	9	8
-u-okskre	umol/mmol	PrimaryInjection	6	6
 u-ominaispaino	5170	Source	8	8
 u-opiaa-o	estimate	Source	206	140
 u-orgah	form	Source	8	7

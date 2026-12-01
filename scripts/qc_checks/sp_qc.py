@@ -142,7 +142,7 @@ THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "430
 BIN = 0.01  # log10 width of the residual and baseline bins
 RCLIP = 2.0  # residuals clipped to +- this (log10) before binning
 MAX_GAP = 2  # missing months allowed inside a run of an SP's monthly series
-CACHE_VERSION = "v10"  # v10: + rows with an outcome / an abnormal outcome (n_ocf, n_oca)
+CACHE_VERSION = "v11"  # v11: harmonized limits rounded to 6 significant digits (were 6 decimals: tiny ones became 0); v10: + rows with an outcome / an abnormal outcome (n_ocf, n_oca)
 # an upper limit of 999, 9999, 99999, ...: "no upper limit" (some labs send it for one-sided ranges, e.g. HDL)
 SENTINEL = "({x} >= 999 and abs({x} + 1 - power(10, round(log10({x} + 1)))) < 1e-6)"
 SP_ORGS = "sp_orgs_mk.parquet"  # SP x organisation x maakunta counts over the whole input (names)
@@ -784,6 +784,14 @@ CELL_KINDS = {
 HOUR_CAT = "case when hm is null then 'none' when hm = 0 then '00:00' else lpad(cast(hm // 60 as varchar), 2, '0') end"
 
 
+def sig_round(x, digits=6):
+    """SQL: x rounded to `digits` significant digits (0 and null as they are, negatives by their size). A fixed number of
+    decimals turns the limits of a concept with tiny harmonized values (e.g. pmol/l as mmol/L, x 1e-9) into 0, and then
+    a value over its limit into inf."""
+    return (f"(case when {x} is null or {x} = 0 then {x} "
+            f"else round({x}, ({digits} - floor(log10(abs({x}))))::int) end)")
+
+
 def sketch_sql(keys, src, where="true", extra=""):
     """Counts and a people sketch per `keys` from `src`, in two stages (one row per key x person first, a plain
     group-by that spills; then the bottom-SKETCH distinct persons): no per-group distinct state."""
@@ -820,8 +828,8 @@ def build(omop, args, con, rows):
                case when age is null then 'U' when age < 18 then 'minor' else 'adult' end ag,
                v, v_raw, case when v > 0 then log10(v) end lv,
                case when v > 0 and v_raw > 0 and ref_high > 0 and not {SENTINEL.format(x="ref_high")}
-                    then round(ref_high * v / v_raw, 6) end hi_h,
-               case when v > 0 and v_raw > 0 and ref_low > 0 then round(ref_low * v / v_raw, 6) end lo_h,
+                    then {sig_round("ref_high * v / v_raw")} end hi_h,
+               case when v > 0 and v_raw > 0 and ref_low > 0 then {sig_round("ref_low * v / v_raw")} end lo_h,
                ref_low, ref_high, qc_pass, outcome, unit k_unit, note k_note, unit_missing, extracted, decimals, ref_src,
                org, h_unit, hm, dow
         from {P}""")
@@ -830,7 +838,7 @@ def build(omop, args, con, rows):
     lim = {"uln": "hi_h", "lln": "lo_h"}.get(args.scale)
     con.sql("create or replace temp view r as " + (
         "select * from r0" if lim is None else
-        f"select * replace (case when v > 0 then log10(v / {lim}) end as lv) from r0 where {lim} is not null"))
+        f"select * replace (case when v > 0 then log10(v / {lim}) end as lv) from r0 where {lim} > 0"))
 
     # --- 1 baseline per sex x age band (small strata take the pooled values)
     h = con.sql(f"select sx, band, round(lv / {BIN})::int b, count(*) n from r where lv is not null group by all").df()
