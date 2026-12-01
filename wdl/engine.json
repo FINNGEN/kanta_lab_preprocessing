@@ -1,12 +1,12 @@
 {
     "engine.test": false,
     "engine.tidied_parquet": "gs://fg-3/kanta_v4/dev/intake/finngen_R15_kanta_laboratory_responses_internal_1.0/finngen_R15_kanta_laboratory_responses_internal_1.0.parquet",
-    "engine.engine_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:v4-engine.new-harm.2",
-    "engine.qc_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:v4-engine.new-harm.2",
+    "engine.engine_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:v4-engine.new-harm.3",
+    "engine.qc_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:v4-engine.new-harm.3",
     "engine.prefix": "kanta_R15_dev",
     "engine.chunk_size": 200000,
     "engine.injection_branch": "dev",
     "engine.harmonization_branch": "kanta_v4_matchtogeneratedname_wip",
     # now comparing to new harm version already!
-    "engine.old_release_parquet": "gs://fg-3/kanta_v4/dev/engine/kanta_R15_dev_2026_11_27/kanta_R15_dev_2026_11_27_RELEASE.parquet",
+    "engine.old_release_parquet": "gs://fg-3/kanta_v4/dev/engine/kanta_R15_dev_2026_11_27/kanta_R15_dev_2026_11_27_RELEASE.parquet"
 }

@@ -211,8 +211,8 @@ ABBREVIATION_REPLACEMENTS = [
 ]
 
 # Manually curated MEASUREMENT_UNIT correction table: raw/dirty unit string -> corrected
-# unit. TSV with an OLD_UNIT/MEASUREMENT_UNIT header (plus a COUNT column this loader
-# ignores).
+# unit. TSV with OLD_UNIT / MEASUREMENT_UNIT, plus SOURCE (regex: a cached regex result; manual: set by hand) and
+# NOTES, which the loader ignores. No counts: the file is public.
 UNIT_MAP_FILE = DATA_DIR / "unit_mapping.txt"
 
 # Units read from free text (a value followed by a unit, or "<5 mmol/l"): a token is accepted when, cleaned like the
@@ -236,9 +236,9 @@ UNIT_REPLACEMENTS = [
     (r"(^(\b)?\d+(?=e\d+))", ""),
     (r"(à?x?(10)?e0?(?=\d)|x?10(\^|\*)|^\^(?=[0-9]+.?l))", "e"),
     (r"(y|µ)ks(ikkö)?", "u"),
-    (r"y", "u"),
-    (r"lµ", "ly"),
-    (r"tehtµ", "tehty"),
+    # y as a mis-encoded µ, only in ymol/l. Was a bare y -> u, which garbled Finnish words (lymf -> lumf, synf -> sunf,
+    # tehty -> tehtu) and stopped the synf rule below from matching (/synf. never became u/field).
+    (r"^y(?=mol)", "u"),
     (r"µg", "ug"),
     (r"m([a-z]?)µ", "mu"),
     (r"^mµ.?l$", "mu/l"),

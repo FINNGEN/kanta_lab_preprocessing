@@ -427,7 +427,7 @@ def validate_harmonisation_table(df: pd.DataFrame, source: str = "harmonisationT
                          f"{sorted(df.loc[bad_conv, 'CONVERSION'].unique())[:5]}")
     warnings_ = []
     # The engine lower-cases test names and units; the only upper-case units it makes are its own cleaning outputs
-    # (e.g. "-"/"neg" -> "N", "+"/"pos" -> "A" in config.UNIT_REPLACEMENTS / unit_mapping.txt).
+    # (e.g. "neg"/"negat" -> "N" in config.UNIT_REPLACEMENTS / unit_mapping.txt).
     engine_upper = {r for _, r in config.UNIT_REPLACEMENTS if r != "NA" and re.search("[A-Z]", r)}
     try:
         engine_upper |= {u for u in get_unit_map().values() if isinstance(u, str) and re.search("[A-Z]", u)}
