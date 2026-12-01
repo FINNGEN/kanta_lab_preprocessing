@@ -1283,11 +1283,10 @@ def main():
         raise SystemExit(f"No engine output found in {S.ENGINE_DIR}: pass --input <engine_output>.parquet")
     log(f"input: {Path(args.input).resolve()}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    (args.cache / "duckdb").mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
     con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{args.cache / 'duckdb'}'")
+    con.sql(f"set temp_directory = '{S.spill_dir(args.cache, 'audit')}'")
     con.sql("set preserve_insertion_order = false")
     log(f"Input: {args.input}")
     # the shared row cache (sp_qc.py's): --force here rebuilds this script's groups and tables, not the rows

@@ -784,6 +784,29 @@ CELL_KINDS = {
 HOUR_CAT = "case when hm is null then 'none' when hm = 0 then '00:00' else lpad(cast(hm // 60 as varchar), 2, '0') end"
 
 
+def spill_dir(cache, tag):
+    """A duckdb temp_directory of this process's own: <cache>/duckdb/<tag>_<pid>/, removed when the process exits.
+    duckdb names its spill files the same in every process (duckdb_temp_storage_DEFAULT-0.tmp, ...), so parallel jobs
+    sharing one folder overwrite each other's spills (segmentation faults, or wrong results). Folders left by jobs
+    that were killed (their process gone) are removed here."""
+    import atexit
+    root = Path(cache) / "duckdb"
+    root.mkdir(parents=True, exist_ok=True)
+    for d in root.iterdir():
+        m = re.fullmatch(r".+_(\d+)", d.name)
+        if d.is_dir() and m and int(m.group(1)) != os.getpid():
+            try:
+                os.kill(int(m.group(1)), 0)
+            except ProcessLookupError:
+                shutil.rmtree(d, ignore_errors=True)
+            except (PermissionError, OverflowError):
+                pass
+    d = root / f"{tag}_{os.getpid()}"
+    d.mkdir(exist_ok=True)
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
+
 def sig_round(x, digits=6):
     """SQL: x rounded to `digits` significant digits (0 and null as they are, negatives by their size). A fixed number of
     decimals turns the limits of a concept with tiny harmonized values (e.g. pmol/l as mmol/L, x 1e-9) into 0, and then
@@ -3043,11 +3066,10 @@ def main():
     global MIN_N
     MIN_N = args.min_n
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.cache / "duckdb").mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
     con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{args.cache / 'duckdb'}'")
+    con.sql(f"set temp_directory = '{spill_dir(args.cache, 'sp_qc')}'")
     con.sql("set preserve_insertion_order = false")
     try:  # a timestamp with a time zone prints in Finnish time (a plain string is read as it is)
         con.sql("set TimeZone = 'Europe/Helsinki'")

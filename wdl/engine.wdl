@@ -86,6 +86,14 @@ workflow engine {
     docker = downstream_docker
   }
 
+  # unit_mapping.txt rule by rule, with what each rule changed in this run (for reviewing the unit rules)
+  call unit_review {
+    input:
+    engine_parquet = run_engine.engine_parquet,
+    unit_parquet = run_engine.unit_parquet,
+    docker = downstream_docker
+  }
+
   call get_date { input: prefix = prefix }
   call release {
     input:
@@ -101,10 +109,12 @@ workflow engine {
     change_plot_path = "~{release_counts.change_plot}",
     metabolomics_biomarkers_path = "~{metabolomics.biomarkers}",
     metabolomics_risks_path = "~{metabolomics.risks}",
+    unit_mapping_review_path = "~{unit_review.unit_mapping_review}",
     # every copied file lands on the local disk
     disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet, run_engine.abbr_parquet,
                          run_engine.unit_parquet, run_engine.unit_lookup, run_engine.release_parquet, run_engine.log,
-                         release_counts.change_plot, metabolomics.biomarkers, metabolomics.risks], "GB")) + 20
+                         release_counts.change_plot, metabolomics.biomarkers, metabolomics.risks,
+                         unit_review.unit_mapping_review], "GB")) + 20
   }
 
   output {
@@ -114,6 +124,7 @@ workflow engine {
     File abbr_parquet = release.abbr_parquet
     File unit_parquet = release.unit_parquet
     File unit_lookup = release.unit_lookup
+    File unit_mapping_review = release.unit_mapping_review
     File release_parquet = release.release_parquet
     File log = release.log
     File abnormality_table = abnormality.table
@@ -406,6 +417,35 @@ task summaries {
 }
 
 
+task unit_review {
+  input {
+    File engine_parquet
+    File unit_parquet
+    String docker
+  }
+
+  command <<<
+    set -euxo pipefail
+    # unit_mapping.txt rule by rule, plus the spellings only the regexes (UNIT_REPLACEMENTS) change: records, people,
+    # test names, OMOP IDs and share harmonised per rule in this run (_unit.parquet joined to the main output on ROWID).
+    # Appended spellings of < 5 people are left out, as in _unit_lookup.tsv.
+    python3 /scripts/units/unit_mapping_review.py --input ~{engine_parquet} --unit-log ~{unit_parquet} \
+      --out unit_mapping_review.tsv --tmp cache --drop-below-threshold
+  >>>
+
+  output {
+    File unit_mapping_review = "unit_mapping_review.tsv"
+  }
+
+  runtime {
+    docker: docker
+    cpu: 8
+    memory: "32 GB"
+    disks: "local-disk ~{ceil(size(engine_parquet, 'GB') + size(unit_parquet, 'GB')) + 20} HDD"
+  }
+}
+
+
 # <prefix>_<today>. Volatile: never call-cached, so the date is always today's even when every other task is cached.
 # Runtime from the workflow options' defaults (google_inputs.json).
 task get_date {
@@ -433,6 +473,7 @@ task release {
     String change_plot_path
     String metabolomics_biomarkers_path
     String metabolomics_risks_path
+    String unit_mapping_review_path
     Int disk_gb
   }
 
@@ -446,7 +487,7 @@ task release {
       cp "$(to_fuse "$f")" "./${base/~{prefix}/$name}"
     done
     # These names have no prefix to replace: the release name goes in front
-    for f in ~{change_plot_path} ~{metabolomics_biomarkers_path} ~{metabolomics_risks_path}; do
+    for f in ~{change_plot_path} ~{metabolomics_biomarkers_path} ~{metabolomics_risks_path} ~{unit_mapping_review_path}; do
       cp "$(to_fuse "$f")" "./${name}_$(basename "$f")"
     done
     ls -l
@@ -463,6 +504,7 @@ task release {
     File change_plot = "~{release_name}_relative_change_histograms.png"
     File metabolomics_biomarkers = "~{release_name}_nightingale_results_metabolomics.tsv.gz"
     File metabolomics_risks = "~{release_name}_nightingale_results_risks.tsv.gz"
+    File unit_mapping_review = "~{release_name}_unit_mapping_review.tsv"
   }
 
   runtime { disks: "local-disk ~{disk_gb} HDD" }

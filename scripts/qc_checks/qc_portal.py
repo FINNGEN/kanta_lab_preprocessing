@@ -1076,11 +1076,10 @@ def stage_tables(args):
     log(f"Tables: {len(omops)} concept(s) with sp_qc / audit reports in {args.sp_dir} / {args.audit_dir}")
     if not omops:
         return []
-    (args.cache / "duckdb").mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
     con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{args.cache / 'duckdb'}'")
+    con.sql(f"set temp_directory = '{S.spill_dir(args.cache, 'portal')}'")
     con.sql("set preserve_insertion_order = false")
     root = args.cache / f"rows_{Path(args.input).stem}"
     ids = lab_tables(args, con)
