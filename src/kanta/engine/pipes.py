@@ -1,7 +1,7 @@
 import pandas as pd
 
 from kanta import config
-from kanta.engine.errors import AbbrSink, ErrorSink, UnitSink
+from kanta.engine.errors import ErrorSink
 from kanta.engine.filters import filter_minimal, fix_unit, harmonization, outcome, qc, ref_range
 
 
@@ -25,18 +25,16 @@ def select_out_cols(df: pd.DataFrame) -> pd.DataFrame:
 def run_all(
     df: pd.DataFrame,
     errors: ErrorSink,
-    abbr_changes: AbbrSink,
-    unit_changes: UnitSink,
     verbose: bool = False,
 ) -> pd.DataFrame:
     return (
         df.pipe(rename_cols)
         .pipe(snapshot_source_cols)
-        .pipe(filter_minimal.run, errors, abbr_changes, verbose)
+        .pipe(filter_minimal.run, errors, verbose)
         # right after the test name and reference texts are final, so unit fixes and outcomes can use the ranges
         .pipe(ref_range.run, verbose)
-        .pipe(fix_unit.run, unit_changes, verbose)
-        .pipe(harmonization.run, unit_changes, verbose)
+        .pipe(fix_unit.run, verbose)
+        .pipe(harmonization.run, verbose)
         .pipe(outcome.run, verbose)
         .pipe(qc.run, errors, verbose)
         .pipe(select_out_cols)

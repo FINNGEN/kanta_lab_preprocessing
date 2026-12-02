@@ -9,7 +9,7 @@ from tqdm import tqdm
 
 from kanta import config, log_utils
 from kanta.engine import chunking, processing, reference_data, release
-from kanta.engine.errors import ABBR_EMPTY_SCHEMA, EMPTY_SCHEMA, UNIT_EMPTY_SCHEMA
+from kanta.engine.errors import EMPTY_SCHEMA
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +18,6 @@ def main(
     input_file: Path,
     output_file: Path,
     errors_file: Path,
-    abbr_file: Path,
-    unit_file: Path,
     tmp_dir: Path,
     *,
     release_file: Path | None = None,
@@ -47,12 +45,12 @@ def main(
     # Load every reference table once, up front, before workers start.
     reference_data.warm_all()
 
-    # The run's unit lookup: every unit spelling, what each cleaning step makes of it, its records and people, next
-    # to the unit change log: <prefix>_unit_lookup.tsv. Only spellings of at least config.UNIT_LOOKUP_MIN_PEOPLE
+    # The run's unit lookup: every unit spelling, what each cleaning step makes of it, its records and people:
+    # <prefix>_unit_lookup.tsv. Only spellings of at least config.UNIT_LOOKUP_MIN_PEOPLE
     # people, so the file can be shared; the run itself uses every spelling.
     unit_lookup = reference_data.get_unit_lookup()
     if unit_lookup is not None:
-        lookup_file = unit_file.with_name(unit_file.stem + "_lookup.tsv")
+        lookup_file = output_file.with_name(output_file.stem + "_unit_lookup.tsv")
         shown = unit_lookup[unit_lookup["n_people"] >= config.UNIT_LOOKUP_MIN_PEOPLE]
         shown.to_csv(lookup_file, sep="\t")
         logger.info(f"Unit lookup: {len(shown)} of {len(unit_lookup)} spellings (>= "
@@ -66,12 +64,6 @@ def main(
 
     errors_dir = tmp_dir / "errors"
     errors_dir.mkdir()
-
-    abbr_dir = tmp_dir / "abbr"
-    abbr_dir.mkdir()
-
-    unit_dir = tmp_dir / "unit"
-    unit_dir.mkdir()
 
     release_dir = None
     if release_file is not None:
@@ -98,8 +90,6 @@ def main(
         processing.process_chunk,
         chunks_dir=chunks_dir,
         errors_dir=errors_dir,
-        abbr_dir=abbr_dir,
-        unit_dir=unit_dir,
         release_dir=release_dir,
         verbose=verbose,
     )
@@ -116,8 +106,6 @@ def main(
 
     chunking.concatenate_chunks(chunks_dir, output_file)
     chunking.concatenate_chunks(errors_dir, errors_file, empty_schema=EMPTY_SCHEMA)
-    chunking.concatenate_chunks(abbr_dir, abbr_file, empty_schema=ABBR_EMPTY_SCHEMA)
-    chunking.concatenate_chunks(unit_dir, unit_file, empty_schema=UNIT_EMPTY_SCHEMA)
     if release_file is not None:
         chunking.concatenate_chunks(release_dir, release_file, empty_schema=release.RELEASE_EMPTY_SCHEMA)
 

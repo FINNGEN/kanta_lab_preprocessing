@@ -14,7 +14,9 @@
 # how long it has run so far), not by rows or jobs.
 #
 # Usage
-#   scripts/qc_checks/run_qc_all.sh [--input FILE] [--skip-done | --resume RUN_DIR] [--jobs N] [MIN_ROWS] [LOG_DIR]
+#   scripts/qc_checks/run_qc_all.sh [--input FILE] [--only sp_qc|audit] [--skip-done | --resume RUN_DIR] [--jobs N] [MIN_ROWS] [LOG_DIR]
+#     --only S     run one script's jobs only (sp_qc or audit), e.g. to redo every audit after a change to
+#                  omop_ref_audit.py without the (much longer) sp_qc jobs; without --skip-done they all run again
 #     --input FILE engine output (or release) parquet; default: the latest run in /mnt/disks/data/kanta/engine, resolved
 #                  once here. This one file is passed to prepare and to every job (--input), with prepare's run folder
 #                  (--run-dir, /mnt/disks/data/kanta/qc/<input name>/): every output of the run goes there. Don't put
@@ -48,6 +50,7 @@ JOBS=${JOBS:-$(nproc)}
 SKIP_DONE=""
 RESUME=""
 INPUT=""
+ONLY=""
 POS=()
 while (($#)); do
   case "$1" in
@@ -57,6 +60,8 @@ while (($#)); do
     --resume=*) RESUME=${1#*=} ;;
     --jobs=*) JOBS=${1#*=} ;;
     --input) INPUT=${2:?--input needs a parquet file}; shift ;;
+    --only) ONLY=${2:?--only needs sp_qc or audit}; shift ;;
+    --only=*) ONLY=${1#*=} ;;
     --input=*) INPUT=${1#*=} ;;
     -h | --help) sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     -*) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
@@ -65,6 +70,7 @@ while (($#)); do
   shift
 done
 [[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "--jobs: not a number: $JOBS" >&2; exit 2; }
+[[ -z $ONLY || $ONLY == sp_qc || $ONLY == audit ]] || { echo "--only: sp_qc or audit, not $ONLY" >&2; exit 2; }
 [[ -z $RESUME || -d $RESUME ]] || { echo "--resume: no such folder: $RESUME" >&2; exit 2; }
 [[ -n $RESUME && -n $SKIP_DONE ]] && { echo "--resume and --skip-done: pick one" >&2; exit 2; }
 N_ROWS=${POS[0]:-12000000}
@@ -99,7 +105,7 @@ start=$SECONDS
 
 # --- 1. prepare: rows into the cache, the OMOP list -----------------------------------------------------------------
 echo "== $(date '+%F %T'): input $INPUT"
-echo "== $(date '+%F %T'): OMOPs with >= $N_ROWS rows; at most $JOBS jobs at first${SKIP_DONE:+; skipping the OMOPs done already}; logs in $RUN_DIR"
+echo "== $(date '+%F %T'): OMOPs with >= $N_ROWS rows${ONLY:+, $ONLY jobs only}; at most $JOBS jobs at first${SKIP_DONE:+; skipping the OMOPs done already}; logs in $RUN_DIR"
 cols=$(tput cols 2>/dev/null || echo 120)
 # shellcheck disable=SC2086  # the extra arguments are meant to split
 "$PY" -u "$QC_DIR/sp_qc.py" --all --min-rows "$N_ROWS" --prepare --input "$INPUT" ${SP_QC_ARGS:-} 2>&1 | tee "$RUN_DIR/prepare.log" |
@@ -295,7 +301,7 @@ START_FREE_MB=$((MIN_FREE_MB + 1000))  # a job starts only if this much stays fr
 JOBLIST=()  # both scripts of every OMOP, largest OMOP first (sp_qc before the audit of the same OMOP)
 while read -r _ o k; do JOBLIST+=("$k $o"); done < <(
   for o in "${OMOPS[@]}"; do printf '%s %s sp_qc\n%s %s audit\n' "${OROWS[$o]:-0}" "$o" "${OROWS[$o]:-0}" "$o"; done |
-    sort -k1,1nr -k2,2 -k3,3r -s)
+    awk -v only="$ONLY" 'only == "" || $3 == only' | sort -k1,1nr -k2,2 -k3,3r -s)
 if [[ -n $RESUME ]]; then  # the jobs the stopped run finished: kept (their logs copied over), not run again
   KEEP=()
   n_res=0

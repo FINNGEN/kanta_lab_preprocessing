@@ -156,14 +156,6 @@ if __name__ == "__main__":
         args.output_dir
         / f"{args.prefix}_kanta_laboratory_responses_1.0_{today}_errors.parquet"
     )
-    output_file_engine_abbr = output.check_safe_write(
-        args.output_dir
-        / f"{args.prefix}_kanta_laboratory_responses_1.0_{today}_abbr.parquet"
-    )
-    output_file_engine_unit = output.check_safe_write(
-        args.output_dir
-        / f"{args.prefix}_kanta_laboratory_responses_1.0_{today}_unit.parquet"
-    )
     output_file_engine_release = output.check_safe_write(
         args.output_dir
         / f"{args.prefix}_kanta_laboratory_responses_1.0_{today}_RELEASE.parquet"
@@ -196,8 +188,6 @@ if __name__ == "__main__":
         input_file=output_file_tidyup_stage,
         output_file=output_file_engine,
         errors_file=output_file_engine_errors,
-        abbr_file=output_file_engine_abbr,
-        unit_file=output_file_engine_unit,
         tmp_dir=tmp_dir,
         release_file=output_file_engine_release,
         is_test_run=args.engine_test_run,

@@ -1,10 +1,10 @@
 import re
 
+import numpy as np
 import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
-from kanta.engine.errors import UnitSink
 
 
 def _strip_unit_chars(series: pd.Series) -> pd.Series:
@@ -39,68 +39,42 @@ def normalize_unit_candidate(series: pd.Series) -> pd.Series:
     return _apply_unit_fixes(_strip_unit_chars(series))[0]
 
 
+def describe_units(units: pd.Series) -> pd.DataFrame:
+    """What the unit cleaning makes of each value (as fix_unit receives it: filter_minimal's whitespace and NA
+    keywords done), by value: "stripped" after the character strip and lower-casing, "cleaned" after unit_mapping.txt
+    and UNIT_REPLACEMENTS, and "how" the step that changed it ("unit_map" / "unit_regex", "" when unchanged).
+    The run's unit lookup (reference_data.get_unit_lookup()) and scripts/units/unit_mapping_review.py both use it."""
+    units = units.astype(object).reset_index(drop=True)
+    stripped = _strip_unit_chars(units.copy())
+    cleaned, is_mapped = _apply_unit_fixes(stripped)
+    how = np.where(stripped.values == cleaned.values, "", np.where(is_mapped.values, "unit_map", "unit_regex"))
+    return pd.DataFrame({"unit": units.values, "stripped": stripped.values, "cleaned": cleaned.values, "how": how})
+
+
 def strip_unit_characters(df: pd.DataFrame) -> pd.DataFrame:
     """Remove stray characters from MEASUREMENT_UNIT, then lowercase non-NA values."""
     df["MEASUREMENT_UNIT"] = _strip_unit_chars(df["MEASUREMENT_UNIT"])
     return df
 
 
-def fix_measurement_unit(df: pd.DataFrame, unit_changes: UnitSink) -> pd.DataFrame:
-    """Fix MEASUREMENT_UNIT: exact-match dictionary lookup, then regex clean-up on the rest.
-
-    Both steps log to unit_changes under separate err_names ("unit_map" vs "unit_regex"),
-    since dictionary hits alone can be millions of rows (e.g. "10e9/l" -> "e9/l").
-    """
-    col = "MEASUREMENT_UNIT"
-    old = df[col].copy()
-    df[col], is_mapped = _apply_unit_fixes(df[col])
-
-    is_map_changed = is_mapped & (old != df[col])
-    unit_changes.add(
-        df.loc[is_map_changed],
-        err_name="unit_map",
-        old_unit=old.loc[is_map_changed],
-        new_unit=df.loc[is_map_changed, col],
-    )
-
-    is_regex_changed = ~is_mapped & (old != df[col])
-    unit_changes.add(
-        df.loc[is_regex_changed],
-        err_name="unit_regex",
-        old_unit=old.loc[is_regex_changed],
-        new_unit=df.loc[is_regex_changed, col],
-    )
+def fix_measurement_unit(df: pd.DataFrame) -> pd.DataFrame:
+    """Fix MEASUREMENT_UNIT: exact-match dictionary lookup, then regex clean-up on the rest."""
+    df["MEASUREMENT_UNIT"] = _apply_unit_fixes(df["MEASUREMENT_UNIT"])[0]
     return df
 
 
-def apply_unit_lookup(df: pd.DataFrame, lookup: pd.DataFrame, unit_changes: UnitSink) -> pd.DataFrame:
+def apply_unit_lookup(df: pd.DataFrame, lookup: pd.DataFrame) -> pd.DataFrame:
     """strip_unit_characters + fix_measurement_unit through the run's unit lookup (reference_data.get_unit_lookup():
-    every distinct unit value of the input, processed once): one dictionary lookup per row, the same result and the
-    same unit_map / unit_regex log. A value missing from the lookup (it cannot happen when the lookup comes from the
-    same input) is processed row by row as before."""
+    every distinct unit value of the input, processed once): one dictionary lookup per row, the same result. A value
+    missing from the lookup (it cannot happen when the lookup comes from the same input) is processed row by row."""
     col = "MEASUREMENT_UNIT"
     in_lookup = df[col].isin(lookup.index)
     if not in_lookup.all():
         rest = df.loc[~in_lookup].copy()
-        rest = fix_measurement_unit(strip_unit_characters(rest), unit_changes)
+        rest = fix_measurement_unit(strip_unit_characters(rest))
         df.loc[~in_lookup, col] = rest[col]
-    if not in_lookup.any():
-        return df
-    pre = df.loc[in_lookup, col]
-    stripped = pre.map(lookup["stripped"])
-    cleaned = pre.map(lookup["cleaned"])
-    how = pre.map(lookup["how"])
-    for err_name in ("unit_map", "unit_regex"):
-        changed = how == err_name
-        if changed.any():
-            idx = changed[changed].index
-            unit_changes.add(
-                df.loc[idx],
-                err_name=err_name,
-                old_unit=stripped.loc[idx].astype(df[col].dtype),
-                new_unit=cleaned.loc[idx].astype(df[col].dtype),
-            )
-    df.loc[in_lookup, col] = cleaned.astype(df[col].dtype)
+    if in_lookup.any():
+        df.loc[in_lookup, col] = df.loc[in_lookup, col].map(lookup["cleaned"]).astype(df[col].dtype)
     return df
 
 
@@ -115,13 +89,13 @@ def fix_test_outcome(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def run(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
+def run(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     lookup = reference_data.get_unit_lookup()
+    before = df["MEASUREMENT_UNIT"].copy() if verbose else None
     if lookup is not None:
-        df = df.pipe(apply_unit_lookup, lookup, unit_changes).pipe(fix_test_outcome)
+        df = df.pipe(apply_unit_lookup, lookup).pipe(fix_test_outcome)
     else:  # outside an engine run: no lookup, row by row
-        df = df.pipe(strip_unit_characters).pipe(fix_measurement_unit, unit_changes).pipe(fix_test_outcome)
+        df = df.pipe(strip_unit_characters).pipe(fix_measurement_unit).pipe(fix_test_outcome)
     if verbose:
-        n_unit_changes = sum(len(frame) for frame in unit_changes.frames)
-        print(f"[fix_unit] {n_unit_changes} units fixed (dictionary + regex)")
+        print(f"[fix_unit] {int((before != df['MEASUREMENT_UNIT']).sum())} units changed (strip + dictionary + regex)")
     return df

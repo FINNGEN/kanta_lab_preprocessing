@@ -11,12 +11,14 @@ WDL's `unit_review` task runs it after each engine run; `release` publishes it a
 `<release>_unit_mapping_review.tsv`, next to `<release>_unit_lookup.tsv`.
 
 ```
-python3 unit_mapping_review.py [--input <engine_output>.parquet] [--unit-log <prefix>_unit.parquet] [--out FILE]
+python3 unit_mapping_review.py [--input <engine_output>.parquet] [--unit-mapping FILE] [--out FILE]
                                [--top 5] [--min-people 5] [--drop-below-threshold] [--test]
 ```
 
-`--input` defaults to the most recent engine run in `/mnt/disks/data/kanta/engine`; `--unit-log` to the
-`_unit.parquet` next to it; the output to `<prefix>_unit_mapping_review.tsv` in the run folder.
+`--input` defaults to the most recent engine run in `/mnt/disks/data/kanta/engine`; `--unit-mapping` to the
+installed kanta's `unit_mapping.txt` (pass the run's if it differs); the output to `<prefix>_unit_mapping_review.tsv`
+in the run folder. It needs only the main output: each distinct unit as sent (`source::MEASUREMENT_UNIT`) goes through
+the engine's own unit cleaning (`fix_unit.describe_units`), which depends on the spelling alone.
 
 Every row of `unit_mapping.txt`, in order, with its four columns (`OLD_UNIT`, `MEASUREMENT_UNIT`, `SOURCE`, `NOTES`),
 plus:

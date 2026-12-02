@@ -11,8 +11,10 @@ MEASUREMENT_UNIT / SOURCE / NOTES columns), plus:
 A rule with n_records 0 never fired (dead, or its spelling is rarer than the run). The spellings changed by the config
 regexes (UNIT_REPLACEMENTS) follow as extra rows with SOURCE "UNIT_REPLACEMENTS", one per (stripped -> cleaned) pair.
 
-Source: the run's <prefix>_unit.parquet (ERR unit_map / unit_regex; OLD_UNIT is the unit after character stripping,
-the key unit_mapping.txt matches on) joined on ROWID to <prefix>.parquet for the person and OMOP ID.
+Source: the run's <prefix>.parquet alone. Each distinct unit as sent (source::MEASUREMENT_UNIT) goes through the
+engine's own unit cleaning (kanta fix_unit.describe_units, with --unit-mapping): OLD_UNIT is the unit after character
+stripping, the key unit_mapping.txt matches on, and the step that changed it (unit_map / unit_regex) depends on the
+spelling only, so the rows it covers come from a join on that column.
 
 Privacy: totals of fewer than --min-people people are written as BELOW_THRESHOLD, and tests / OMOP IDs with fewer
 are left out of the top lists (n_tests / n_omops still count them). Shares are not secondary-suppressed: the output
@@ -30,10 +32,14 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from kanta import config
+from kanta.engine.filters.fix_unit import describe_units
+
 ENGINE_DIR = Path("/mnt/disks/data/kanta/engine")
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "src/kanta/engine/data"
 OMOP = "harmonization_omop::OMOP_ID"
+SOURCE_UNIT = "source::MEASUREMENT_UNIT"
 try:
     RAM_GB = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024 ** 3
 except (ValueError, OSError):
@@ -49,11 +55,10 @@ def latest_engine_output(engine_dir=ENGINE_DIR):
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                              epilog="\n".join(__doc__.splitlines()[2:]))
 ap.add_argument("--input", type=Path, default=latest_engine_output(),
-                help=f"Engine output parquet, with <prefix>_unit.parquet next to it (default: the most recent run in "
-                     f"{ENGINE_DIR}, now %(default)s)")
-ap.add_argument("--unit-log", type=Path, default=None,
-                help="The run's _unit.parquet (default: <prefix>_unit.parquet next to --input)")
-ap.add_argument("--unit-mapping", type=Path, default=DATA / "unit_mapping.txt", help="(default: the repo's)")
+                help=f"Engine output parquet (default: the most recent run in {ENGINE_DIR}, now %(default)s)")
+ap.add_argument("--unit-mapping", type=Path, default=config.UNIT_MAP_FILE,
+                help="unit_mapping.txt to clean the units with and list (default: the installed kanta's, %(default)s; "
+                     "use the run's)")
 ap.add_argument("--harmonisation-table", type=Path, default=DATA / "harmonisationTable.tsv",
                 help="For the OMOP concept names (default: the repo's snapshot)")
 ap.add_argument("--out", type=Path, default=None,
@@ -73,8 +78,7 @@ args = ap.parse_args()
 
 if args.input is None:
     raise SystemExit(f"No engine run found in {ENGINE_DIR}: pass --input")
-unit_log = args.unit_log or args.input.with_name(args.input.stem + "_unit.parquet")
-for f in (args.input, unit_log, args.unit_mapping):
+for f in (args.input, args.unit_mapping):
     if not f.is_file():
         raise SystemExit(f"missing: {f}")
 out = args.out or args.input.with_name(f"{args.input.stem}_unit_mapping_review{'_test' if args.test else ''}.tsv")
@@ -87,23 +91,30 @@ con.sql(f"set temp_directory = '{args.tmp}'")
 con.sql("set preserve_insertion_order = false")
 con.sql(f"set memory_limit = '{args.memory_limit}'")
 con.sql(f"set threads = {args.threads}")
-log(f"input {args.input}\n           unit log {unit_log}\n           mapping {args.unit_mapping}")
+log(f"input {args.input}\n           mapping {args.unit_mapping}")
+
+# every distinct unit as sent, through the engine's unit cleaning; only the spellings unit_map / unit_regex change
+config.UNIT_MAP_FILE = args.unit_mapping  # read by reference_data.get_unit_map() on its first call, below
+spellings = con.sql(f"""select "{SOURCE_UNIT}" unit, count(*)::bigint n from read_parquet('{args.input}')
+                        where "{SOURCE_UNIT}" is not null group by all""").df()
+described = describe_units(spellings.unit)
+changed = described[described.how.isin(["unit_map", "unit_regex"])]
+log(f"{len(spellings):,} distinct units as sent; {len(changed):,} changed by unit_map / unit_regex "
+    f"({spellings.n[described.how.isin(['unit_map', 'unit_regex']).values].sum():,} rows)")
+con.register("changed", changed[["unit", "how", "stripped", "cleaned"]])
 
 # one row per (rule key, test, OMOP, person) with its record count: the base every count below comes from (two-stage
 # distinct: no count(distinct) over the full data)
-sample = "and hash(m.FINNGENID) % 30 = 0" if args.test else ""
+sample = "where hash(m.FINNGENID) % 30 = 0" if args.test else ""
 base = con.sql(f"""
-    select u.ERR err, u.OLD_UNIT old_unit, u.NEW_UNIT new_unit, u.TEST_NAME_ABBREVIATION test,
+    select c.how err, c.stripped old_unit, c.cleaned new_unit, m.TEST_NAME_ABBREVIATION test,
            coalesce(cast(m."{OMOP}" as varchar), 'NA') omop, m.FINNGENID fid, count(*)::bigint n
-    from read_parquet('{unit_log}') u
-    join read_parquet('{args.input}') m on m.ROWID = u.ROWID
-    where u.ERR in ('unit_map', 'unit_regex') {sample}
+    from read_parquet('{args.input}') m
+    join changed c on m."{SOURCE_UNIT}" = c.unit
+    {sample}
     group by all""").df().rename(columns={"old_unit": "old", "new_unit": "new"})
-n_log = con.sql(f"select count(*) from read_parquet('{unit_log}') where ERR in ('unit_map', 'unit_regex')").fetchone()[0]
-log(f"{base.n.sum():,} changed rows joined ({n_log:,} unit_map / unit_regex rows in the log"
-    f"{', test sample' if args.test else ''}); {len(base):,} (rule, test, OMOP, person) cells")
-if not args.test and base.n.sum() != n_log:
-    log(f"WARNING: {n_log - base.n.sum():,} logged rows not in the main output (dropped later in the engine)")
+log(f"{base.n.sum():,} changed rows{' (test sample)' if args.test else ''}; "
+    f"{len(base):,} (rule, test, OMOP, person) cells")
 
 key = ["err", "old", "new"]
 tot = base.groupby(key).agg(n_records=("n", "sum"), n_people=("fid", "nunique")).reset_index()
@@ -135,7 +146,7 @@ omop_label = lambda o: f"{o} {names[o][:40]}" if o in names else o
 tot = tot.merge(top_list("test", str), on=key, how="left").merge(top_list("omop", omop_label), on=key, how="left")
 tot = tot.rename(columns={"tests": "tests", "omops": "omops"})
 
-# unit_mapping.txt rows, in order; rule rows match the log on (OLD_UNIT, MEASUREMENT_UNIT) with ERR unit_map
+# unit_mapping.txt rows, in order; rule rows match the changes on (OLD_UNIT, MEASUREMENT_UNIT) with how unit_map
 mapping = pd.read_csv(args.unit_mapping, sep="\t", dtype=str, keep_default_na=False)
 cols = ["n_records", "n_people", "share_harmonised", "n_tests", "tests", "n_omops", "omops"]
 mapped = tot[tot.err == "unit_map"].rename(columns={"old": "OLD_UNIT", "new": "MEASUREMENT_UNIT"})

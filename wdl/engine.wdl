@@ -90,7 +90,6 @@ workflow engine {
   call unit_review {
     input:
     engine_parquet = run_engine.engine_parquet,
-    unit_parquet = run_engine.unit_parquet,
     docker = downstream_docker
   }
 
@@ -101,8 +100,6 @@ workflow engine {
     release_name = get_date.release_name,
     engine_parquet_path = "~{run_engine.engine_parquet}",
     errors_parquet_path = "~{run_engine.errors_parquet}",
-    abbr_parquet_path = "~{run_engine.abbr_parquet}",
-    unit_parquet_path = "~{run_engine.unit_parquet}",
     unit_lookup_path = "~{run_engine.unit_lookup}",
     release_parquet_path = "~{run_engine.release_parquet}",
     log_path = "~{run_engine.log}",
@@ -111,8 +108,8 @@ workflow engine {
     metabolomics_risks_path = "~{metabolomics.risks}",
     unit_mapping_review_path = "~{unit_review.unit_mapping_review}",
     # every copied file lands on the local disk
-    disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet, run_engine.abbr_parquet,
-                         run_engine.unit_parquet, run_engine.unit_lookup, run_engine.release_parquet, run_engine.log,
+    disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet,
+                         run_engine.unit_lookup, run_engine.release_parquet, run_engine.log,
                          release_counts.change_plot, metabolomics.biomarkers, metabolomics.risks,
                          unit_review.unit_mapping_review], "GB")) + 20
   }
@@ -121,8 +118,6 @@ workflow engine {
     String release_name = get_date.release_name
     File engine_parquet = release.engine_parquet
     File errors_parquet = release.errors_parquet
-    File abbr_parquet = release.abbr_parquet
-    File unit_parquet = release.unit_parquet
     File unit_lookup = release.unit_lookup
     File unit_mapping_review = release.unit_mapping_review
     File release_parquet = release.release_parquet
@@ -192,8 +187,6 @@ task run_engine {
   output {
     File engine_parquet = "~{prefix}.parquet"
     File errors_parquet = "~{prefix}_errors.parquet"
-    File abbr_parquet = "~{prefix}_abbr.parquet"
-    File unit_parquet = "~{prefix}_unit.parquet"
     # every unit spelling of >= 5 people and what the unit cleaning makes of it
     File unit_lookup = "~{prefix}_unit_lookup.tsv"
     File release_parquet = "~{prefix}_RELEASE.parquet"
@@ -420,16 +413,15 @@ task summaries {
 task unit_review {
   input {
     File engine_parquet
-    File unit_parquet
     String docker
   }
 
   command <<<
     set -euxo pipefail
     # unit_mapping.txt rule by rule, plus the spellings only the regexes (UNIT_REPLACEMENTS) change: records, people,
-    # test names, OMOP IDs and share harmonised per rule in this run (_unit.parquet joined to the main output on ROWID).
-    # Appended spellings of < 5 people are left out, as in _unit_lookup.tsv.
-    python3 /scripts/units/unit_mapping_review.py --input ~{engine_parquet} --unit-log ~{unit_parquet} \
+    # test names, OMOP IDs and share harmonised per rule in this run (each row's unit as sent, source::MEASUREMENT_UNIT,
+    # run through the unit cleaning). Appended spellings of < 5 people are left out, as in _unit_lookup.tsv.
+    python3 /scripts/units/unit_mapping_review.py --input ~{engine_parquet} \
       --out unit_mapping_review.tsv --tmp cache --drop-below-threshold
   >>>
 
@@ -441,7 +433,7 @@ task unit_review {
     docker: docker
     cpu: 8
     memory: "32 GB"
-    disks: "local-disk ~{ceil(size(engine_parquet, 'GB') + size(unit_parquet, 'GB')) + 20} HDD"
+    disks: "local-disk ~{ceil(size(engine_parquet, 'GB')) + 20} HDD"
   }
 }
 
@@ -463,8 +455,6 @@ task release {
     # gs:// paths (String, not File): nothing is localized, the files are read through the gcsfuse mount
     String engine_parquet_path
     String errors_parquet_path
-    String abbr_parquet_path
-    String unit_parquet_path
     String unit_lookup_path
     String release_parquet_path
     String log_path
@@ -482,7 +472,7 @@ task release {
     name="~{release_name}"
     #gcsfuze trick to avoide localization (very slow with HDD and pointless in this case)
     to_fuse() { echo "$1" | sed 's|gs://[^/]*/|/mnt/disks/gcs/|'; }
-    for f in ~{engine_parquet_path} ~{errors_parquet_path} ~{abbr_parquet_path} ~{unit_parquet_path} ~{unit_lookup_path} ~{release_parquet_path} ~{log_path}; do
+    for f in ~{engine_parquet_path} ~{errors_parquet_path} ~{unit_lookup_path} ~{release_parquet_path} ~{log_path}; do
       base=$(basename "$f")
       cp "$(to_fuse "$f")" "./${base/~{prefix}/$name}"
     done
@@ -496,8 +486,6 @@ task release {
   output {
     File engine_parquet = "~{release_name}.parquet"
     File errors_parquet = "~{release_name}_errors.parquet"
-    File abbr_parquet = "~{release_name}_abbr.parquet"
-    File unit_parquet = "~{release_name}_unit.parquet"
     File unit_lookup = "~{release_name}_unit_lookup.tsv"
     File release_parquet = "~{release_name}_RELEASE.parquet"
     File log = "~{release_name}.log"

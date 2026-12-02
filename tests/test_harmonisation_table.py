@@ -8,7 +8,6 @@ import pytest
 
 from kanta import config
 from kanta.engine import reference_data
-from kanta.engine.errors import UnitSink
 from kanta.engine.filters import harmonization
 
 COLS = ["mapping_status", "TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "unit_fix_reasoning", "concept_id",
@@ -82,9 +81,7 @@ def chunk(rows) -> pd.DataFrame:
 
 
 def run(rows):
-    sink = UnitSink()
-    out = harmonization.harmonise(chunk(rows), sink)
-    return out, sink
+    return harmonization.harmonise(chunk(rows))
 
 
 def test_load_turns_empty_into_na(harm_file):
@@ -111,7 +108,7 @@ def test_lookup_status_rules(harm_file):
 
 def test_harmonise_rows(harm_file):
     harm_file()
-    out, sink = run([
+    out = run([
         ("b-hb", "g/l", "140"),          # plain mapping
         ("b-hkr", "osuus", "0.41"),      # unit fix + factor
         ("p-krea", "mmol/l", "80"),      # wrong unit fixed, factor 1
@@ -142,16 +139,11 @@ def test_harmonise_rows(harm_file):
     expected = [140, 41, 80, 1.2, round((48 + 23.50) / 10.93, 2), 5.3 * 7.500637554, np.nan, np.nan, np.nan, np.nan,
                 np.nan]
     np.testing.assert_allclose(hv, expected, rtol=1e-9)
-    # the unit fixes are logged, with the old and the new unit
-    log = pd.concat(sink.frames)
-    assert log["ERR"].unique().tolist() == ["ABBREVIATION_FIX"]
-    assert sorted(zip(log["OLD_UNIT"], log["NEW_UNIT"])) == [("NA", "mg/l"), ("NA", "mmol/mol"), ("mmol/l", "umol/l"),
-                                                             ("osuus", "ratio")]
 
 
 def test_unit_fix_applies_whatever_the_status(harm_file):
     harm_file(ROWS + [("NOT-APPROVED", "u-x", "osuus", "ratio", "1", "Ratio", "", "")])
-    out, sink = run([("u-x", "osuus", "0.5")])
+    out = run([("u-x", "osuus", "0.5")])
     assert out["MEASUREMENT_UNIT"].astype(str).tolist() == ["ratio"]
     assert out["harmonization_omop::OMOP_ID"].astype(str).tolist() == ["0"]
     assert out["harmonization_omop::MEASUREMENT_VALUE"].astype(str).tolist() == ["NA"]

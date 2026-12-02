@@ -143,14 +143,6 @@ DATE_TIME_FORMAT = "%Y-%m-%dT%H:%M"
 # ERR_VALUE is the specific offending value for that check.
 ERR_COLUMNS = ["ROWID", "_rowid_source", "ERR", "ERR_VALUE"]
 
-# Columns of the abbreviation-change table that fix_abbreviation appends to. Kept as
-# separate OLD_ABBR/NEW_ABBR columns rather than a single combined value.
-ABBR_COLUMNS = ["ROWID", "_rowid_source", "ERR", "OLD_ABBR", "NEW_ABBR"]
-
-# Columns of the unit-change table that fix_measurement_unit/extract_measurement append to.
-# Kept as separate OLD_UNIT/NEW_UNIT columns rather than a single combined value.
-UNIT_COLUMNS = ["ROWID", "_rowid_source", "TEST_NAME_ABBREVIATION", "ERR", "OLD_UNIT", "NEW_UNIT"]
-
 # Columns to leave untouched when stripping whitespace (e.g. free text, where spaces are
 # meaningful), using post-alias (renamed) column names.
 COLUMNS_WITH_SPACES = ["MEASUREMENT_FREE_TEXT", "REFERENCE_RANGE_TEXT"]

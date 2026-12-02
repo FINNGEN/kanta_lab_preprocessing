@@ -5,7 +5,6 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
-from kanta.engine.errors import UnitSink
 from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
@@ -24,7 +23,7 @@ def check_unit_convertible(df: pd.DataFrame, verbose: bool = False) -> pd.DataFr
 _VALUE_TRAILING_RE = re.compile(r"^(-?\d+(?:\.\d+)?)\s*(.*)$")
 
 
-def extract_measurement(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
+def extract_measurement(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     """Populate MEASUREMENT_VALUE from MEASUREMENT_FREE_TEXT where it's currently missing.
 
     MEASUREMENT_FREE_TEXT   -> MEASUREMENT_VALUE  MEASUREMENT_UNIT  IS_VALUE_EXTRACTED  IS_UNIT_EXTRACTED
@@ -64,14 +63,6 @@ def extract_measurement(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool 
     df.loc[is_extracted, value_col] = numeric.loc[is_extracted].astype(str)
 
     inject_idx = is_extracted & is_number_plus_unit & (df[unit_col] == "NA")
-    injected_rows = df.loc[inject_idx]
-    old_unit_with_source_text = "NA/" + df.loc[inject_idx, ft_col].astype(str)
-    unit_changes.add(
-        injected_rows,
-        err_name="EXTRACTION",
-        old_unit=old_unit_with_source_text,
-        new_unit=trailing_candidate.loc[inject_idx],
-    )
     df["IS_UNIT_EXTRACTED"] = np.where(inject_idx, "1", "0")
     df.loc[inject_idx, unit_col] = trailing_candidate.loc[inject_idx]
 
@@ -99,7 +90,7 @@ def add_qc_note(df: pd.DataFrame, idx: pd.Index, notes: pd.Series) -> None:
     df.loc[idx, "QC_NOTES"] = np.where(is_first_note, notes, existing + ";" + notes)
 
 
-def inject_missing_unit(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
+def inject_missing_unit(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     """Assign MEASUREMENT_UNIT to rows with a value but no unit.
 
     The unit is guessed by comparing a test's no-unit values against the value distributions
@@ -123,12 +114,6 @@ def inject_missing_unit(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool 
     has_unit = assigned_unit.notna()
     inject_idx = has_unit[has_unit].index
 
-    unit_changes.add(
-        df.loc[inject_idx],
-        err_name="INJECTION",
-        old_unit=df.loc[inject_idx, "MEASUREMENT_UNIT"],
-        new_unit=assigned_unit.loc[inject_idx],
-    )
     df.loc[inject_idx, "MEASUREMENT_UNIT"] = assigned_unit.loc[inject_idx]
 
     bc = test_name.map(table["BIMODAL_BC"])
@@ -164,12 +149,12 @@ def snapshot_post_inj_unit(df: pd.DataFrame, verbose: bool = False) -> pd.DataFr
     return df
 
 
-def harmonise(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
+def harmonise(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     """Look up each row's (TEST_NAME_ABBREVIATION, MEASUREMENT_UNIT) in the harmonisation table
     (reference_data.get_harmonisation_lookup(); the unit is the one after primary injection) and apply it:
 
     1. unit fix (secondary injection): MEASUREMENT_UNIT <- the table's UNIT where it differs, whatever the
-       mapping status; logged to unit_changes as ABBREVIATION_FIX. E.g. b-hkr "osuus" -> "ratio",
+       mapping status (the unit before it stays in cleaned-post-inj::MEASUREMENT_UNIT). E.g. b-hkr "osuus" -> "ratio",
        p-krea "mmol/l" -> "umol/l", -cdt "NA" -> "mg/l".
     2. mapping: harmonization_omop::OMOP_ID (the concept if APPROVED, "0" if matched but not approved, "NA" if
        no row), OMOP_QUANTITY, MAPPING_STATUS, and for APPROVED rows the concept's VOCABULARY_ID and LOINC group(s)
@@ -191,12 +176,6 @@ def harmonise(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -
     # 1. unit fix
     is_fix = is_matched & (matched["UNIT"] != df["MEASUREMENT_UNIT"])
     fix_idx = df.index[is_fix]
-    unit_changes.add(
-        df.loc[fix_idx],
-        err_name="ABBREVIATION_FIX",
-        old_unit=df.loc[fix_idx, "MEASUREMENT_UNIT"],
-        new_unit=matched.loc[fix_idx, "UNIT"],
-    )
     df.loc[fix_idx, "MEASUREMENT_UNIT"] = matched.loc[fix_idx, "UNIT"]
 
     # 2. mapping
@@ -242,12 +221,12 @@ def harmonise(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -
     return df
 
 
-def run(df: pd.DataFrame, unit_changes: UnitSink, verbose: bool = False) -> pd.DataFrame:
+def run(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     df = (
-        df.pipe(extract_measurement, unit_changes, verbose)
-        .pipe(inject_missing_unit, unit_changes, verbose)
+        df.pipe(extract_measurement, verbose)
+        .pipe(inject_missing_unit, verbose)
         .pipe(snapshot_post_inj_unit, verbose)
-        .pipe(harmonise, unit_changes, verbose)
+        .pipe(harmonise, verbose)
         .pipe(check_unit_convertible, verbose)
     )
     return df

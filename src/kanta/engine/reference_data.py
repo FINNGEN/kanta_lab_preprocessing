@@ -604,12 +604,12 @@ def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
     fix_unit's cleaning on the distinct values). Indexed by the value fix_unit receives ("unit"), with:
       stripped    after fix_unit's character strip and lower-casing (not logged)
       cleaned     after unit_mapping.txt and UNIT_REPLACEMENTS: the row's MEASUREMENT_UNIT
-      how         "unit_map" / "unit_regex" when that step changed the value (logged to _unit.parquet), else ""
+      how         "unit_map" / "unit_regex" when that step changed the value, else ""
       n_records   rows with that value
       n_people    distinct people with that value
     The column's units with enough records count as units free text may carry (get_known_units()). None when no input
     file is set (outside an engine run)."""
-    from kanta.engine.filters.fix_unit import _apply_unit_fixes, _strip_unit_chars  # fix_unit imports this module
+    from kanta.engine.filters.fix_unit import describe_units  # fix_unit imports this module
 
     def compute():
         if _INPUT_FILE is None:
@@ -630,14 +630,10 @@ def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
             .collect(engine="streaming")
             .to_pandas()
         )
-        lookup["unit"] = lookup["unit"].astype(object)
-        stripped = _strip_unit_chars(lookup["unit"].copy())
-        cleaned, is_mapped = _apply_unit_fixes(stripped)
-        lookup["stripped"] = stripped.values
-        lookup["cleaned"] = cleaned.values
-        lookup["how"] = np.where(
-            stripped.values == cleaned.values, "", np.where(is_mapped.values, "unit_map", "unit_regex")
-        )
+        described = describe_units(lookup["unit"])
+        for col in ("stripped", "cleaned", "how"):
+            lookup[col] = described[col].values
+        lookup["unit"] = described["unit"].values
         lookup = lookup.sort_values("n_records", ascending=False)
         return lookup.set_index("unit")[["stripped", "cleaned", "how", "n_records", "n_people"]]
 

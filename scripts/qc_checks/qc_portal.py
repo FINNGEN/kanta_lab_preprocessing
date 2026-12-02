@@ -4152,6 +4152,8 @@ _DATA_N = re.compile(r'data-n="(\d+)"')
 def _scan_one(p):
     """The small counts of one site file (see scan_site)."""
     if p.suffix == ".tsv":
+        if p.stat().st_size == 0:  # an empty table (no rows, no header): nothing to check
+            return []
         d = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
         return [f"{p.name}: {b}" for b in S.small_counts(d, COUNTS)]
     return [f"{p.name}: data-n={n}" for n in _DATA_N.findall(p.read_text()) if 1 <= int(n) < MIN_N]
@@ -4262,6 +4264,9 @@ def stage_site(args, omops):
     elif args.omop:
         want = {x for o in args.omop for x in o.split(",") if x.strip()}
         tdirs = [d for d in tdirs if d.name.split("_")[1] in want]
+    if not tdirs:
+        raise SystemExit(f"No concept tables in {args.tables}: build them first (--stage tables, or the default "
+                         f"--stage all), from sp_qc.py / omop_ref_audit.py reports in {args.sp_dir} / {args.audit_dir}")
     out, part = args.out, args.out.with_name(args.out.name + ".part")
     shutil.rmtree(part, ignore_errors=True)
     (part / "assets").mkdir(parents=True)

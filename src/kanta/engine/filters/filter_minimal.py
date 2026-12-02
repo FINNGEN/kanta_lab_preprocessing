@@ -5,7 +5,7 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
-from kanta.engine.errors import AbbrSink, ErrorSink
+from kanta.engine.errors import ErrorSink
 
 
 def fix_date(df: pd.DataFrame, errors: ErrorSink) -> pd.DataFrame:
@@ -83,12 +83,12 @@ def lab_id_source(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def get_lab_abbrv(df: pd.DataFrame, abbr_changes: AbbrSink) -> pd.DataFrame:
+def get_lab_abbrv(df: pd.DataFrame) -> pd.DataFrame:
     """Assign TEST_NAME_ABBREVIATION: keep the local name if TEST_ID is local, map via THL otherwise.
 
     National ids missing from the THL map fall back to the raw TEST_ID (get_thl_lab_map() is a
-    FallbackToKeyDict) rather than being dropped, so this is logged as an abbreviation change
-    to abbr_changes, not an error — the row isn't lost, just resolved differently.
+    FallbackToKeyDict) rather than being dropped: the row isn't lost, just resolved differently.
+    The name as sent stays in source::TEST_NAME_ABBREVIATION.
     """
     col = "TEST_NAME_ABBREVIATION"
     is_not_na = df[col] != "NA"
@@ -96,20 +96,8 @@ def get_lab_abbrv(df: pd.DataFrame, abbr_changes: AbbrSink) -> pd.DataFrame:
 
     thl_lab_map = reference_data.get_thl_lab_map()
     is_national = df["TEST_ID_IS_NATIONAL"] == "1"
-    is_unmapped = ~df["TEST_ID"].isin(thl_lab_map)
-
-    old_abbr = df[col].copy()
     df.loc[is_national, col] = df.loc[is_national, "TEST_ID"].map(thl_lab_map)
     df[col] = df[col].str.replace('"', "")
-
-    fallback_mask = is_national & is_unmapped
-    fallback_rows = df.loc[fallback_mask]
-    abbr_changes.add(
-        fallback_rows,
-        err_name="lab_mapping",
-        old_abbr=old_abbr.loc[fallback_mask],
-        new_abbr=fallback_rows[col],
-    )
     return df
 
 
@@ -178,29 +166,13 @@ def get_coding_map(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def fix_abbreviation(df: pd.DataFrame, abbr_changes: AbbrSink) -> pd.DataFrame:
-    """Strip stray characters/patterns from TEST_NAME_ABBREVIATION and normalize dashes.
-
-    Logs rows whose abbreviation changed, combining deletions and replacements into a
-    single before/after diff, to its own abbr_changes sink (a separate output file) with
-    explicit OLD_ABBR/NEW_ABBR columns.
-    """
+def fix_abbreviation(df: pd.DataFrame) -> pd.DataFrame:
+    """Strip stray characters/patterns from TEST_NAME_ABBREVIATION and normalize dashes."""
     col = "TEST_NAME_ABBREVIATION"
-    old = df[col].copy()
-
     pattern = "|".join(config.ABBREVIATION_DELETION_PATTERNS)
     df[col] = df[col].replace(pattern, "", regex=True)
     for old_char, new_char in config.ABBREVIATION_REPLACEMENTS:
         df[col] = df[col].replace(old_char, new_char, regex=True)
-
-    is_changed = old != df[col]
-    changed_rows = df.loc[is_changed]
-    abbr_changes.add(
-        changed_rows,
-        err_name="abbreviation_change",
-        old_abbr=old.loc[is_changed],
-        new_abbr=df.loc[is_changed, col],
-    )
     return df
 
 
@@ -212,20 +184,19 @@ def map_measurement_method(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def run(df: pd.DataFrame, errors: ErrorSink, abbr_changes: AbbrSink, verbose: bool = False) -> pd.DataFrame:
+def run(df: pd.DataFrame, errors: ErrorSink, verbose: bool = False) -> pd.DataFrame:
     df = (
         df.pipe(fix_date, errors)
         .pipe(remove_spaces)
         .pipe(fix_na)
         .pipe(filter_measurement_status, errors)
         .pipe(lab_id_source)
-        .pipe(get_lab_abbrv, abbr_changes)
+        .pipe(get_lab_abbrv)
         .pipe(get_coding_map)
-        .pipe(fix_abbreviation, abbr_changes)
+        .pipe(fix_abbreviation)
         .pipe(map_measurement_method)
     )
     if verbose:
         n_errors = sum(len(frame) for frame in errors.frames)
-        n_abbr_changes = sum(len(frame) for frame in abbr_changes.frames)
-        print(f"[filter_minimal] {n_errors} rows flagged/dropped, {n_abbr_changes} abbreviations changed")
+        print(f"[filter_minimal] {n_errors} rows flagged/dropped")
     return df

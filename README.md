@@ -61,16 +61,16 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 
 | Column (engine output) | Release name | Easy Description | Technical Notes |
 |---|---|---|---|
-| `ROWID` | `ROWID` | Row ID, unique per row | Assigned by the intake after deduplication. Lets you compare rows across the pipeline's outputs (errors, abbreviation and unit changes). Only valid within one intake run. |
+| `ROWID` | `ROWID` | Row ID, unique per row | Assigned by the intake after deduplication. Lets you compare rows across the pipeline's outputs (main, errors, release). Only valid within one intake run. |
 | `FINNGENID` | `FINNGENID` | Pseudonymised individual ID | |
 | `SEX` | `SEX` | Sex of the individual | Joined from the phenotype file in the intake. |
 | `EVENT_AGE` | `EVENT_AGE` | Age at the time of the event | |
 | `APPROX_EVENT_DATETIME` | `APPROX_EVENT_DATETIME` | Approximate date and time of the event (± two weeks) | Built from `APPROX_EVENT_DAY` and `TIME`; rows whose date can't be parsed are dropped (logged in `_errors.parquet`, `DATE`). Typed as a UTC timestamp in the release. |
 | `TEST_ID` | `TEST_ID` | National (THL) or local lab ID of the test | The national ID (`laboratoriotutkimusnimike`) when present, else the local code. |
 | `TEST_ID_IS_NATIONAL` | `TEST_ID_IS_NATIONAL` | Whether `TEST_ID` is national | `1` national (THL), `0` local. Boolean in the release. |
-| `TEST_NAME_ABBREVIATION` | `TEST_NAME` | Name of the test | The local name, or for national IDs the THL abbreviation from [`thl_lab_id_abbrv_map.txt`](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt) (from [Kuntaliitto - Laboratoriotutkimusnimikkeistö](https://koodistopalvelu.kanta.fi/codeserver/pages/classification-view-page.xhtml?classificationKey=88&versionKey=120)). Stray characters and dashes are cleaned (`ABBREVIATION_*` in the config); changes are logged in `_abbr.parquet`. |
+| `TEST_NAME_ABBREVIATION` | `TEST_NAME` | Name of the test | The local name, or for national IDs the THL abbreviation from [`thl_lab_id_abbrv_map.txt`](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt) (from [Kuntaliitto - Laboratoriotutkimusnimikkeistö](https://koodistopalvelu.kanta.fi/codeserver/pages/classification-view-page.xhtml?classificationKey=88&versionKey=120)). Stray characters and dashes are cleaned (`ABBREVIATION_*` in the config); the name as sent is in `source::TEST_NAME_ABBREVIATION`. |
 | `MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_CLEANED` | Numeric value, on the scale the lab reported | Filled from the free text when the value column is empty (`IS_VALUE_EXTRACTED`). Not harmonized. |
-| `MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_CLEANED` | Unit, cleaned and completed | Cleaned (dictionary + regex), taken from the free text when missing, completed by primary unit injection, then fixed by test name and unit from the harmonisation table [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv) (see [Unit injection](#unit-injection)). Changes are logged in `_unit.parquet`. |
+| `MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_CLEANED` | Unit, cleaned and completed | Cleaned (dictionary + regex), taken from the free text when missing, completed by primary unit injection, then fixed by test name and unit from the harmonisation table [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv) (see [Unit injection](#unit-injection)). Each stage is kept: `source::MEASUREMENT_UNIT` (as sent), `cleaned-pre-inj::` and `cleaned-post-inj::MEASUREMENT_UNIT`, and `IS_UNIT_EXTRACTED`; what the cleaning does to each spelling is in `_unit_lookup.tsv`. |
 | `IS_VALUE_EXTRACTED` | `IS_VALUE_EXTRACTED` | Value taken from the free text | `1`: the value column was empty and the free text was a number (e.g. `tulos: 4.82 e12/l`). |
 | `IS_UNIT_EXTRACTED` | `IS_UNIT_EXTRACTED` | Unit taken from the free text | `1`: the free text after the number was a known unit (in the harmonisation table, or in the unit column with >= 100 records and not a bare number; see [Harmonization](#harmonization)). |
 | `harmonization_omop::MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_HARMONIZED` | Value in the OMOP concept's target unit | The value times the factor, or through the formula in `X` (e.g. `(X+23.50)/10.93`, rounded to 2 decimals), given by the row's test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). Only for APPROVED rows with a conversion; `NA` otherwise or when the value isn't numeric. |
@@ -112,7 +112,8 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `_rowid_source` | NA | Row number in the source file | Links a row back to the raw data (the intake's `oid_map` bridge to the statement data). |
 
 The engine also writes, next to the main file, `_errors.parquet` (rows dropped or flagged, with the check and the
-offending value), `_abbr.parquet` (test-name changes) and `_unit.parquet` (unit changes), all keyed by `ROWID`.
+offending value, keyed by `ROWID`) and `_unit_lookup.tsv` (every unit spelling of >= 5 people and what the cleaning
+makes of it).
 
 The raw to output column mapping is as follows:
 

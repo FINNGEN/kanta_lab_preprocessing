@@ -31,9 +31,8 @@ def init_cli():
         default=f"kanta_dev_{date.today():%Y_%m_%d}",
         help=(
             "Prefix for output file paths (Parquet). Produces <prefix>.parquet for the "
-            "cleaned data, <prefix>_errors.parquet for rows dropped/flagged by filters, "
-            "<prefix>_abbr.parquet for TEST_NAME_ABBREVIATION changes, and "
-            "<prefix>_unit.parquet for MEASUREMENT_UNIT changes. Future output files "
+            "cleaned data, <prefix>_errors.parquet for rows dropped/flagged by filters, and "
+            "<prefix>_unit_lookup.tsv for the unit spellings. Future output files "
             "follow the same <prefix>_<name>.parquet convention. Defaults to "
             "kanta_dev_<YYYY_MM_DD> (today's date) in the current directory."
         ),
@@ -131,12 +130,6 @@ if __name__ == "__main__":
     errors_file = output.check_safe_write(
         output.derive_output_path(args.output_prefix, "_errors")
     )
-    abbr_file = output.check_safe_write(
-        output.derive_output_path(args.output_prefix, "_abbr")
-    )
-    unit_file = output.check_safe_write(
-        output.derive_output_path(args.output_prefix, "_unit")
-    )
     log_file = output.check_safe_write(
         args.output_prefix.parent / f"{args.output_prefix.name}.log"
     )
@@ -152,8 +145,6 @@ if __name__ == "__main__":
         args.input_file,
         output_file,
         errors_file,
-        abbr_file,
-        unit_file,
         tmp_dir,
         release_file=release_file,
         is_test_run=args.test,
