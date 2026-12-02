@@ -23,7 +23,6 @@ sek	s	regex
 x10e12/l	e12/l	regex	
 lausunto	form	regex	
 mosm/kgh2	mosm/kgh2o	regex	
-ml/min	ml/min/173m2	regex	
 µg/g	ug/g	regex	
 kpl/nk	u/field	regex	
 suhde	ratio	regex	
@@ -38,16 +37,15 @@ mmo/l	mmol/l	regex
 promil	promille	regex	
 inrarvo	inr	regex	
 pg/ml	ng/l	regex	
-astec	aste	regex	
+astec	°c	manual	degrees Celsius (aste C); was aste, the (c)?aste(c)? regex
 nmol/mmolkrea	nmol/mmol	regex	
 mmol/mo	mmol/mol	regex	
 kpl/vrk	u/24h	regex	
-%/lymf	%/lymf	regex	
 ml/min/m2	ml/min/173m2	regex	
 10*12/l	e12/l	regex	
 kopiota/ml	u/ml	regex	
 kpl/100leuk	u/100leuk	regex	
-pg/solu	pg/u	regex	
+pg/solu	pg	manual	pg per cell (MCH, e-hemoglobiini,keskimassa) is pg; the solu -> kpl -> u regexes made it pg/u
 tiitteri	titre	regex	
 kpl/100l	u/100l	regex	
 e06/l	e6/l	regex	
@@ -70,7 +68,7 @@ ve	responseequivalent	regex
 yks/ml	u/ml	regex	
 f/l	fl	regex	
 mmmol/l	mmol/l	regex	
-caste	aste	regex	
+caste	°c	manual	degrees Celsius (C aste); was aste, the (c)?aste(c)? regex
 kpl	u	regex	
 mmol/vrk	mmol/24h	regex	
 o/oo	promille	regex	
@@ -80,7 +78,7 @@ pisteet	u	regex
 mg/mmo	mg/mmol	regex	
 u/l37c	u/l	regex	
 µg/ml	mg/l	regex	
-suhdeluku	ratioluku	regex	
+suhdeluku	ratio	regex	suhdeluku = ratio (number); the old suhde regex left ratioluku (fs-apob/a1)
 kpl/100le	u/100le	regex	
 synf	u/field	manual	per field of view (synfält), as /synf; regex gives field
 mg/vrk	mg/24h	regex	
@@ -103,7 +101,6 @@ promill	promille	regex
 kpl/ul	u/ul	regex	
 nmol/vrk	nmol/24h	regex	
 aru	au	regex	
-%lymfosyyteist	%lymfosyyteist	regex	
 terveysl	terveysl	regex	
 solu/nk	u/field	regex	
 µmol	umol	regex	
@@ -155,7 +152,7 @@ mmmol/	mmol/l	manual	regex gave mmol/; ureavieri, blood urea
 mmol/	mmol/l	manual	truncated; its tests are all concentrations in mmol/l
 -	NA	manual	a dash: no unit, values are unitless, e.g. b-hkr ratios, which primary injection then assigns
 inr-arvo	inr	manual	INR value; was inrarvo when the dash was stripped
-c-aste	aste	manual	degrees Celsius; was caste when the dash was stripped
+c-aste	°c	manual	degrees Celsius; was caste when the dash was stripped
 mmol/m	mmol/mol	manual	truncated mmol/mol: HbA1c tests (b-hba1c, b-hemoglobiini-a1c)
 eg/l	e9/l	manual	E9/l typo: platelets (b-pvk+tkd,trom)
 e/l	e9/l	manual	E)/l, shift-9 typo: platelets and basophils

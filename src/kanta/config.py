@@ -246,11 +246,13 @@ UNIT_REPLACEMENTS = [
     (r"^mmol.?mol.?$", "mmol/mol"),
     (r"(^(m)?m(h)?/h$|^mh.?h$)", "mm/h"),
     (r"^.?mg.?l$", "mg/l"),
-    (r"^ml/min.*", "ml/min/173m2"),
+    # truncated eGFR spellings only: a bare ml/min (e.g. Cockcroft-Gault) and ml/min/kg, ml/min/24h stay as they are
+    (r"^ml/min/(1|17|173|173m²|a|m2)?$", "ml/min/173m2"),
     (r"^inr.*$", "inr"),  # any unit starting with inr (inr-arvo, inr-yksikkö, which the yks rule above makes inr-u)
     (r"^mg/lfeu$", "mg/l"),
     (r"^mo(l)?sm/kg.*$", "mosm/kgh2o"),
     (r"(^tilo(s)?$|^(til)osuu(s)$)", "osuus"),
+    (r"^pg/sol(y|µ|u)$", "pg"),  # pg per cell (MCH) is pg; before the kpl rule, which made it pg/u
     (r"(kopio(t)?(a)?|klp|sol(y|µ|u)|sol(y|µ|u)a|pisteet)", "kpl"),
     (r"(n(ä)?kö(ke)?k(enttä|entt)?|s(y|µ)n(fält|f)?$)", "nk"),
     (r"(^(kpla)/nk|^kpl.?nk$|/nk$)", "kpl/nk"),
@@ -278,7 +280,7 @@ UNIT_REPLACEMENTS = [
     (r"(lausunto|lomake)", "form"),
     (r"indeksi", "index"),
     (r"arvio", "estimate"),
-    (r"suhde", "ratio"),
+    (r"suhde(luku)?", "ratio"),  # suhdeluku = ratio (number): suhde alone left ratioluku
     (r"krt", "times"),
     (r"/100le(uk)$", "/100leuk"),
     (r"/l(/|)?(4|37c|ph7|ph74)+", "/l"),
@@ -323,6 +325,14 @@ FREE_TEXT_MEASUREMENT_REPLACEMENTS = [
     (r"\*", ""),
     (r",", "."),
 ]
+
+# A value with a time point in brackets, then an optional unit: glucose tolerance series and the like ("6.1 (2h)",
+# "5.4 (0)", "5.9(2t)", "7.2 (120') mmol/l"; R15 ~51k glucose rows, without a value before). Matched on the free text
+# after the prefixes and replacements above (so "," is already "."). Only a bare time fits in the brackets: 0, <n>h /
+# <n>t (tunti), <n>' (minutes); "(2h p.p.)", "(ei paasto)", "(08:00)" or a second value like HbA1c "7.2 (55)" don't.
+# The time is appended to the test name (p-gluk -> p-gluk-120min), so these rows get their own injection and mapping.
+FREE_TEXT_TIME_POINT_RE = r"^(-?\d+(?:\.\d+)?)\s*\(\s*(0|\d+(?:\.\d+)?\s*[ht]|\d+\s*')\s*\)\s*(.*)$"
+FREE_TEXT_TIME_POINT_SUFFIX = "-{minutes}min"
 
 # A unit of the run's own unit column counts as a unit free text may carry only with at least this many records
 # (summed over the raw spellings that clean to it); the harmonisation table's units count whatever their count.

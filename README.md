@@ -68,7 +68,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `APPROX_EVENT_DATETIME` | `APPROX_EVENT_DATETIME` | Approximate date and time of the event (± two weeks) | Built from `APPROX_EVENT_DAY` and `TIME`; rows whose date can't be parsed are dropped (logged in `_errors.parquet`, `DATE`). Typed as a UTC timestamp in the release. |
 | `TEST_ID` | `TEST_ID` | National (THL) or local lab ID of the test | The national ID (`laboratoriotutkimusnimike`) when present, else the local code. |
 | `TEST_ID_IS_NATIONAL` | `TEST_ID_IS_NATIONAL` | Whether `TEST_ID` is national | `1` national (THL), `0` local. Boolean in the release. |
-| `TEST_NAME_ABBREVIATION` | `TEST_NAME` | Name of the test | The local name, or for national IDs the THL abbreviation from [`thl_lab_id_abbrv_map.txt`](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt) (from [Kuntaliitto - Laboratoriotutkimusnimikkeistö](https://koodistopalvelu.kanta.fi/codeserver/pages/classification-view-page.xhtml?classificationKey=88&versionKey=120)). Stray characters and dashes are cleaned (`ABBREVIATION_*` in the config); the name as sent is in `source::TEST_NAME_ABBREVIATION`. |
+| `TEST_NAME_ABBREVIATION` | `TEST_NAME` | Name of the test | The local name, or for national IDs the THL abbreviation from [`thl_lab_id_abbrv_map.txt`](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt) (from [Kuntaliitto - Laboratoriotutkimusnimikkeistö](https://koodistopalvelu.kanta.fi/codeserver/pages/classification-view-page.xhtml?classificationKey=88&versionKey=120)). Stray characters and dashes are cleaned (`ABBREVIATION_*` in the config); the name as sent is in `source::TEST_NAME_ABBREVIATION`. A time point taken from the free text is appended in minutes (`p-gluk-120min`, see [Harmonization](#harmonization)). |
 | `MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_CLEANED` | Numeric value, on the scale the lab reported | Filled from the free text when the value column is empty (`IS_VALUE_EXTRACTED`). Not harmonized. |
 | `MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_CLEANED` | Unit, cleaned and completed | Cleaned (dictionary + regex), taken from the free text when missing, completed by primary unit injection, then fixed by test name and unit from the harmonisation table [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv) (see [Unit injection](#unit-injection)). Each stage is kept: `source::MEASUREMENT_UNIT` (as sent), `cleaned-pre-inj::` and `cleaned-post-inj::MEASUREMENT_UNIT`, and `IS_UNIT_EXTRACTED`; what the cleaning does to each spelling is in `_unit_lookup.tsv`. |
 | `IS_VALUE_EXTRACTED` | `IS_VALUE_EXTRACTED` | Value taken from the free text | `1`: the value column was empty and the free text was a number (e.g. `tulos: 4.82 e12/l`). |
@@ -244,7 +244,7 @@ The table has one row per test name × text, built by [`scripts/ref_ranges/ref_t
 ## [HARMONIZATION](/src/kanta/engine/filters/harmonization.py)
 - values from free text: where the value is missing and the free text is a number (after stripping prefixes like
   `tulos:`), it becomes the value (`IS_VALUE_EXTRACTED`), and a unit after it the unit (`IS_UNIT_EXTRACTED`), if it
-  is a known unit. A text with anything else after the number (e.g. `4.7 (0)`) is not extracted. Known units, after
+  is a known unit. A text with anything else after the number (e.g. `4.7 hyytynyt`) is not extracted. Known units, after
   the same cleaning as the unit column:
   - every unit the harmonisation table lists (source or fixed, whatever the mapping status), and
   - every unit of the run's own unit column with at least 100 records (`FREE_TEXT_UNIT_MIN_RECORDS` in the config),
@@ -253,6 +253,12 @@ The table has one row per test name × text, built by [`scripts/ref_ranges/ref_t
 
   The same list decides which units `TEST_OUTCOME_TEXT_EXTRACTED` keeps. It only governs free text: a row whose unit
   column says `0` keeps it (and is not harmonised, the table having no such pair).
+- time points from free text: a value followed by a time point in brackets (`6.1 (2h)`, `5.4 (0)`, `5,9(2t)`,
+  `7.2 (120') mmol/l`; `FREE_TEXT_TIME_POINT_RE` in the config), as in glucose tolerance series, is extracted as above
+  and the time is appended to the test name in minutes: `p-gluk` → `p-gluk-0min`, `p-gluk-60min`, `p-gluk-120min`. A
+  2 h value is a different measurement from a plain glucose, so it gets its own injection and harmonisation table row.
+  Only a bare time fits in the brackets: `(2h p.p.)`, `(ei paasto)`, `(08:00)` or a second value (HbA1c `7.2 (55)`)
+  are left alone.
 - primary unit injection: a missing unit is guessed per test name from the value distributions
   (`injection_results.tsv`; see [Unit injection](#unit-injection)); overlapping value ranges are noted in `QC_NOTES`
 - one lookup of the test name and the unit (after primary injection) in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv), which gives:
@@ -317,8 +323,12 @@ below all start from its tidied parquet.
    [FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection): the run cleans up the units (and
    the test names and values) the injection learns from, and dumps the cleaned unit before any injection
    (`cleaned-pre-inj::MEASUREMENT_UNIT`). In principle the injection could start from the intake output and replicate
-   the cleaning, but taking the dumped column from the engine guarantees exactly the same steps as the engine's. From
-   the same run, plug back in the
+   the cleaning, but taking the dumped column from the engine guarantees exactly the same steps as the engine's.
+   Before the injection, validate the unit cleaning (`unit_mapping.txt` and `UNIT_REPLACEMENTS`) on the run's
+   `_unit_lookup.tsv` and `unit_review` output ([`scripts/units/`](/scripts/units/)), and the free-text extraction
+   (values, units and time points, e.g. which tests got a `-<n>min` name and which free texts still have no value):
+   the injection learns from the cleaned units and the extracted values, under the final test names, so a rule change
+   means a new dry run first. From the same run, plug back in the
    reference limits and the coding systems, both from `extract_regions_limits`:
    - reference limits need a minimal validation: review LIMITS / UNDECIDED / REJECTED (mainly the new and changed
      pairs) and update [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
@@ -338,7 +348,9 @@ below all start from its tidied parquet.
 
 ```mermaid
 flowchart TD
-  run1["1. Dry run"] -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
+  run1["1. Dry run"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
+  uval -->|rules changed:<br/>rerun| run1
+  uval -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
   run1 -->|reference limits,<br/>coding systems| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   inj -->|injection branch commit| run2["2. Dry run"]
   run2 -->|summaries| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]

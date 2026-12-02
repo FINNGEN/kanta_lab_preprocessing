@@ -21,6 +21,15 @@ def check_unit_convertible(df: pd.DataFrame, verbose: bool = False) -> pd.DataFr
 
 
 _VALUE_TRAILING_RE = re.compile(r"^(-?\d+(?:\.\d+)?)\s*(.*)$")
+_TIME_POINT_RE = re.compile(config.FREE_TEXT_TIME_POINT_RE)
+
+
+def _time_point_minutes(token: pd.Series) -> pd.Series:
+    """'0' -> 0, '2h' / '2t' -> 120, '1.5h' -> 90, "30'" -> 30 (as int strings)."""
+    token = token.str.replace(r"\s+", "", regex=True)
+    number = pd.to_numeric(token.str.rstrip("ht'"), errors="coerce")
+    minutes = np.where(token.str.endswith(("h", "t")), number * 60, number)
+    return pd.Series(minutes, index=token.index).round().astype("int64").astype(str)
 
 
 def extract_measurement(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
@@ -30,6 +39,11 @@ def extract_measurement(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame
     "4.9"                   -> 4.9                NA                1                   0
     "tulos: 4.82 e12/l"     -> 4.82               e12/l             1                   1
     "4.1 hyytynyt"          -> unchanged          NA                0                   0
+    "6.1 (2h)"              -> 6.1                NA                1                   0   (p-gluk -> p-gluk-120min)
+
+    A time point in brackets after the value (config.FREE_TEXT_TIME_POINT_RE) is taken out of the text and appended to
+    TEST_NAME_ABBREVIATION (the name as sent stays in source::TEST_NAME_ABBREVIATION), so a 2h glucose value is not
+    read as a plain glucose: the time-specific name gets its own injection and harmonisation table row.
 
     The trailing text is cleaned via normalize_unit_candidate() and only kept as a unit if it's a
     known unit: one the run's own unit column sends often enough (reference_data.get_known_units()),
@@ -52,11 +66,26 @@ def extract_measurement(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame
     trailing_candidate = normalize_unit_candidate(parts["trailing"].fillna("NA"))
 
     valid_units = reference_data.get_known_units()
+    is_missing = df[value_col] == "NA"
+
+    # value (time point) [unit]: the time goes into the test name, the rest is read as below
+    tp = text.str.extract(_TIME_POINT_RE)
+    tp.columns = ["num", "time", "trailing"]
+    tp_numeric = pd.to_numeric(tp["num"], errors="coerce")
+    tp_unit = normalize_unit_candidate(tp["trailing"].fillna("NA"))
+    is_time_point = is_missing & tp_numeric.notna() & ((tp_unit == "NA") | tp_unit.isin(valid_units))
+    if is_time_point.any():
+        minutes = _time_point_minutes(tp.loc[is_time_point, "time"])
+        suffix = minutes.map(lambda m: config.FREE_TEXT_TIME_POINT_SUFFIX.format(minutes=m))
+        named = is_time_point & (df["TEST_NAME_ABBREVIATION"] != "NA")
+        df.loc[named, "TEST_NAME_ABBREVIATION"] = df.loc[named, "TEST_NAME_ABBREVIATION"] + suffix.loc[named[named].index]
+        numeric = numeric.where(~is_time_point, tp_numeric)
+        trailing_candidate = trailing_candidate.where(~is_time_point, tp_unit)
+
     is_bare_number = numeric.notna() & (trailing_candidate == "NA")
     is_number_plus_unit = numeric.notna() & trailing_candidate.isin(valid_units)
     can_extract = is_bare_number | is_number_plus_unit
 
-    is_missing = df[value_col] == "NA"
     is_extracted = is_missing & can_extract
 
     df["IS_VALUE_EXTRACTED"] = np.where(is_extracted, "1", "0")
