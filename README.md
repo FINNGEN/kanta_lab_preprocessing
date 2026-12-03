@@ -77,6 +77,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `harmonization_omop::MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_HARMONIZED` | Target unit of the harmonized value | UCUM, as in the harmonisation table (e.g. `g/L`, `10*9/L`, `mm[Hg]`, `1` for INR, pH and specific gravity). |
 | `harmonization_omop::IS_UNIT_VALID` | NA | Whether the harmonisation table can convert the unit | The units of its APPROVED rows with a conversion, built when the table is loaded. |
 | `harmonization_omop::OMOP_ID` | `OMOP_CONCEPT_ID` | OMOP concept of the test | Looked up by test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). `0`: in the table but not APPROVED (NOT-APPROVED, IGNORE, ERROR); `NA`: not in the table. |
+| `harmonization_omop::OMOP_NAME` | `OMOP_CONCEPT_NAME` | Name of the OMOP concept | The table's `concept_name`, APPROVED rows only (`NA` otherwise). |
 | `harmonization_omop::OMOP_QUANTITY` | `OMOP_QUANTITY` | Quantity of the OMOP mapping | The LOINC property (`has_property`), e.g. substance concentration, mass fraction. |
 | `harmonization_omop::MAPPING_STATUS` | NA | Status of the row's mapping | The table's `mapping_status`: APPROVED, NOT-APPROVED, IGNORE or `ERROR:<reason>`. |
 | `harmonization_omop::GROUP_CONCEPT_ID` | `GROUP_CONCEPT_ID` | LOINC group(s) of the OMOP concept | From the harmonisation table, APPROVED rows only; `;`-joined when the concept is in several groups. |
@@ -281,7 +282,7 @@ earlier release:
   `inr`, `ratio`);
 - units read from free text come from the table and the run's own unit column (>= 100 records, no bare numbers)
   instead of UNITSfi, so a few rare spellings are no longer extracted and some new ones are;
-- new release columns `GROUP_CONCEPT_ID` and `GROUP_CONCEPT_NAME`.
+- new release columns `OMOP_CONCEPT_NAME`, `GROUP_CONCEPT_ID` and `GROUP_CONCEPT_NAME`.
 
 ## [OUTCOME](/src/kanta/engine/filters/outcome.py)
 - `OUTCOME_POS_EXTRACTED`: free texts containing `pos`/`neg`, mapped by hand to 1/0 ([table](/src/kanta/engine/data/negpos_mapping.tsv))

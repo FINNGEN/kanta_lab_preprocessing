@@ -15,6 +15,7 @@
     "MEASUREMENT_VALUE_HARMONIZED": null,
     "MEASUREMENT_UNIT_HARMONIZED": null,
     "OMOP_CONCEPT_ID": null,
+    "OMOP_CONCEPT_NAME": null,
     "OMOP_QUANTITY": null,
     "GROUP_CONCEPT_ID": null,
     "GROUP_CONCEPT_NAME": null,

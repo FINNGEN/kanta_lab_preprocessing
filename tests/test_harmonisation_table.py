@@ -126,6 +126,8 @@ def test_harmonise_rows(harm_file):
                                               "NA", "g/l", "g/l"]
     assert o["harmonization_omop::OMOP_ID"].tolist() == ["3000963", "3009542", "3020564", "3025059", "3004410",
                                                          "3027946", "0", "0", "3000963", "NA", "3000963"]
+    assert o["harmonization_omop::OMOP_NAME"].tolist()[:2] == ["concept 3000963", "concept 3009542"]
+    assert o["harmonization_omop::OMOP_NAME"].tolist()[6:10] == ["NA", "NA", "concept 3000963", "NA"]
     assert o["harmonization_omop::MAPPING_STATUS"].tolist()[6:8] == ["NOT-APPROVED", "ERROR:MissingConversion"]
     # vocabulary and LOINC group(s): APPROVED rows only, ";"-joined as in the table
     assert o["harmonization_omop::GROUP_CONCEPT_ID"].tolist() == ["93000963", "93009542", "93020564", "93025059", "91;92",

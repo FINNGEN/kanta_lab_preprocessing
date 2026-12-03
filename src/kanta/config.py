@@ -87,6 +87,7 @@ OUTPUT_COLUMNS = {
     "harmonization_omop::MEASUREMENT_UNIT": (True, "MEASUREMENT_UNIT_HARMONIZED", "string"),
     "harmonization_omop::IS_UNIT_VALID": (False, "IS_UNIT_VALID", "Int8"),
     "harmonization_omop::OMOP_ID": (True, "OMOP_CONCEPT_ID", "string"),
+    "harmonization_omop::OMOP_NAME": (True, "OMOP_CONCEPT_NAME", "string"),
     "harmonization_omop::OMOP_QUANTITY": (True, "OMOP_QUANTITY", "string"),
     "harmonization_omop::MAPPING_STATUS": (False, "MAPPING_STATUS", "string"),
     # the concept's LOINC group(s) from the harmonisation table, ";"-joined when several; APPROVED rows only

@@ -544,6 +544,7 @@ def get_harmonisation_lookup(verbose: bool = False) -> pd.DataFrame:
       UNIT                                    the fixed unit (any status)
       harmonization_omop::MAPPING_STATUS      as in the table
       harmonization_omop::OMOP_ID             concept_id if APPROVED, else "0"
+      harmonization_omop::OMOP_NAME           concept_name if APPROVED, else "NA"
       harmonization_omop::OMOP_QUANTITY       has_property
       harmonization_omop::VOCABULARY_ID       vocabulary_id (LOINC, SNOMED) if APPROVED, else "NA"
       harmonization_omop::GROUP_CONCEPT_ID    group_concept_id (LOINC group(s), ";"-joined) if APPROVED, else "NA"
@@ -560,6 +561,7 @@ def get_harmonisation_lookup(verbose: bool = False) -> pd.DataFrame:
             "UNIT": t["UNIT"],
             "harmonization_omop::MAPPING_STATUS": t["mapping_status"],
             "harmonization_omop::OMOP_ID": t["concept_id"].where(approved, "0"),
+            "harmonization_omop::OMOP_NAME": t["concept_name"].where(approved, "NA"),
             "harmonization_omop::OMOP_QUANTITY": t["has_property"],
             "harmonization_omop::VOCABULARY_ID": t["vocabulary_id"].where(approved, "NA"),
             "harmonization_omop::GROUP_CONCEPT_ID": t["group_concept_id"].where(approved, "NA"),

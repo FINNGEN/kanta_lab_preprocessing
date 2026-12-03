@@ -186,7 +186,7 @@ def harmonise(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
        mapping status (the unit before it stays in cleaned-post-inj::MEASUREMENT_UNIT). E.g. b-hkr "osuus" -> "ratio",
        p-krea "mmol/l" -> "umol/l", -cdt "NA" -> "mg/l".
     2. mapping: harmonization_omop::OMOP_ID (the concept if APPROVED, "0" if matched but not approved, "NA" if
-       no row), OMOP_QUANTITY, MAPPING_STATUS, and for APPROVED rows the concept's VOCABULARY_ID and LOINC group(s)
+       no row), OMOP_QUANTITY, MAPPING_STATUS, and for APPROVED rows the concept's OMOP_NAME, VOCABULARY_ID and LOINC group(s)
        GROUP_CONCEPT_ID / GROUP_CONCEPT_NAME (";"-joined when several).
     3. conversion (APPROVED rows with a CONVERSION): harmonization_omop::MEASUREMENT_UNIT and
        harmonization_omop::MEASUREMENT_VALUE = value x factor, or the formula in X (rounded to 2 decimals).
@@ -208,7 +208,7 @@ def harmonise(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     df.loc[fix_idx, "MEASUREMENT_UNIT"] = matched.loc[fix_idx, "UNIT"]
 
     # 2. mapping
-    for col in ("harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_QUANTITY",
+    for col in ("harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_NAME", "harmonization_omop::OMOP_QUANTITY",
                 "harmonization_omop::MAPPING_STATUS", "harmonization_omop::VOCABULARY_ID",
                 "harmonization_omop::GROUP_CONCEPT_ID", "harmonization_omop::GROUP_CONCEPT_NAME",
                 "harmonization_omop::MEASUREMENT_UNIT"):
