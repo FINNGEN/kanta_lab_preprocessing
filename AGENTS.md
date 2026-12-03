@@ -24,7 +24,7 @@ for that work, and go back to these rules afterwards.
 - Make scripts easy to check remotely: `--help`, a default input, clear log lines and counts, and a `--test` /
   small-input path.
 - Each engine run writes a folder `<prefix>_<YYYY_MM_DD>/` with the main output `<same>.parquet` and, next to it,
-  `_RELEASE`, `_abbr`, `_unit`, `_errors` parquets and summary TSVs. Scripts default to the latest run.
+  the `_RELEASE` and `_errors` parquets, `_unit_lookup.tsv` and summary TSVs. Scripts default to the latest run.
 - Quick queries: `clickhouse local -q "…"` (README, "Quick queries"). Scripts in the repo use duckdb.
 
 ## Testing
