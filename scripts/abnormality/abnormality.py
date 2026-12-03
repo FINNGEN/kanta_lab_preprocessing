@@ -7,16 +7,7 @@ import numpy as np
 import duckdb
 from tqdm import tqdm
 
-from kanta import config
-
-# The engine's own Usagi mapping table.
-DEFAULT_MAP = config.USAGI_MAPPING_FILE
-
-def load_omop_names(map_file):
-    """OMOP_ID -> concept name from the Usagi mapping table (LABfi.tsv)."""
-    df = pd.read_csv(map_file, sep='\t', dtype=str, keep_default_na=False,
-                     usecols=['harmonization_omop::OMOP_ID', 'harmonization_omop::OMOP_NAME'])
-    return dict(zip(df['harmonization_omop::OMOP_ID'], df['harmonization_omop::OMOP_NAME']))
+from kanta.engine import reference_data
 
 def get_high_low_percentiles(df, percentile=5):
     high_keys, low_keys = ['H', 'HH'], ['L', 'LL']
@@ -92,7 +83,7 @@ def select_threshold(entries, thresholds):
 
 def main(args):
     # Get dynamic system configuration
-    omop_names = load_omop_names(args.map)
+    omop_names = reference_data.concept_names(args.map)
     threads, memory_limit_gb = get_system_config()
     print(f"System detected: {psutil.cpu_count()} CPUs, {psutil.virtual_memory().total / (1024**3):.1f}GB RAM")
     print(f"Allocating: {threads} threads, {memory_limit_gb}GB memory")
@@ -293,7 +284,7 @@ if __name__ == "__main__":
                         help="Max rows per batch in millions (default: 10M)")
     parser.add_argument('--thresholds', default=[0.9, 0.95, 0.99], nargs='*', type=float,
                         help="Thresholds for estimation (default: 0.9 0.95 0.99)")
-    parser.add_argument('--map', default=DEFAULT_MAP,
-                        help="Usagi mapping table for OMOP concept names (default: %(default)s)")
+    parser.add_argument('--map', default=None,
+                        help="harmonisationTable.tsv for OMOP concept names (default: the engine's harmonisation table)")
     parser.add_argument("--test", action='store_true', help="Run in test mode with limited IDs")
     main(parser.parse_args())

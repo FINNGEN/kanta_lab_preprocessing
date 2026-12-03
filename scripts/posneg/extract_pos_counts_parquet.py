@@ -30,9 +30,9 @@ import polars as pl
 DEFAULT_TEST_LINES = 1_000_000
 
 from kanta import config
+from kanta.engine import reference_data
 
 # The engine's own reference tables.
-DEFAULT_MAP = config.USAGI_MAPPING_FILE
 DEFAULT_PN_ORIG = config.POSNEG_MAP_FILE
 DEFAULT_PLUS_ORIG = config.PLUS_AB_MAP_FILE
 
@@ -134,20 +134,12 @@ def apply_reconciliation(new_df, ref_path, join_cols):
 
 
 def load_omop_names(map_file):
-    """OMOP_ID -> concept name, from the Usagi mapping table (LABfi.tsv)."""
-    omop_map = {}
-    if map_file and os.path.exists(map_file):
-        try:
-            m_df = pd.read_csv(
-                map_file,
-                sep='\t',
-                usecols=['harmonization_omop::OMOP_ID', 'harmonization_omop::OMOP_NAME'],
-                dtype=str,
-            )
-            omop_map = dict(zip(m_df['harmonization_omop::OMOP_ID'], m_df['harmonization_omop::OMOP_NAME']))
-        except Exception as e:
-            print(f"Warning: Could not read map file: {e}")
-    return omop_map
+    """OMOP_ID -> concept name, from the harmonisation table (the engine's, or map_file: a harmonisationTable.tsv)."""
+    try:
+        return reference_data.concept_names(map_file)
+    except Exception as e:
+        print(f"Warning: Could not read concept names: {e}")
+        return {}
 
 
 def scan_input(input_file, test_lines=None):
@@ -228,8 +220,8 @@ def process_data(input_file, map_file, pn_orig=None, plus_orig=None, test_lines=
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("input", help="Engine main output parquet (needs MEASUREMENT_FREE_TEXT)")
-    parser.add_argument("--map", default=DEFAULT_MAP,
-                        help="Usagi mapping table for OMOP concept names (default: %(default)s)")
+    parser.add_argument("--map", default=None,
+                        help="harmonisationTable.tsv for OMOP concept names (default: the engine's harmonisation table)")
     parser.add_argument("--pn_orig", default=DEFAULT_PN_ORIG,
                         help="Existing pos/neg table to compare against (default: %(default)s)")
     parser.add_argument("--plus_orig", default=DEFAULT_PLUS_ORIG,

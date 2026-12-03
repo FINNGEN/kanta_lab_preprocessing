@@ -120,17 +120,13 @@ import matplotlib.pyplot as plt  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sp_qc as S  # noqa: E402  (row cache, people sketches, publish_tsv)
 
-try:
-    from kanta import config
-    DATA_DIR = Path(config.DATA_DIR)
-except ImportError:  # outside the kanta env: the repo's data folder
-    DATA_DIR = Path(__file__).resolve().parents[2] / "src" / "kanta" / "engine" / "data"
+DATA_DIR = Path(__file__).resolve().parents[2] / "src" / "kanta" / "engine" / "data"
 
 BIN = 0.01  # log10 width of the value bins in the cached groups
 HBIN = 0.05  # log10 width of the offset histograms
 XLIM = 3.5  # offsets drawn within +- this (log10); beyond, piled at the edge
 CACHE_VERSION = "g2"  # groups: from the shared row cache, with people sketches
-TABLES_VERSION = "t2"
+TABLES_VERSION = "t3"  # t3: canonical strata rows gated on their own people (a stratum's slice of shown groups)
 OUTCOMES_VERSION = "o4"  # where the results are (sp_qc.outcome_counts), gated; o2: + per test name; o3: + TEST_OUTCOME
 #                           classes; o4: the classes per location class
 OUT_TOP = 12  # outcome texts drawn by name; the rest pooled as "other texts"
@@ -183,41 +179,50 @@ def log(msg):
 
 
 # ---------------------------------------------------------------------------
-# Reference tables (read straight from the files: no network refresh)
+# Reference tables: the harmonisation table (S.harmonisation_table: the engine's local snapshot, which each engine run
+# refreshes, or --harmonisation-table; read with plain pandas, no kanta import, no network refresh)
 # ---------------------------------------------------------------------------
 
-def concept_info(omop_id, names_file, counts_file):
-    name, quantity, target = None, None, None
-    if Path(names_file).exists():
-        df = pd.read_csv(names_file, sep="\t", dtype=str,
-                         usecols=["harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_NAME"])
-        hit = df[df["harmonization_omop::OMOP_ID"] == str(omop_id)]
-        name = hit["harmonization_omop::OMOP_NAME"].iloc[0] if len(hit) else None
-    if Path(counts_file).exists():
-        df = pd.read_csv(counts_file, sep="\t", dtype=str)
-        hit = df[df["harmonization_omop::OMOP_ID"] == str(omop_id)]
-        if len(hit):
-            quantity = hit["harmonization_omop::OMOP_QUANTITY"].iloc[0]
-            target = hit["harmonization_omop::MEASUREMENT_UNIT"].iloc[0]
-    # an empty cell (e.g. a presence test without a unit) is NaN, which is truthy: None instead
-    clean = lambda x: x if isinstance(x, str) and x.strip() and x.strip().upper() != "NA" else None  # noqa: E731
-    return clean(name), clean(quantity), clean(target)
+_INFO = {}
 
 
-def candidate_units(conversion_file, omop_id, quantity, target):
-    """unit -> log10 conversion factor into the concept's harmonized unit, from the conversion table."""
-    if not (quantity and target and Path(conversion_file).exists()):
+def _clean(x):
+    return x if isinstance(x, str) and x.strip() and x.strip().upper() != "NA" else None
+
+
+def concept_info(omop_id, table_file=None):
+    """(name, quantity, harmonized unit) of a concept from the harmonisation table: its APPROVED rows (the name and
+    property of any row when it has none; then no harmonized unit). None where unknown."""
+    t = S.harmonisation_table(table_file)
+    if table_file not in _INFO:  # per concept of the APPROVED rows: name, property, the most common harmonised unit
+        a = t[(t["mapping_status"] == "APPROVED") & (t["concept_id"] != "NA")]
+        units = a[a["HARMONISED_UNIT"] != "NA"].groupby("concept_id")["HARMONISED_UNIT"].agg(
+            lambda u: u.value_counts().index[0])
+        _INFO[table_file] = a.groupby("concept_id")[["concept_name", "has_property"]].first().join(units).fillna("NA")
+    info, o = _INFO[table_file], str(omop_id)
+    if o in info.index:
+        r = info.loc[o]
+        return _clean(r["concept_name"]), _clean(r["has_property"]), _clean(r["HARMONISED_UNIT"])
+    hit = t[t["concept_id"] == o]
+    return (_clean(hit["concept_name"].iloc[0]), _clean(hit["has_property"].iloc[0]), None) if len(hit) else (None,) * 3
+
+
+def candidate_units(omop_id, quantity, target, table_file=None):
+    """unit -> log10 conversion factor into the concept's harmonized unit, from the harmonisation table's APPROVED
+    rows with a numeric factor into that unit: every concept of the same property (quantity), the concept's own rows
+    winning over the others for the same unit (as the old quantity-wide conversion table with its per-concept
+    rules). A unit with different factors across concepts takes the most common one."""
+    if not (quantity and target):
         return {}
-    df = pd.read_csv(conversion_file, sep="\t", dtype=str).fillna("")
-    df = df[(df["harmonization_omop::OMOP_QUANTITY"] == quantity) & (df["TO_MEASUREMENT_UNIT"] == target)]
-    # as the engine (reference_data.get_conversion_table): a restricted rule applies only to that exact OMOP id, and
-    # wins over a general one for the same unit (sorted last, so it overwrites it in the dict below)
-    only = df["ONLY_TO_OMOP_CONCEPTS"].str.strip()
-    df = df[(only == "") | (only == str(omop_id))]
-    df = df.assign(_specific=only.loc[df.index] != "").sort_values("_specific")
-    f = pd.to_numeric(df["CONVERSION"], errors="coerce")
-    df = df[f > 0].assign(lf=np.log10(f[f > 0]))
-    return dict(zip(df["MEASUREMENT_UNIT"], df["lf"]))
+    t = S.harmonisation_table(table_file)
+    r = t[(t["mapping_status"] == "APPROVED") & (t["HARMONISED_UNIT"] == target) & (t["UNIT"] != "NA")]
+    f = pd.to_numeric(r["CONVERSION"], errors="coerce")
+    r = r[f > 0].assign(f=f[f > 0])
+    out = {}
+    for rows in (r[r["has_property"] == quantity], r[r["concept_id"] == str(omop_id)]):
+        for unit, g in rows.groupby("UNIT"):
+            out[unit] = float(np.log10(g["f"].mode().iloc[0]))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -483,14 +488,28 @@ def ks_tests(g, args):
 
 def canonical_table(g, canon):
     """The canonical range per stratum, shown when the stratum's base rows cover >= MIN_N people; `rows` counts the
-    base rows of shown groups only (like every other count)."""
-    out = []
+    base rows of shown groups only (like every other count), and is itself shown only when those rows cover nobody or
+    >= MIN_N people (a group shown overall can have a 1-person slice in one sex x age stratum). The 'all' rows are
+    hidden too when 'all' less the shown strata would leave 1 to MIN_N - 1 people (no back-calculation)."""
+    out, shown_sets = [], {}
     for r in canon.itertuples():
         b = g[g["base"]] if r.sex == "all" else g[g["base"] & (g["sex"] == r.sex) & (g["age"] == r.age)]
         ok = npeople(b["p"]) >= S.MIN_N
-        out.append({"sex": r.sex, "age": r.age, "rows": str(int(b.loc[b["shown"], "n"].sum())) if ok else BELOW,
+        sb = b[b["shown"].astype(bool)]
+        n_sb = int(sb["n"].sum())
+        rows_ok = ok and (n_sb == 0 or npeople(sb["p"]) >= S.MIN_N)
+        if rows_ok and r.sex != "all":
+            shown_sets[(r.sex, r.age)] = set(sb.index)
+        out.append({"sex": r.sex, "age": r.age, "rows": str(n_sb) if rows_ok else BELOW,
                     "lower": r.lower if ok else np.nan, "upper": r.upper if ok else np.nan, "use": bool(r.use and ok)})
-    return pd.DataFrame(out)
+    out = pd.DataFrame(out)
+    allr = out.index[(out["sex"] == "all") & (out["rows"] != BELOW)]
+    if len(allr):  # 'all' less the shown strata: nobody or >= MIN_N people, else 'all' is hidden too
+        sb = g[g["base"] & g["shown"].astype(bool)]
+        rest = sb.drop(index=[i for ix in shown_sets.values() for i in ix if i in sb.index])
+        if int(rest["n"].sum()) > 0 and npeople(rest["p"]) < S.MIN_N:
+            out.loc[allr, "rows"] = BELOW
+    return out
 
 
 def offsets_table(g, keep):
@@ -1147,21 +1166,20 @@ def build_parser():
     p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows (all rows, "
                    "with a number or not)")
     p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
-    p.add_argument("--input", type=Path, default=S.latest_engine_output(),
-                   help=f"Engine output (or release) parquet (default: the most recent run in {S.ENGINE_DIR}, "
-                        f"now %(default)s)")
-    p.add_argument("--out-dir", type=Path, default=Path("/mnt/disks/data/kanta/qc/omop"),
-                   help="Report folder (sp_qc.py writes next to it, in qc/sp)")
-    p.add_argument("--cache", type=Path, default=S.CACHE,
-                   help="sp_qc.py's cache: the rows (rows_<input>/, shared) and this script's groups and tables (audit/)")
+    p.add_argument("--input", type=Path, default=None,
+                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(S.ENGINE_DIR) + (f" (now {S.latest_engine_output()})" if S.latest_engine_output() else ""))
+    S.add_run_dir_arg(p)
+    p.add_argument("--out-dir", type=Path, default=None,
+                   help="Report folder (default: <run dir>/omop; sp_qc.py writes next to it, in <run dir>/sp)")
+    p.add_argument("--cache", type=Path, default=None,
+                   help="sp_qc.py's cache: the rows (rows_<input>/, shared) and this script's groups and tables (audit/) "
+                        "(default: <run dir>/cache)")
     p.add_argument("--extract-batch", type=int, default=40, help="OMOPs extracted per pass over the input")
     p.add_argument("--force", action="store_true", help="Rebuild the groups and tables (not the shared rows)")
     p.add_argument("--plots-only", action="store_true", help="Redraw the figures from the cached tables")
-    p.add_argument("--names", type=Path, default=DATA_DIR / "LABfi.tsv", help="Usagi mapping (concept names)")
-    p.add_argument("--harmonization-counts", type=Path, default=DATA_DIR / "harmonization_counts.tsv",
-                   help="OMOP_ID -> quantity and harmonized unit")
-    p.add_argument("--conversion", type=Path, default=DATA_DIR / "quantity_source_unit_conversion.tsv",
-                   help="Unit conversion table (candidate units for the suggestions)")
+    p.add_argument("--harmonisation-table", type=Path, default=None,
+                   help="harmonisationTable.tsv: concept names, quantity, harmonized unit and the candidate units for the "
+                        "suggestions (default: the engine's local snapshot, refreshed by each engine run); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities, no suggestions")
     p.add_argument("--shift", type=float, default=3.0,
                    help="Checks 2 and 3: at least this factor off counts as off scale (floor of the tolerance)")
     p.add_argument("--far", type=float, default=3.0,
@@ -1190,7 +1208,7 @@ def build_parser():
 
 
 def audit_one(omop, rows, args, con, outcomes=(None, None)):
-    name, quantity, target = concept_info(omop, args.names, args.harmonization_counts)
+    name, quantity, target = concept_info(omop, args.harmonisation_table)
     title = f"OMOP {omop}" + (f" — {name}" if name else "") + ": injection / harmonization audit with reference ranges"
     stem = args.out_dir / f"omop_{omop}_ref_audit"
     cdir = args.cache / "audit" / f"omop={omop}"
@@ -1231,7 +1249,7 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
     if not target:  # not in the harmonization table: the input's most common harmonized unit
         hu = g[g["h_unit"] != "NA"].groupby("h_unit")["n"].sum()
         target = hu.idxmax() if len(hu) else None
-    cands = candidate_units(args.conversion, omop, quantity, target)
+    cands = candidate_units(omop, quantity, target, args.harmonisation_table)
     log(f"OMOP {omop} ({name or 'name not found'}): {quantity} in {target}; candidate units {cands}")
     try:
         with S.STAGES("tables (analysis, gating)"):
@@ -1251,6 +1269,7 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
 
 def main():
     args = build_parser().parse_args()
+    S.resolve_run_dir(args, {"out_dir": "audit", "cache": "cache"})
     prof = S.start_profile(args)
     S.MIN_N = args.min_n
     omops = ([args.omop_id] if args.omop_id else []) + [x for o in args.omop for x in o.split(",") if x.strip()]
@@ -1262,12 +1281,12 @@ def main():
         raise SystemExit(f"Not an OMOP id: {', '.join(bad)}")
     if args.input is None:
         raise SystemExit(f"No engine output found in {S.ENGINE_DIR}: pass --input <engine_output>.parquet")
+    log(f"input: {Path(args.input).resolve()}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    (args.cache / "duckdb").mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
     con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{args.cache / 'duckdb'}'")
+    con.sql(f"set temp_directory = '{S.spill_dir(args.cache, 'audit')}'")
     con.sql("set preserve_insertion_order = false")
     log(f"Input: {args.input}")
     # the shared row cache (sp_qc.py's): --force here rebuilds this script's groups and tables, not the rows

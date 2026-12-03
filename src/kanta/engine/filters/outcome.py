@@ -1,9 +1,9 @@
-import re
 
 import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
+from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
 def extract_positive(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
@@ -22,7 +22,8 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     out-of-range results into extracted::TEST_OUTCOME_TEXT ("NA" if nothing is extracted).
 
     Only text containing config.STATUS_INDICATORS ("<", ">", "yli"/"alle") is considered; the
-    unit is cleaned the same way MEASUREMENT_UNIT is and kept only if Usagi-recognized.
+    unit is cleaned the same way MEASUREMENT_UNIT is (normalize_unit_candidate) and kept only if it is a known unit
+    (reference_data.get_known_units(), as extract_measurement).
     """
     ft_col = "MEASUREMENT_FREE_TEXT"
     col = "extracted::TEST_OUTCOME_TEXT"
@@ -46,7 +47,9 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
         status_text = status_text.str.replace(indicator, indicator + " ", regex=True)
     status_text = status_text.str.replace(r"\s+", " ", regex=True)
 
-    parts = status_text.str.split(" ", expand=True, n=4).reindex(columns=[0, 1, 2, 3])
+    # reindex adds the columns a short split didn't produce as all-NaN float64; make them strings so mapped units
+    # can be written back (a chunk whose texts are all "<5"-style, with no unit token, used to crash below)
+    parts = status_text.str.split(" ", expand=True, n=4).reindex(columns=[0, 1, 2, 3]).astype(object)
     parts.columns = ["comp", "value", "unit", "extra"]
     if parts.empty:
         if verbose:
@@ -59,22 +62,19 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     trimmed_value = parts["value"].str.replace(r"0+$", "", regex=True).str.replace(r"\.$", "", regex=True)
     parts["value"] = parts["value"].where(~has_dot, trimmed_value)
 
-    strip_pattern = "(" + "|".join(re.escape(char) for char in config.UNIT_STRIP_CHARS) + ")"
-    parts["unit"] = parts["unit"].replace(strip_pattern, "", regex=True)
-    unit_map = reference_data.get_unit_map()
-    is_mapped = parts["unit"].isin(unit_map)
-    parts.loc[is_mapped, "unit"] = parts.loc[is_mapped, "unit"].map(unit_map)
+    has_unit = parts["unit"].notna()
+    parts.loc[has_unit, "unit"] = normalize_unit_candidate(parts.loc[has_unit, "unit"].astype(str)).values
 
-    usagi_units = reference_data.get_usagi_units()
+    valid_units = reference_data.get_known_units()
     # parts["value"] stays Arrow-backed (string[pyarrow]) through str.split(expand=True), so
     # .notna() on the raw pd.to_numeric() result would wrongly admit a non-numeric token that
     # happens to coerce to a NaN value (pyarrow's validity bitmap still marks it "not null") --
-    # see the same fix/reasoning in harmonization.py's unit_harmonization.
+    # see the same fix/reasoning in harmonization.py's harmonise().
     is_numeric_value = pd.to_numeric(parts["value"], errors="coerce").astype("float64").notna()
     is_valid = (
         parts["comp"].isin(["<", ">"])
         & is_numeric_value
-        & (parts["unit"].isin(usagi_units) | parts["unit"].isna())
+        & (parts["unit"].isin(valid_units) | parts["unit"].isna())
     )
 
     extracted_idx = parts.index[is_valid]

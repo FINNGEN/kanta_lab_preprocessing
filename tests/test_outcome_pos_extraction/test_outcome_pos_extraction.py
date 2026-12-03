@@ -14,7 +14,7 @@ from tests import (
 # result is very unlikely to change when the tables get curated:
 # - negpos_mapping.tsv: free text "NEGAT" -> IS_POS 0
 # - kanta_plusplus_abnormality.tsv: "+" on OMOP 3011397 (Hemoglobin [Presence] in Urine by Test
-#   strip, reached via the APPROVED u-hb-o mapping in LABfi.tsv) -> IS_POS 1
+#   strip, reached via the APPROVED u-hb-o mapping in harmonisationTable.tsv) -> IS_POS 1
 # plus a control: "+" on an unmapped test must NOT match, since the plus table is keyed on the
 # (free text, OMOP_ID) pair.
 MOCK_MAIN = [

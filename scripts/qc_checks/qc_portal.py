@@ -29,6 +29,9 @@ It only collects: the concepts are those you ran sp_qc.py and / or omop_ref_audi
                              the tables, the lab x year heatmap from embedded data), the concept's labs; omop/<id>/
                              holds the copied reports (PDF, TSV) and the concept's TSVs
             omops.tsv        the landing table
+            group/<id>.html  a LOINC group of >= 2 concepts: its concepts side by side, results per year by concept,
+                             their test names x units (from --tables/groups/, built in the tables stage from the
+                             members' cached rows, gated against the concept pages and the other groups)
 
 Privacy (a hard condition, as in sp_qc.py): every published number covers >= 5 people.
   - Every table is gated when it is built: counts of >= 5 people, shares whose part and rest are each none or
@@ -64,9 +67,7 @@ import omop_ref_audit as A  # noqa: E402  (concept info, verdicts)
 MIN_N = 5  # fixed: every published number covers >= 5 people
 BELOW = S.BELOW
 S.MIN_N = MIN_N
-TABLES = Path("/mnt/disks/data/kanta/qc/portal_tables")
-SITE = Path("/mnt/disks/data/kanta/qc/portal")
-VERSION = "p17"  # p17: finer value histogram (0.0005-log10 bins, ~60 bars)
+VERSION = "p26"  # p26: reference limits rounded to significant digits (tiny harmonized ones were 0); p25: composition cells pooled in a fixed order (shared with the LOINC group pages); p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram; p22: heaped bars sized to their position; p23: small end clusters noted, not drawn; p24: names without the kanta package
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -238,16 +239,42 @@ def gated_quantiles(d, qs=QS):
 HIST_BIN = 0.0005  # log10 width of the value histogram's counting bins (~0.1%: fine enough for narrow concepts, e.g. MCH)
 
 
+HIST_GAP = 0.3  # log10: values further apart than this form separate clusters (e.g. ratio values labelled %)
+HIST_HEAP = 0.8  # within a cluster: when the busiest bins holding this share of its rows are fewer than...
+HIST_HEAPED = 0.5  # ... this share of its bins, its values are heaped (reported in fixed steps, e.g. whole %)
+HIST_MINOR = 1.0  # % of the rows: a value cluster at either end holding less than this is not drawn, only noted (it
+#                    would stretch the axis, e.g. hematocrit as a ratio labelled %)
+HIST_TAIL = 0.5  # % of the rows: a thin tail at either end holding less, over >= 1/4 of the axis, is noted, not drawn
+
+
+def hist_clusters(mid, base=HIST_BIN):
+    """The value clusters of a concept (mid: counting bins b, n inside the drawable range), split at gaps wider than
+    HIST_GAP, each as (b array, heaped step or None): the step (on the linear scale) when its values are heaped, i.e. a
+    few bins hold most of its rows and the rest sit thinly in between (whole %, ratios x 100, whole mmol/l)."""
+    b, n = mid["b"].to_numpy(), mid["n"].to_numpy()
+    out = []
+    for cb, cn in zip(np.split(b, np.flatnonzero(np.diff(b) > HIST_GAP / base) + 1),
+                      np.split(n, np.flatnonzero(np.diff(b) > HIST_GAP / base) + 1)):
+        seen = cb[cn >= 0.002 * cn.max()]
+        order = np.argsort(-cn, kind="stable")
+        top = np.sort(cb[order[: int(np.searchsorted(np.cumsum(cn[order]), HIST_HEAP * cn.sum())) + 1]])
+        step = None
+        if len(top) >= 3 and len(top) < HIST_HEAPED * len(seen):
+            vals = 10 ** (top * base)
+            step = float(np.median(np.diff(vals)))  # the heaped values' spacing, e.g. 1 (%)
+        out.append((cb, step))
+    return out
+
+
 def value_hist(vb, n_bins=60, base=HIST_BIN):
-    """The concept's histogram of harmonized values (vb: bins b of `base` log10 width, n, p sketches; extra key columns
-    summed over), over the middle 99% of the rows (0.5-99.5%, within the bins with >= MIN_N people beyond; the rows
-    outside pile into the edge bars, so a few gross unit errors don't squeeze the rest into one bar). The bars follow
-    the values actually reported: the counting bins holding >= 0.2% of the busiest one's rows (most results come in
-    fixed steps, e.g. sodium in whole mmol/l, MCH to 0.1 pg, which equal widths on a log scale can't line up with),
-    grouped into about n_bins consecutive runs, the edges halfway between runs; so a concept with few distinct values
-    gets one bar per value and a continuous one nearly equal widths, without empty bars between reported values. Then
-    pooled with their neighbours until each bar covers >= MIN_N people (S.pool_adjacent, clip). lo / hi (harmonized
-    values) and share (% of the rows). Shares only. Empty when too few people."""
+    """The concept's histogram of harmonized values (vb: counting bins b of `base` log10 width, n, p sketches; extra key
+    columns summed over), within the bins with >= MIN_N people beyond (S.safe_bins) and the middle 99.8% of the rows
+    (a few gross errors pile into the edge bars). Bars of equal width, about sqrt(rows) of them (at most n_bins) over
+    the value clusters (hist_clusters: a distant one, e.g. ratio values labelled %, gets bars of its own where it is):
+    equal widths on the log scale, or, where the values are heaped (whole %, whole mmol/l), whole steps on the linear
+    scale centred on the reported values, so every bar holds the same number of them and no comb of full and empty bars
+    appears. Then pooled with their neighbours until each bar covers >= MIN_N people (S.pool_adjacent, clip). lo / hi
+    (harmonized values) and share (% of the rows). Shares only. Empty when too few people."""
     cols = ["lo", "hi", "share"]
     if vb.empty:
         return pd.DataFrame(columns=cols)
@@ -256,28 +283,75 @@ def value_hist(vb, n_bins=60, base=HIST_BIN):
     sb = S.safe_bins(c)
     if sb is None:
         return pd.DataFrame(columns=cols)
-    b_lo = max(sb[0], int(S.wq_hist(c["b"], c["n"], 0.005)))  # the middle 99%, within the safe bins
-    b_hi = min(sb[1], int(S.wq_hist(c["b"], c["n"], 0.995)))
+    b_lo = max(sb[0], int(S.wq_hist(c["b"], c["n"], 0.001)))  # the middle 99.8%, within the safe bins
+    b_hi = min(sb[1], int(S.wq_hist(c["b"], c["n"], 0.999)))
     if b_hi < b_lo:
         b_lo, b_hi = sb
-    mid = c[(c["b"] >= b_lo) & (c["b"] <= b_hi)]
-    lattice = mid.loc[mid["n"] >= 0.002 * mid["n"].max(), "b"].to_numpy()  # the values actually reported
-    if len(lattice) == 0:
-        lattice = np.array([b_lo, b_hi])
-    k = int(np.ceil(len(lattice) / n_bins))  # lattice values per bar
-    groups = [lattice[i:i + k] for i in range(0, len(lattice), k)]
-    inner = np.array([(g[-1] + h[0]) / 2 for g, h in zip(groups, groups[1:])])  # edges between runs, in bins
-    edges = np.concatenate([[min(b_lo, groups[0][0]) - 0.5], inner, [max(b_hi, groups[-1][-1]) + 0.5]])
-    c = c.assign(rb=np.searchsorted(inner, c["b"].to_numpy(), side="right"))  # tails into the edge bars
-    cells = c.groupby("rb", as_index=False)["n"].sum()
-    cells["p"] = S.merge_sketch(c, ["rb"]).reindex(cells["rb"]).to_numpy()
-    pools = S.pool_adjacent(cells, "rb", clip=True)
-    if pools.empty:
+    c = c.assign(b=c["b"].clip(b_lo, b_hi))  # the tails into the edge bars
+    c = c.groupby("b", as_index=False).agg(n=("n", "sum"), p=("p", lambda s: sorted({int(x) for v in s if S.has_ids(v)
+                                                                                       for x in v})[:S.SKETCH]))
+    clusters = hist_clusters(c, base)
+    # log10 width covered by values: the clusters' spans within the middle 99% of the rows (what the chart draws: a
+    # thin tail or a small distant cluster is noted, not drawn, so it must not make the drawn bars coarse)
+    q_lo, q_hi = S.wq_hist(c["b"], c["n"], 0.005), S.wq_hist(c["b"], c["n"], 0.995)
+    span = sum(max(0, min(cb[-1] + 1, q_hi) - max(cb[0], q_lo)) for cb, _ in clusters) * base
+    if span <= 0:
+        span = sum((cb[-1] - cb[0] + 1) for cb, _ in clusters) * base
+    target = max(min(n_bins, int(np.sqrt(c["n"].sum()))), 8)
+    width = max(span / target, base)  # log10 width of a bar
+    edges = []  # per cluster: bar edges as values
+    for cb, step in clusters:
+        v0, v1 = 10 ** ((cb[0] - 0.5) * base), 10 ** ((cb[-1] + 0.5) * base)
+        if step:  # whole steps, centred on the reported values: as many as make the bar ~`width` wide where it is
+            e = [(np.floor(v0 / step) + 0.5) * step]
+            while e[-1] < v1 and len(e) < 10_000:
+                e.append(e[-1] + step * max(1, round(e[-1] * (10 ** width - 1) / step)))
+            e = np.array(e)
+            gap = np.log10(e[1:] / np.maximum(e[:-1], 1e-300)).min() / 2 if len(e) > 1 else 0
+            e = e[(np.log10(np.maximum(e, 1e-300) / v0) > gap) & (np.log10(v1 / e) > gap)]  # inner edges only: no
+            e = np.concatenate([[v0], e, [v1]])  # sliver bar at either end, no edge at or below 0
+        else:  # equal widths on the log scale
+            k = max(1, int(np.ceil((np.log10(v1) - np.log10(v0)) / width)))
+            e = np.logspace(np.log10(v0), np.log10(v1), k + 1)
+        grow = (min(width, HIST_GAP) - np.log10(e[-1] / e[0])) / 2
+        if grow > 0:  # a cluster narrower than a bar (one heaped value, the clamped tail) is drawn one bar wide; at most
+            e = e.copy()  # HIST_GAP / 2 each side, so it never reaches the next cluster
+            e[0], e[-1] = e[0] / 10 ** grow, e[-1] * 10 ** grow
+        edges.append(e)
+    # every counting bin into the bar holding its value (bars numbered across clusters, in value order)
+    vals = 10 ** (c["b"].to_numpy() * base)
+    bar = np.zeros(len(c), dtype=int)
+    offset, lo_e, hi_e = 0, [], []
+    for (cb, _), e in zip(clusters, edges):
+        inside = (c["b"].to_numpy() >= cb[0]) & (c["b"].to_numpy() <= cb[-1])
+        bar[inside] = offset + np.clip(np.searchsorted(e, vals[inside], side="right") - 1, 0, len(e) - 2)
+        lo_e.extend(e[:-1]); hi_e.extend(e[1:])
+        offset += len(e) - 1
+    c = c.assign(rb=bar, cl=np.zeros(len(c), dtype=int))
+    for i, (cb, _) in enumerate(clusters):
+        c.loc[(c["b"] >= cb[0]) & (c["b"] <= cb[-1]), "cl"] = i
+    cells = c.groupby(["cl", "rb"], as_index=False)["n"].sum()
+    cells["p"] = S.merge_sketch(c, ["cl", "rb"]).reindex(pd.MultiIndex.from_frame(cells[["cl", "rb"]])).to_numpy()
+    # pooled within each cluster, so no bar spans the gap between two; a cluster of fewer than MIN_N people is counted in
+    # the nearest cluster's edge bar without widening it (as pool_adjacent's clip does with the extreme tails)
+    parts, orphan = [], []
+    for i in sorted(cells["cl"].unique()):
+        pools = S.pool_adjacent(cells[cells["cl"] == i], "rb", clip=True)
+        if pools.empty:
+            orphan.append((i, int(cells.loc[cells["cl"] == i, "n"].sum())))
+        else:
+            parts.append(pools.assign(cl=i))
+    if not parts:
         return pd.DataFrame(columns=cols)
-    lo = edges[pools["lo"].to_numpy().astype(int)]
-    hi = edges[pools["hi"].to_numpy().astype(int) + 1]
-    return pd.DataFrame({"lo": 10 ** (lo * base), "hi": 10 ** (hi * base),
-                         "share": (100 * pools["n"] / pools["n"].sum()).round(3).to_numpy()})
+    pools = pd.concat(parts, ignore_index=True)
+    for i, n in orphan:  # into the nearest shown cluster's facing edge bar
+        j = int((pools["cl"] - i).abs().idxmin())
+        k = pools.index[pools["cl"] == pools.loc[j, "cl"]]
+        pools.loc[k.min() if pools.loc[j, "cl"] > i else k.max(), "n"] += n
+    lo_e, hi_e = np.array(lo_e), np.array(hi_e)
+    lo = lo_e[pools["lo"].to_numpy().astype(int)]
+    hi = hi_e[pools["hi"].to_numpy().astype(int)]
+    return pd.DataFrame({"lo": lo, "hi": hi, "share": (100 * pools["n"] / pools["n"].sum()).round(3).to_numpy()})
 
 
 def age_hist(ag, width=5):
@@ -446,7 +520,7 @@ def outcome_only_tables(omop, args, files, ids, everyone, con):
     comp = pd.DataFrame({"test": tl["test"], "unit": "", "h_unit": "", "only": "outcomes"})
     spl = out.get("sp_locations")
     labs = int(((spl["year"] == "all") & (spl["sp"] != "all labs")).sum()) if spl is not None else 0
-    name, quantity, target = A.concept_info(omop, args.names, args.harmonization_counts)
+    name, quantity, target = A.concept_info(omop, args.harmonisation_table)
     kinds = sp_info(omop, files)
     dated = years[years["year_from"].notna()]
     summary = pd.DataFrame([{
@@ -460,6 +534,18 @@ def outcome_only_tables(omop, args, files, ids, everyone, con):
         "sp": any(k == "sp" for k, _ in files), "sp_flags": sum(kinds.values()) if kinds else 0,
         "sp_flag_kinds": ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1]))}])
     return {"summary": summary, "composition": comp, "years": years, **out}
+
+
+def gate_cells_comp(cells):
+    """One concept's composition cells (test, unit, h_unit, n, p sketch, people) -> sorted by rows (ties by the cell,
+    so the same cells always come out in the same order) with `shown`: >= MIN_N people, the rest pooled with secondary
+    suppression (the pool: none or >= MIN_N people). Concept and group pages gate a concept's cells through this same
+    function, so both pool exactly the same cells (else the two pools could be differenced)."""
+    cells = cells.fillna({"people": 0}).sort_values(["n", "test", "unit", "h_unit"], ascending=[False, True, True, True],
+                                                    kind="mergesort", ignore_index=True)
+    ok = np.array(cells["people"] >= MIN_N, dtype=bool)
+    cells["shown"] = S.suppress_group(cells[["n", "p"]], ok)
+    return cells
 
 
 def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
@@ -482,13 +568,9 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
     cells = sk(CELL, f"(select {X}, f from {R})")
     cp = q(f"select test, unit, h_unit, count(*) people from (select {X}, f from {R} where f is not null group by all) "
            f"group by all")
-    cells = cells.merge(cp, on=CELL, how="left").fillna({"people": 0}).sort_values("n", ascending=False,
-                                                                                    ignore_index=True)
-    ok = np.array(cells["people"] >= MIN_N, dtype=bool)
-    ok = S.suppress_group(cells[["n", "p"]], ok)  # the pool: none or >= MIN_N people
-    cells["shown"] = ok
+    cells = gate_cells_comp(cells.merge(cp, on=CELL, how="left"))
     ref = sk(CELL + ["has_ref"], f"(select {X}, (ref_low is not null or ref_high is not null) has_ref, f from {R})")
-    rmode = sk(CELL + ["lo", "hi"], f"(select {X}, round(ref_low, 4) lo, round(ref_high, 4) hi, f from {R} "
+    rmode = sk(CELL + ["lo", "hi"], f"(select {X}, {S.sig_round('ref_low', 4)} lo, {S.sig_round('ref_high', 4)} hi, f from {R} "
                                     f"where ref_low is not null or ref_high is not null)")
     ab = ", ".join(S.sql_str(x) for x in ABNORMAL)
     oc = sk(CELL + ["ab"], f"(select {X}, upper(outcome) in ({ab}) ab, f from {R} where outcome is not null)")
@@ -498,7 +580,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
     # the concept's histogram: finer bins than vb (narrow concepts span only a few 0.01-log10 bins)
     vf = sk(["b"], f"(select round(log10(v) / {HIST_BIN})::int b, f from {R} where v > 0)")
     # the concept's most common reference range on the harmonized scale (each limit x the row's harmonization factor)
-    hr = sk(["lo", "hi"], "(select round(ref_low * v / v_raw, 3) lo, round(ref_high * v / v_raw, 3) hi, f from "
+    hr = sk(["lo", "hi"], f"(select {S.sig_round('ref_low * v / v_raw', 4)} lo, {S.sig_round('ref_high * v / v_raw', 4)} hi, f from "
                           f"{R} where v > 0 and v_raw > 0 and (ref_low is not null or ref_high is not null))")
     a_cell, a_tests, a_flagged = audit_info(omop, files)
     out = []
@@ -556,7 +638,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
                  f"null group by all) group by sp having count(*) >= {MIN_N})")["n"].iloc[0])
     shown_c = comp[comp["people"].notna()]
     hu = shown_c.groupby("h_unit")["rows"].sum()
-    name, quantity, target = A.concept_info(omop, args.names, args.harmonization_counts)
+    name, quantity, target = A.concept_info(omop, args.harmonisation_table)
     kinds = sp_info(omop, files)
     dated_years = years[years["year_from"].notna()]
     summary = pd.DataFrame([{
@@ -957,6 +1039,8 @@ def _table_job(omop):
     want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": None if only else S.part_mtime(part),
             "everyone": everyone.get(omop),
             "input": str(Path(args.input).resolve()), "labs_mtime": labs_mtime,
+            "harmonisation_table": (lambda t: [str(t.resolve()), t.stat().st_mtime] if t.exists() else str(t))(
+                Path(args.harmonisation_table or S.HARMONISATION_TABLE)),
             "aux": {str(p): p.stat().st_mtime for p in [args.cache / "audit" / f"omop={omop}" / "tables.json",
                                                          args.cache / "audit" / f"omop={omop}" / "outcomes.json",
                                                          root / S.OUTCOMES_SP] +
@@ -992,11 +1076,10 @@ def stage_tables(args):
     log(f"Tables: {len(omops)} concept(s) with sp_qc / audit reports in {args.sp_dir} / {args.audit_dir}")
     if not omops:
         return []
-    (args.cache / "duckdb").mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
     con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{args.cache / 'duckdb'}'")
+    con.sql(f"set temp_directory = '{S.spill_dir(args.cache, 'portal')}'")
     con.sql("set preserve_insertion_order = false")
     root = args.cache / f"rows_{Path(args.input).stem}"
     ids = lab_tables(args, con)
@@ -1026,7 +1109,234 @@ def stage_tables(args):
             log(f"Tables: {len(g)} concept(s) left out: {why} (e.g. OMOP {', '.join(g['omop'].head(3))})")
     log(f"Tables: {len(kept)} concept(s) kept, {len(dropped)} left out" + (f" (list: {args.tables / 'left_out.tsv'})"
                                                                             if dropped else ""))
+    group_stage(args, con, root)
     return kept
+
+
+# ---------------------------------------------------------------------------
+# LOINC groups: the concepts' groups from the run's rows (GROUP_CONCEPT_ID); a page for each group of >= 2 published
+# concepts, its numbers from the members' cached rows (never from the published tables), gated so that nothing on it
+# can be differenced against the concept pages or the other groups' pages
+# ---------------------------------------------------------------------------
+
+GROUP_VERSION = "g2"  # the group tables' own cache version (with VERSION); g2: + where the results are, outcome classes
+GROUPS = "groups"  # --tables/groups/: group_map.tsv (published concept -> group), groups.tsv, <group id>/ (its tables)
+
+
+def group_short(name):
+    """A LOINC group name's first part ('Thyrotropin|Arbitrary Concentration|...' -> 'Thyrotropin')."""
+    return name.split("|", 1)[0].strip() if isinstance(name, str) else ""
+
+
+def published_concepts(args):
+    """The concepts whose tables were built (a left-out concept's folder has no summary.tsv)."""
+    return {d.name.split("_", 1)[1] for d in args.tables.glob("omop_*") if (d / "summary.tsv").exists()}
+
+
+def pool_members(cells, key):
+    """Rows per key x member (key, o, n, p sketch) -> pools of adjacent keys (sorted; rows without a key last) in which
+    each member's part is nobody or >= MIN_N people: a member's rows in a pool can't be worked out to cover 1-4 people
+    from its own page (whose pools differ) or from another group's page. A tail that doesn't make it joins the pools
+    before it. [(keys, {o: rows})]; [] when no pooling works (the key is then left out, not drawn)."""
+    have_none = cells[key].isna().any()
+    keys = sorted(cells.loc[cells[key].notna(), key].unique()) + ([None] if have_none else [])
+    by = {}
+    for k, o, n, p in zip(cells[key], cells["o"], cells["n"], cells["p"]):
+        by.setdefault(None if pd.isna(k) else k, []).append((o, int(n), p))
+    ok = lambda c: all(len(s) == 0 or len(s) >= MIN_N for s in c["ids"].values())  # noqa: E731
+    pools, cur = [], None
+    for k in keys:
+        cur = cur or {"keys": [], "ids": {}, "n": {}}
+        cur["keys"].append(k)
+        for o, n, p in by[k]:
+            cur["ids"].setdefault(o, set()).update(S.pset([p]))
+            cur["n"][o] = cur["n"].get(o, 0) + n
+        if ok(cur):
+            pools.append(cur)
+            cur = None
+    while cur is not None:  # the tail: merged into the pools before it until it makes it
+        if not pools:
+            return []
+        prev = pools.pop()
+        cur = {"keys": prev["keys"] + cur["keys"],
+               "ids": {o: prev["ids"].get(o, set()) | cur["ids"].get(o, set()) for o in set(prev["ids"]) | set(cur["ids"])},
+               "n": {o: prev["n"].get(o, 0) + cur["n"].get(o, 0) for o in set(prev["n"]) | set(cur["n"])}}
+        if ok(cur):
+            pools.append(cur)
+            cur = None
+    return [(c["keys"], c["n"]) for c in pools]
+
+
+WHERE_CLS = {"number": "a number", "raw": "a raw number only (not harmonized)", "text": "an outcome text",
+             "posneg": "pos / neg", "nothing": "nothing", "pooled": "pooled (no number: text, pos / neg or nothing)"}
+WHERE_VAR = {"number": "var(--s1)", "raw": "var(--loc-raw)", "text": "var(--s2)", "posneg": "var(--s3)",
+             "nothing": "var(--none)", "pooled": "hatch"}
+
+
+def member_outcomes(o, args):
+    """One concept's where-the-results-are and outcome-class shares, as on its own page (the audit's gated tables,
+    read by outcome_tables: shares only, hidden classes BELOW_THRESHOLD): rows_all (every row, with a value or not),
+    loc_<class> (% of every row: a harmonized number, a raw number only, an outcome text, pos / neg, nothing, and the
+    audit's pool of small no-number patterns) and pct_<H, L, N, A, other, NA>. Empty when the audit has none."""
+    out = outcome_tables(o, args, [], None)
+    res = {}
+    loc = out.get("locations")
+    if loc is not None and int(loc["rows"].sum()) > 0:
+        tot = float(loc["rows"].sum())
+        res["rows_all"] = int(tot)
+        acc = dict.fromkeys(WHERE_CLS, 0.0)
+        for pat, n in zip(loc["pattern"].astype(str), loc["rows"]):
+            k = ("number" if pat.startswith("number") or pat == "other (with a number)" else "raw"
+                 if pat.startswith("raw number") else "pooled" if pat.startswith("other") else "text"
+                 if "text" in pat else "posneg" if "pos/neg" in pat else "nothing")
+            acc[k] += 100.0 * float(n) / tot
+        res |= {f"loc_{k}": round(v, 2) for k, v in acc.items()}
+    ocl = out.get("outcome_classes")
+    if ocl is not None and len(ocl):
+        d = {str(r.outcome): r.pct for r in ocl.itertuples()}
+        res |= {f"pct_{k}": d.get(k, 0.0) for k in OC_VAR}
+    return res
+
+
+def group_tables(gid, gname, members, nested, con, args, root):
+    """One LOINC group's gated tables from its members' cached rows (members: published OMOP ids with rows; nested:
+    bit masks over `members` of the other published groups inside this one).
+      summary      people (distinct, over the members; BELOW_THRESHOLD when this group less any member or nested group
+                   would leave 1-4 people), rows, years, units, test names
+      members      per member: people and rows (as on its own page), % of the group's rows, value quantiles
+      composition  member x test name x unit x harmonized unit, gated per member exactly as on its own page
+      years        rows per year x member, years pooled until each member's part is nobody or >= MIN_N people
+      value_hist   each member's histogram of values (value_hist on its rows: the bars and shares of its own page)
+    The members table also carries each member's where-the-results-are and outcome-class shares (member_outcomes:
+    the audit's gated tables, as on its own page)."""
+    R = "(" + " union all ".join(f"select '{o}' o, * from read_parquet({S.sql_str(str(root / f'omop={o}' / '*.parquet'))})"
+                                 for o in members) + ")"
+    X = "coalesce(test, 'NA') test, coalesce(unit, 'NA') unit, coalesce(h_unit, 'NA') h_unit"
+    q = lambda sql: con.sql(sql).df()  # noqa: E731
+    sk = lambda keys, src: q(S.sketch_sql(keys, src))  # noqa: E731
+    # people: one row per person with the members they're in (a bit each), then people per combination
+    bit = "case o " + " ".join(f"when '{o}' then {1 << i}" for i, o in enumerate(members)) + " end"
+    mk = q(f"select mask, count(*) people from (select f, bit_or(m) mask from (select f, ({bit})::bigint m from {R} "
+           f"where f is not null group by all) group by f) group by mask")
+    masks, ppl = mk["mask"].astype("int64").to_numpy(), mk["people"].astype("int64").to_numpy()
+    people = int(ppl.sum())
+    subsets = [1 << i for i in range(len(members))] + list(nested)
+    rest = [int(ppl[(masks & s) == 0].sum()) for s in subsets]  # people of the group outside each published subset
+    people_ok = people >= MIN_N and all(r == 0 or r >= MIN_N for r in rest)
+    per = {o: int(ppl[(masks & (1 << i)) != 0].sum()) for i, o in enumerate(members)}  # = the member's own page
+
+    # composition: each member's cells gated as on its page (gate_cells_comp), one pool per member
+    cells = sk(["o"] + CELL, f"(select o, {X}, f from {R})")
+    cp = q(f"select o, test, unit, h_unit, count(*) people from (select o, {X}, f from {R} where f is not null "
+           f"group by all) group by all")
+    cells = cells.merge(cp, on=["o"] + CELL, how="left")
+    comp, tests, units = [], set(), set()
+    for o in members:
+        c = gate_cells_comp(cells[cells["o"] == o].drop(columns="o"))
+        for r in c[c["shown"]].itertuples():
+            comp.append({"omop": o, "test": r.test, "unit": r.unit, "h_unit": r.h_unit, "people": int(r.people),
+                         "rows": int(r.n)})
+            tests.add(r.test)
+            units.add(r.unit)
+        hid = c[~c["shown"]]
+        if len(hid):
+            assert npeople(hid["p"]) >= MIN_N
+            comp.append({"omop": o, "test": f"(pooled: {len(hid)} test name / unit group{'s' if len(hid) > 1 else ''})",
+                         "unit": "", "h_unit": "", "people": None, "rows": int(hid["n"].sum())})
+    comp = pd.DataFrame(comp)
+
+    # members: rows, shares of the group's rows, value quantiles (the same bins and gating as the concept pages)
+    mrows = sk(["o"], f"(select o, f from {R})").set_index("o")
+    vb = sk(["o", "b"], f"(select o, round(log10(v) / {S.BIN})::int b, f from {R} where v > 0)")
+    total = int(mrows["n"].sum())
+    mem = []
+    for o in members:
+        k, others = int(mrows.loc[o, "n"]), mrows.drop(index=o)
+        info = read_tsv(args.tables / f"omop_{o}" / "summary.tsv").iloc[0]
+        mem.append({"omop": o, "name": info.get("name") if isinstance(info.get("name"), str) else "",
+                    "quantity": info.get("quantity") if isinstance(info.get("quantity"), str) else "",
+                    "h_unit": info.get("h_unit") if isinstance(info.get("h_unit"), str) else "",
+                    "people": per[o] if per[o] >= MIN_N else None, "rows": k,
+                    "pct_rows": share(k, npeople([mrows.loc[o, "p"]]), int(others["n"].sum()), npeople(others["p"])),
+                    "test_names": int(comp.loc[(comp["omop"] == o) & comp["people"].notna(), "test"].nunique())}
+                   | (gated_quantiles(vb[vb["o"] == o].drop(columns="o")) or {}))
+    mem = pd.DataFrame([m | member_outcomes(m["omop"], args) for m in mem])
+
+    # each member's histogram of values: value_hist on its own rows, as on its page (the same bars and shares)
+    vf = sk(["o", "b"], f"(select o, round(log10(v) / {HIST_BIN})::int b, f from {R} where v > 0)")
+    vh = [value_hist(vf[vf["o"] == o].drop(columns="o")).assign(omop=o) for o in members]
+    vh = pd.concat([h for h in vh if len(h)] or [pd.DataFrame(columns=["lo", "hi", "share", "omop"])], ignore_index=True)
+
+    # years x member, pooled until each member's part covers nobody or >= MIN_N people
+    yrs = []
+    for keys, n in pool_members(sk(["year", "o"], f"(select year, o, f from {R})"), "year"):
+        dated = [k for k in keys if k is not None]
+        note = "no date" if not dated else ("incl. rows without a date" if None in keys else "")
+        for o in members:
+            if n.get(o):
+                yrs.append({"year_from": int(min(dated)) if dated else None, "year_to": int(max(dated)) if dated else None,
+                            "note": note, "omop": o, "rows": int(n[o])})
+    yrs = pd.DataFrame(yrs, columns=["year_from", "year_to", "note", "omop", "rows"]).astype(
+        {"year_from": "Int64", "year_to": "Int64"})
+    dy = yrs[yrs["year_from"].notna()]
+    summary = pd.DataFrame([{
+        "group": gid, "name": gname, "members": len(members), "people": people if people_ok else None,
+        "rows": total, "year_first": int(dy["year_from"].min()) if len(dy) else None,
+        "year_last": int(dy["year_to"].max()) if len(dy) else None,
+        "h_units": "; ".join(sorted({u for u in mem["h_unit"] if u and u != "NA"})), "test_names": len(tests), "units": len(units)}])
+    return {"summary": summary, "members": mem, "composition": comp, "years": yrs,
+            "value_hist": vh[["omop", "lo", "hi", "share"]]}
+
+
+def group_stage(args, con, root):
+    """The concepts' LOINC groups (S.omop_groups: from the run's rows) into --tables/groups/: group_map.tsv (published
+    concept -> group id, name), groups.tsv (each group's published members; paged: with a page) and a folder of
+    tables per group of >= 2 published concepts with rows (cached on its members' rows and this code's VERSION)."""
+    gdir = args.tables / GROUPS
+    gdir.mkdir(parents=True, exist_ok=True)
+    pub = published_concepts(args)
+    gm = S.omop_groups(args, con)
+    gm = gm.assign(omop=gm["omop"].astype(str))
+    gm = gm[gm["omop"].isin(pub)].sort_values(["grp", "n"], ascending=[True, False])
+    gm[["omop", "grp", "grp_name"]].to_csv(gdir / "group_map.tsv", sep="\t", index=False)  # ids and names only
+    by = {g: list(d["omop"]) for g, d in gm.groupby("grp", sort=False)}
+    names = dict(zip(gm["grp"], gm["grp_name"]))
+    # a page for the groups with >= 2 published members with rows (an outcome-only concept has none: listed, not counted)
+    multi = {g: r for g, m in by.items() if len(r := [o for o in m if (root / f"omop={o}").is_dir()]) >= 2}
+    log(f"Groups: {len(by)} LOINC group(s) over the {gm['omop'].nunique()} published concept(s) in one; "
+        f"{len(multi)} with >= 2 with rows (a page each)")
+    paged = []
+    for gi, (g, m) in enumerate(sorted(multi.items()), 1):
+        pos = {o: i for i, o in enumerate(m)}
+        nested = [sum(1 << pos[o] for o in m2) for g2, m2 in multi.items()
+                  if g2 != g and set(m2) < set(m)]  # published groups inside this one (equal sets publish equal numbers)
+        tdir = gdir / g
+        want = {"version": VERSION, "group_version": GROUP_VERSION, "members": m, "nested": sorted(nested), "name": names.get(g),
+                "rows": {o: S.part_mtime(root / f"omop={o}") for o in m},
+                "input": str(Path(args.input).resolve())}
+        meta_p = tdir / "meta.json"
+        if meta_p.exists() and not args.force and json.loads(meta_p.read_text()).get("want") == want:
+            if json.loads(meta_p.read_text()).get("paged"):
+                paged.append(g)
+            continue
+        t = group_tables(g, names.get(g) or "", m, nested, con, args, root)
+        tdir.mkdir(parents=True, exist_ok=True)
+        for p in tdir.glob("*.tsv"):
+            p.unlink()
+        for n, df in t.items():
+            S.publish_tsv(df, tdir / f"{n}.tsv", count_cols=COUNTS)
+        paged.append(g)
+        meta_p.write_text(json.dumps({"want": want, "paged": True,
+                                      "built": time.strftime("%Y-%m-%d %H:%M")}, indent=1) + "\n")
+        if gi % 25 == 0:
+            log(f"Groups: {gi} of {len(multi)}")
+    for d in gdir.iterdir():  # groups no longer in the run
+        if d.is_dir() and d.name not in multi:
+            shutil.rmtree(d)
+    pd.DataFrame([{"group": g, "name": names.get(g) or "", "omops": ";".join(m), "paged": g in set(paged)}
+                  for g, m in sorted(by.items())], columns=["group", "name", "omops", "paged"]).to_csv(
+        gdir / "groups.tsv", sep="\t", index=False)
+    log(f"Groups: {len(paged)} group page table(s) in {gdir}")
 
 
 # ---------------------------------------------------------------------------
@@ -1262,6 +1572,13 @@ td .sub { display: block; color: var(--muted); font-size: 15px; }
 .stack span { display: block; height: 100%; }
 .stack span.hid { background: repeating-linear-gradient(45deg, var(--none) 0 3px, var(--surface) 3px 6px); }
 .wherebar { width: 150px; min-width: 150px; }
+#members .wherebar { width: 94px; min-width: 94px; }
+#members th { white-space: normal; }
+#members td:first-child { white-space: nowrap; }
+#members td.name { max-width: 250px; overflow-wrap: anywhere; }
+#members td .below { white-space: normal; }
+.keys { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 10px 0 4px; font-size: 15px; }
+.keys b { display: block; font-weight: 600; margin-bottom: 2px; color: var(--ink); }
 .donutbox { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .chart .donutbox svg { width: 190px; height: 190px; max-width: 190px; flex: none; }
 .legend-list { list-style: none; margin: 0; padding: 0; font-size: 15px; }
@@ -1314,6 +1631,9 @@ h3.sub { margin: 0; font-size: 18.5px; font-weight: 650; }
 .stackv { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
 p.how { margin: 2px 0 10px; font-size: 16.5px; color: var(--muted); }
 p.how b { color: var(--ink); font-weight: 600; margin-right: 4px; }
+i.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+p.note { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--warn-ink); background: var(--warn-bg);
+  color: var(--ink); font-size: 16px; }
 td.wrap { white-space: normal; min-width: 260px; max-width: 520px; }
 details.kinds { font-size: 16px; color: var(--muted); margin: 0 0 10px; }
 details.kinds summary { cursor: pointer; color: var(--accent); }
@@ -1619,8 +1939,297 @@ def page(title, body, depth, release, built):
 """
 
 
-def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
-    cols = [("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("Values", ""), ("People", "num"), ("Rows", "num"), ("With a number", "num"),
+def group_link(gid, name, paged, up=""):
+    """A LOINC group's short name: a link to its page when it has one (>= 2 concepts), else plain text; the full LOINC
+    name and the id on hover."""
+    short_, tip = E(group_short(name) or f"LOINC group {gid}"), E(f"{name} (LOINC group {gid})")
+    return (f'<a href="{up}group/{E(gid)}.html" title="{tip}">{short_}</a>' if paged
+            else f'<span title="{tip}">{short_}</span>')
+
+
+def group_years_svg(yrs, members, W=1300):
+    """Results per year in a LOINC group, stacked by concept (the categorical colours in the members' order): years
+    pooled until each concept's part covers nobody or >= MIN_N people (hatched when pooled); rows per year shown."""
+    d = yrs[yrs["year_from"].notna()].astype({"year_from": int, "year_to": int, "rows": int})
+    if d.empty:
+        return ""
+    col = {o: f"var(--s{i % 8 + 1})" for i, o in enumerate(members)}
+    pools = d.groupby(["year_from", "year_to"], sort=True)
+    H, ml, mr, mt, mb = 230, 46, 10, 10, 26
+    x0, x1 = d["year_from"].min(), d["year_to"].max() + 1
+    ymax = max(g["rows"].sum() / (a2 - a1 + 1) for (a1, a2), g in pools) * 1.08
+    X = lambda y: ml + (y - x0) / (x1 - x0) * (W - ml - mr)  # noqa: E731
+    Y = lambda v: H - mb - v / ymax * (H - mt - mb)  # noqa: E731
+    step = 10 ** np.floor(np.log10(ymax / 2))
+    tick = np.ceil(ymax / 3 / step) * step
+    g = []
+    v = tick
+    while v < ymax:
+        g.append(f'<line x1="{ml}" x2="{W - mr}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="var(--line)"/>'
+                 f'<text x="{ml - 6}" y="{Y(v) + 4:.1f}" text-anchor="end">{short(v)}</text>')
+        v += tick
+    g.append(f'<line x1="{ml}" x2="{W - mr}" y1="{Y(0):.1f}" y2="{Y(0):.1f}" stroke="var(--muted)"/>')
+    for (a1, a2), grp in pools:
+        span = a2 - a1 + 1
+        xa, xb, base = X(a1) + 1, X(a2 + 1) - 1, 0.0
+        for o in members:
+            r = grp[grp["omop"] == o]
+            if r.empty:
+                continue
+            n = int(r["rows"].iloc[0])
+            y0, y1 = Y(base), Y(base + n / span)
+            base += n / span
+            lab = f"{a1}" + (f"–{a2} (pooled)" if span > 1 else "")
+            g.append(f'<rect x="{xa:.1f}" y="{y1:.1f}" width="{max(xb - xa, 1):.1f}" height="{max(y0 - y1, 0.5):.1f}" '
+                     f'fill="{col[o]}" fill-opacity="{0.55 if span > 1 else 1}" data-n="{n}"><title>{E(lab)}: OMOP {o}, '
+                     f'{n:,} rows{f", {n / span:,.0f} per year" if span > 1 else ""}</title></rect>')
+    ev = 4 if x1 - x0 > 12 else 2 if x1 - x0 > 6 else 1
+    y = int(np.ceil(x0 / ev) * ev)
+    while y < x1:
+        g.append(f'<text x="{(X(y) + X(y + 1)) / 2:.1f}" y="{H - 8}" text-anchor="middle">{y}</text>')
+        y += ev
+    lg = "".join(f'<span><i style="background:{col[o]}"></i>{o}</span>' for o in members)
+    if (d["year_to"] > d["year_from"]).any():
+        lg += f'<span>lighter: years pooled so each concept\'s part covers nobody or at least {MIN_N} people (rows per year shown)</span>'
+    und = yrs[yrs["year_from"].isna()]
+    if len(und):
+        lg += f'<span>rows without a date: {int(und["rows"].astype(int).sum()):,}</span>'
+    return (f'<div class="chart"><h3>Results per year, by concept</h3><p class="q">When were the results taken, and does '
+            f'one concept take over from another (e.g. a new test name or unit)?</p>'
+            f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Results per year by concept">{"".join(g)}</svg>'
+            f'<div class="keyrow" style="margin-top:6px">{lg}</div>'
+            f'<p class="how"><b>How to read:</b> each bar is a year (a pooled span: its rows per year), split by concept '
+            f'in the colours of the key. A colour that stops where another starts is a concept that replaced another.</p></div>')
+
+
+def group_values_svg(vh, mem, col, W=1300, H=260):
+    """The members' histograms of values on one log axis, each as an outline (and a light fill) in its colour, its median
+    dashed in the same colour. Each curve is a density of its own concept's rows (its area is that concept's 100%): the
+    shapes compare, the sizes are in the table. From the group's value_hist table (each member's own page's bars)."""
+    if vh is None or vh.empty:
+        return ""
+    d = vh.astype({"lo": float, "hi": float, "share": float})
+    d = d[(d["lo"] > 0) & (d["hi"] > d["lo"])]
+    if d.empty:
+        return ""
+    # the axis: per member the bars holding its middle 99% of the rows (a far tail of one concept doesn't squeeze all)
+    lims = []
+    for o, h in d.groupby("omop"):
+        h = h.sort_values("lo")
+        c = h["share"].cumsum() / h["share"].sum()
+        a, b = int(np.searchsorted(c.to_numpy(), 0.005)), int(np.searchsorted(c.to_numpy(), 0.995))
+        lims.append((h["lo"].iloc[min(a, len(h) - 1)], h["hi"].iloc[min(b, len(h) - 1)]))
+    lmin, lmax = np.log10(min(a for a, _ in lims)), np.log10(max(b for _, b in lims))
+    if lmax <= lmin:
+        lmin, lmax = lmin - 0.5, lmax + 0.5
+    pad = (lmax - lmin) * 0.02
+    lmin, lmax = lmin - pad, lmax + pad
+    ml, mr, mt, mb = 46, 10, 10, 26
+    X = lambda v: ml + (min(max(np.log10(v), lmin), lmax) - lmin) / (lmax - lmin) * (W - ml - mr)  # noqa: E731
+    d["dens"] = d["share"] / np.log10(d["hi"] / d["lo"])
+    inside = (np.log10(d["hi"]) > lmin) & (np.log10(d["lo"]) < lmax)
+    top = d.loc[inside, "dens"].max() if inside.any() else d["dens"].max()
+    Y = lambda v: H - mb - min(v, top) / top * (H - mt - mb)  # noqa: E731
+    base = H - mb
+    g = []
+    for t in log_ticks(lmin, lmax, 9):
+        g.append(f'<line x1="{X(t):.1f}" x2="{X(t):.1f}" y1="{mt}" y2="{base}" stroke="var(--line)"/>'
+                 f'<text x="{X(t):.1f}" y="{H - 8}" text-anchor="middle">{fnum(t)}</text>')
+    g.append(f'<line x1="{ml}" x2="{W - mr}" y1="{base}" y2="{base}" stroke="var(--muted)"/>')
+    names = {str(r.omop): (r.name if isinstance(r.name, str) and r.name else f"OMOP {r.omop}") for r in mem.itertuples()}
+    units = {str(r.omop): (r.h_unit if isinstance(r.h_unit, str) else "") for r in mem.itertuples()}
+    q50 = {str(r.omop): getattr(r, "q50", None) for r in mem.itertuples()}
+    for o in [str(x) for x in mem["omop"]][::-1]:  # the largest concept drawn last (on top)
+        h = d[d["omop"] == o].sort_values("lo")
+        if h.empty:
+            continue
+        p, prev = [], None
+        for r in h.itertuples():
+            xa, xb, y = X(r.lo), X(r.hi), Y(r.dens)
+            if prev is None or r.lo > prev * (1 + 1e-6):  # a new run of touching bars (value_hist leaves gaps)
+                if prev is not None:
+                    p.append(f"V{base}")
+                p.append(f"M{xa:.1f},{base} V{y:.1f}")
+            else:
+                p.append(f"V{y:.1f}")
+            p.append(f"H{xb:.1f}")
+            prev = r.hi
+        p.append(f"V{base}")
+        tip = f"OMOP {o} {names.get(o, '')}" + (f": median {fnum(float(q50[o]))} {units.get(o, '')}" if num(q50.get(o)) else "")
+        g.append(f'<path d="{" ".join(p)}" fill="{col[o]}" fill-opacity="0.12" stroke="{col[o]}" stroke-width="2" '
+                 f'stroke-linejoin="round"><title>{E(tip)}</title></path>')
+        if num(q50.get(o)) and float(q50[o]) > 0 and lmin <= np.log10(float(q50[o])) <= lmax:
+            x = X(float(q50[o]))
+            g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{mt}" y2="{base}" stroke="{col[o]}" stroke-width="1.5" '
+                     f'stroke-dasharray="6 4"><title>{E(tip)}</title></line>')
+    lg = "".join(f'<span><i style="background:{col[o]}"></i>{o} {E(names.get(o, ""))}</span>'
+                 for o in [str(x) for x in mem["omop"]] if (d["omop"] == o).any())
+    none = [o for o in [str(x) for x in mem["omop"]] if not (d["omop"] == o).any()]
+    if none:
+        lg += (f'<span>no curve (no harmonized values, or too few people for a histogram): '
+               f'{E(", ".join(f"{o} {names.get(o, chr(32)).strip()}" for o in none))}</span>')
+    return (f'<div class="chart"><h3>Values, by concept</h3><p class="q">Do the concepts\' harmonized values agree? '
+            f'Log scale; every bar of every curve covers at least {MIN_N} people</p>'
+            f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Values by concept">{"".join(g)}</svg>'
+            f'<div class="keyrow" style="margin-top:6px">{lg}</div>'
+            f'<p class="how"><b>How to read:</b> one curve per concept, in the colours of the table: the histogram of its '
+            f'values from its own page, drawn as an outline. Each curve is scaled to its own concept\'s results (shapes '
+            f'compare, sizes are in the table); dashed: each concept\'s median. Curves that sit apart are concepts whose '
+            f'values disagree: a different unit or scale, another specimen, or a mapping to check.</p></div>')
+
+
+def member_where_td(r):
+    """A members-table cell: the concept's results by where they are (member_outcomes' loc_ shares), one stacked bar."""
+    vals = {k: pd.to_numeric(getattr(r, f"loc_{k}", None), errors="coerce") for k in WHERE_CLS}
+    if all(pd.isna(v) for v in vals.values()):
+        return '<td><span class="muted">—</span></td>'
+    spans = "".join(
+        f'<span{" class=hid" if WHERE_VAR[k] == "hatch" else ""} style="width:{v:.2f}%'
+        f'{"" if WHERE_VAR[k] == "hatch" else ";background:" + WHERE_VAR[k]}" title="{E(WHERE_CLS[k])}: {v:.1f}%"></span>'
+        for k, v in vals.items() if pd.notna(v) and v > 0)
+    tip = "; ".join(f"{WHERE_CLS[k]} {v:.1f}%" for k, v in vals.items() if pd.notna(v) and v > 0)
+    num_ = vals["number"] if pd.notna(vals["number"]) else 0
+    return f'<td data-sort="{num_:.2f}"><div class="stack wherebar" role="img" aria-label="{E(tip)}">{spans}</div></td>'
+
+
+def member_where_key():
+    return '<div class="keyrow">' + "".join(
+        f'<span><i {"class=hidkey" if v == "hatch" else f"style=background:{v}"}></i>{E(WHERE_CLS[k])}</span>'
+        for k, v in WHERE_VAR.items()) + "</div>"
+
+
+def group_page(gs, mem, comp, yrs, have_page, vh=None):
+    """A LOINC group's page: its concepts side by side (people, rows, share, values on one axis), results per year by
+    concept and the test names x units of each, from the group's gated tables."""
+    gid = str(gs["group"])
+    members = [str(o) for o in mem["omop"]]
+    tile = lambda k, v, d="": (f'<div class="tile"><div class="k">{k}</div><div class="v">{v}</div>'  # noqa: E731
+                               + (f'<div class="d">{d}</div>' if d else "") + "</div>")
+    ppl = (f'<span data-n="{int(gs["people"])}">{int(gs["people"]):,}</span>' if num(gs["people"]) else pct_s(None))
+    yrs_s = f'{int(gs["year_first"])}–{int(gs["year_last"])}' if num(gs["year_first"]) else "—"
+    units = [u for u in str(gs["h_units"] if isinstance(gs["h_units"], str) else "").split("; ") if u]
+    tiles = "".join([tile("People", ppl, "in any of its concepts"),
+                     tile("Results", f'<span data-n="{int(gs["rows"])}">{int(gs["rows"]):,}</span>', "with a value"),
+                     tile("Concepts", len(members)), tile("Years", yrs_s),
+                     tile("Test names", gs["test_names"], f'{gs["units"]} units'),
+                     tile("Harmonized units", len(units), E(", ".join(units)))])
+    qs = mem[[c for c in Q_COLS if c in mem.columns]].apply(pd.to_numeric, errors="coerce")
+    lo_hi = qs.where(qs > 0)
+    lmin = np.log10(lo_hi.min().min()) if lo_hi.notna().any().any() else 0
+    lmax = np.log10(lo_hi.max().max()) if lo_hi.notna().any().any() else 1
+    pad = max(lmax - lmin, 0.2) * 0.06
+    lmin, lmax = lmin - pad, lmax + pad
+    col = {o: f"var(--s{i % 8 + 1})" for i, o in enumerate(members)}
+    trs = []
+    for r in mem.itertuples():
+        o = str(r.omop)
+        name = r.name if isinstance(r.name, str) and r.name else f"OMOP {o}"
+        link = f'<a href="../omop/{o}.html">{E(name)}</a>' if o in have_page else E(name)
+        med = getattr(r, "q50", None)
+        hu = E(r.h_unit if isinstance(r.h_unit, str) else "")
+        hu = re.sub(r"([/.])", r"\1<wbr>", hu) if len(hu) > 8 else hu  # a long unit wraps after / or . only
+        ln = pd.to_numeric(getattr(r, "loc_number", None), errors="coerce")
+        miss = ('<span class="muted" title="no harmonized values">none</span>' if pd.notna(ln) and ln == 0
+                else pct_s(None))  # no harmonized number at all (e.g. no unit), or hidden (too few people)
+        trs.append(
+            f'<tr data-text="{E((o + " " + name + " " + (r.h_unit if isinstance(r.h_unit, str) else "")).lower())}">'
+            f'<td class="mono" data-sort="{o}"><i class="dot" style="background:{col[o]}"></i>'
+            f'{f"<a href=../omop/{o}.html>{o}</a>" if o in have_page else o}</td>'
+            f'<td class="name">{link}<span class="sub">{E(r.quantity if isinstance(r.quantity, str) else "")}</span></td>'
+            f'<td class="mono">{hu}</td>{count_td(r.people)}'
+            f'{count_td(getattr(r, "rows_all", None))}{count_td(r.rows)}'
+            f'<td class="num" data-sort="{r.pct_rows if num(r.pct_rows) else ""}">{pct_s(r.pct_rows)}</td>'
+            f'{member_where_td(r)}{oc_td(r._asdict())}'
+            f'<td class="spark-td" data-sort="{med if num(med) else ""}">{mini_box(r, lmin, lmax, unit=r.h_unit if isinstance(r.h_unit, str) else "", W=150) or miss}</td></tr>')
+    mhead = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in (
+        ("OMOP ID", ""), ("Concept", ""), ("Unit", ""), ("People", "num"), ("All results", "num"),
+        ("With a value", "num"), ("% of the group", "num"), ("Where the results are", ""), ("Outcome", ""),
+        ("Values (p5–p95, median; log scale)", "")))
+    unit_note = (f'<p class="note"><b>The concepts have different harmonized units</b> ({E(", ".join(units))}): their '
+                 f'values are drawn on one axis as they are, so compare the boxes with the units in mind.</p>'
+                 if len(units) > 1 else "")
+    crs = []
+    for r in comp.itertuples():
+        o = str(r.omop)
+        pooled = not num(r.people)
+        crs.append(
+            f'<tr data-text="{E((o + " " + str(r.test) + " " + str(r.unit)).lower())}">'
+            f'<td class="mono"><i class="dot" style="background:{col.get(o, "var(--other)")}"></i>{o}</td>'
+            f'<td class="mono">{E(r.test) if not pooled else "<span class=muted>" + E(r.test) + "</span>"}</td>'
+            f'<td class="mono">{E(r.unit if isinstance(r.unit, str) else "")}</td>'
+            f'<td class="mono">{E(r.h_unit if isinstance(r.h_unit, str) else "")}</td>{count_td(r.people)}{count_td(r.rows)}</tr>')
+    chead = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in (
+        ("OMOP ID", ""), ("Test name", ""), ("Unit", ""), ("Harmonized unit", ""), ("People", "num"), ("Results", "num")))
+    rest = " · ".join(E(x.strip()) for x in str(gs["name"]).split("|")[1:] if x.strip())
+    return f"""
+<div class="crumb"><a href="../index.html#groups">← All LOINC groups</a></div>
+<section>
+  <h1>{E(group_short(gs["name"]) or "LOINC group " + gid)}</h1>
+  <div class="idline"><span>LOINC group <span class="mono">{E(gid)}</span></span><span>{rest}</span>
+  <a href="https://athena.ohdsi.org/search-terms/terms/{E(gid)}">Athena ↗</a></div>
+</section>
+<section class="tiles">{tiles}</section>
+<section><h2>Concepts in this group</h2>
+  <p class="lead">The OMOP concepts the harmonisation table puts in this LOINC group, side by side. Their numbers are the
+  same as on their own pages (results with a value).</p>{unit_note}
+  <div class="tablebox"><table class="sortable" id="members" data-limit="25"><thead><tr>{mhead}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
+  <div class="keys"><div><b>Where the results are</b>{member_where_key()}</div><div><b>Outcome</b>{outcome_key()}</div></div>
+  <p class="how"><b>How to read:</b> one row per concept. All results: every row of the concept (a number, an outcome
+  text such as '&lt;3', pos / neg or nothing); with a value: those with a number, which the rest of the page is about.
+  Where the results are: each concept's results split by what they carry (a concept whose results are mostly a raw
+  number or text, next to one with harmonized numbers, is a mapping or unit to check). Outcome: the lab's own
+  H / N / L / A flag per result (hatched: classes of too few people). Values: the box is the middle half of the results (p25–p75),
+  the whiskers p5–p95, the dark tick the median (sort the column by it), all concepts on one log axis: boxes that don't overlap are concepts
+  whose values disagree (a different scale, unit or specimen). Hover a box for its quantiles.</p>
+</section>
+<section>{group_values_svg(vh, mem, col)}</section>
+<section>{group_years_svg(yrs, members)}</section>
+<section><h2>Test names and units</h2>
+  <p class="lead">Each concept's test names × units, as on its own page: groups of fewer than {MIN_N} people pooled per concept.</p>
+  <div class="controls"><input class="search" type="search" placeholder="Search test names, units…" aria-label="Search test names" data-search="gcomp"><span class="count" data-count="gcomp"></span></div>
+  <div class="tablebox"><table class="sortable" id="gcomp" data-limit="25"><thead><tr>{chead}</tr></thead><tbody>{"".join(crs)}</tbody></table></div>
+  <p class="muted" style="font-size:16px;margin:8px 2px 0">As <a href="{E(gid)}/members.tsv">members.tsv</a>,
+  <a href="{E(gid)}/value_hist.tsv">value_hist.tsv</a>,
+  <a href="{E(gid)}/composition.tsv">composition.tsv</a>, <a href="{E(gid)}/years.tsv">years.tsv</a>,
+  <a href="{E(gid)}/summary.tsv">summary.tsv</a>.</p>
+</section>
+<footer><h2>Privacy</h2><p class="muted">Every number covers at least {MIN_N} people. The group's people count is shown
+only when the group less any one of its concepts (or a smaller group inside it) is nobody or at least {MIN_N} people;
+the years are pooled until each concept's part is nobody or at least {MIN_N} people, so nothing here can be subtracted
+from a concept's own page to reach a smaller group.</p></footer>"""
+
+
+def groups_panel(gsums):
+    """The landing page's LOINC groups tab: one row per group with a page (>= 2 concepts)."""
+    head = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in (
+        ("LOINC group", ""), ("Group ID", ""), ("Concepts", "num"), ("People", "num"), ("Results", "num"),
+        ("Harmonized units", ""), ("Years", "num")))
+    trs, differ = [], ' <span class="chip warn" title="its concepts have different harmonized units">differ</span>'
+    for g in gsums:
+        gid = str(g["group"])
+        rest = " · ".join(x.strip() for x in str(g["name"]).split("|")[1:] if x.strip())
+        units = g["h_units"] if isinstance(g["h_units"], str) else ""
+        yrs_s = f'{int(g["year_first"])}–{int(g["year_last"])}' if num(g["year_first"]) else ""
+        trs.append(
+            f'<tr data-text="{E((gid + " " + str(g["name"]) + " " + " ".join(g["_members"]) + " " + units).lower())}">'
+            f'<td class="name">{group_link(gid, g["name"], True)}<span class="sub">{E(rest)}</span></td>'
+            f'<td class="mono" data-sort="{E(gid)}">{E(gid)}</td>'
+            f'<td class="num" data-sort="{int(g["members"])}">{int(g["members"])}</td>'
+            f'{count_td(g["people"]) if num(g["people"]) else "<td class=num>" + pct_s(None) + "</td>"}{count_td(g["rows"])}'
+            f'<td class="mono">{E(units)}{differ if "; " in units else ""}</td>'
+            f'<td class="num" data-sort="{g["year_first"] if num(g["year_first"]) else ""}">{yrs_s}</td></tr>')
+    return f"""<section id="panel-groups" hidden>
+  <p class="lead" style="margin-top:0">LOINC groups with more than one OMOP concept in this portal (from the harmonisation
+  table, as the release's GROUP_CONCEPT_ID). A group page compares its concepts side by side. Groups with a single concept
+  are named on the concept's row in the Concepts tab.</p>
+  <div class="controls" style="margin-top:12px"><input class="search" type="search" placeholder="Search groups, OMOP IDs, units…" aria-label="Search LOINC groups" data-search="groups"><span class="count" data-count="groups"></span></div>
+  <div class="tablebox"><table class="sortable" id="groups" data-limit="25"><thead><tr>{head}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
+  <p class="muted" style="font-size:16px;margin:8px 2px 0">People: in any of the group's concepts; Results: with a value. As <a href="group/groups.tsv">groups.tsv</a>.</p>
+</section>"""
+
+
+def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None, gsums=()):
+    cols = [("OMOP ID", ""), ("Concept", ""), ("LOINC group", ""), ("Unit", ""), ("Values", ""), ("People", "num"), ("Rows", "num"), ("With a number", "num"),
             ("Records / person", "num"), ("Female", "num"), ("Test names", "num"), ("Units", "num"), ("Service Providers", "num"),
             ("Years", "num"), ("Audit: rows flagged", "num"), ("Service Provider flags", "num"), ("Reports", "")]
     head = "".join(f'<th class="{c}" scope="col">{h}</th>' for h, c in cols)
@@ -1639,15 +2248,20 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
         only_ = str(s.get("only_outcomes")) == "True"
         dash = '<span class="muted">—</span>'
         tip = (f"{s['name'] or o}: " + q_tip({k[2:]: s.get(k) for k in s if k.startswith("v_q")}, s["h_unit"])
-               + " (log scale; the outer 0.5% on each side in the edge bars)")
+               + " (log scale; the outer 0.1% on each side in the edge bars)")
         spark = spark_hist(s.get("_hist") or [], tip)
         med = s.get("v_q50")
+        grps = s.get("_groups") or []
+        gtext = " ".join(f"{g} {n}" for g, n, _ in grps)
+        gcell = ('<td class="grp" data-sort="' + E(group_short(grps[0][1]).lower()) + '">'
+                 + "<br>".join(group_link(g, n, pg) for g, n, pg in grps) + "</td>") if grps else \
+            '<td class="grp" data-sort=""><span class="muted">—</span></td>'
         body.append(
-            f'<tr data-text="{E((o + " " + s["name"] + " " + s["quantity"] + " " + s["h_unit"] + " " + tests).lower())}"'
+            f'<tr data-text="{E((o + " " + s["name"] + " " + s["quantity"] + " " + s["h_unit"] + " " + tests + " " + gtext).lower())}"'
             f' data-audit="{1 if a else 0}" data-sp="{1 if sp else 0}" data-out="{out_}">'
             f'<td class="mono" data-sort="{o}"><a href="omop/{o}.html">{o}</a></td>'
-            f'<td class="name"><a href="omop/{o}.html">{E(s["name"] or "(name not in LABfi)")}</a>'
-            f'<span class="sub">{E(s["quantity"])}</span></td>'
+            f'<td class="name"><a href="omop/{o}.html">{E(s["name"] or "(name not in the harmonisation table)")}</a>'
+            f'<span class="sub">{E(s["quantity"])}</span></td>{gcell}'
             f'<td class="mono">{E(s["h_unit"])}</td>'
             f'<td class="spark-td" data-sort="{med if num(med) else ""}">{spark or dash}</td>{count_td(ppl)}{count_td(nrow)}'
             f'<td class="num" data-sort="{"" if pn is None else pn}">{"" if pn is None else (f"{pn:.0f}%" if pn >= 1 else "none" if pn == 0 else "&lt;1%")}</td>'
@@ -1667,21 +2281,24 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
     labs_tab = (f'<button type="button" role="tab" data-tab="sp" aria-selected="false">Service Providers ({len(labs)})</button>'
                 if has_labs else "")
     labs_html = labs_panel(labs, lab_conc or {}, paged, regions) if has_labs else ""
+    groups_tab = (f'<button type="button" role="tab" data-tab="groups" aria-selected="false">LOINC groups ({len(gsums)})</button>'
+                  if gsums else "")
+    groups_html = groups_panel(gsums) if gsums else ""
     na = sum(1 for s in sums if str(s["audit"]) == "True")
     ns = sum(1 for s in sums if str(s["sp"]) == "True")
     return f"""
 <section>
   <h1>OMOP lab concepts</h1>
   <p class="lead">One row per concept that was run through the unit and reference-range audit or the Service Provider report. Search by
-  name, OMOP ID or test name; click a column to sort, a concept to see its test names and reports. Every number covers at
+  name, OMOP ID, test name or LOINC group; click a column to sort, a concept to see its test names and reports. Every number covers at
   least {MIN_N} people; smaller groups are pooled, and statistics that would cover fewer people read
   <span class="below">below threshold</span>.</p>
 </section>
 <div>
-<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="concepts" aria-selected="true">Concepts ({len(sums)})</button>{labs_tab}</div>
+<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="concepts" aria-selected="true">Concepts ({len(sums)})</button>{groups_tab}{labs_tab}</div>
 <section id="panel-concepts">
   <div class="controls">
-    <input class="search" id="q" type="search" placeholder="Search concepts, OMOP IDs, test names…" aria-label="Search concepts" data-search="omops">
+    <input class="search" id="q" type="search" placeholder="Search concepts, OMOP IDs, test names, LOINC groups…" aria-label="Search concepts" data-search="omops">
     <label><input type="checkbox" id="onlyAudit" data-require="audit" data-table="omops"> audited</label>
     <label><input type="checkbox" id="onlySp" data-require="sp" data-table="omops"> with Service Provider report</label>
     <label><input type="checkbox" id="onlyOut" data-require="out" data-table="omops"> with outcome texts or pos / neg</label>
@@ -1690,11 +2307,14 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None):
   <div class="tablebox"><table class="sortable" id="omops"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>
   <p class="muted" style="font-size:16px;margin:8px 2px 0">{len(sums)} concepts · {na} audited · {ns} with a Service Provider report · the table as <a href="omops.tsv">omops.tsv</a></p>
 </section>
+{groups_html}
 {labs_html}
 </div>
 <footer id="concept-columns">
   <h2>Columns</h2>
   <dl class="defs">
+    <dt>LOINC group</dt><dd>the concept's LOINC group(s) in the harmonisation table, as the release's GROUP_CONCEPT_ID; a
+    link when the group has more than one concept here (its page compares them), else its name; hover for the full LOINC name</dd>
     <dt>People, rows</dt><dd>distinct people and results of the concept in this release, every row (with a value or not)</dd>
     <dt>With a number</dt><dd>share of the rows whose result is a number; the rest are outcome texts (e.g. '&lt;3') or pos / neg, or nothing</dd>
     <dt>Records / person</dt><dd>median number of results per person</dd>
@@ -2014,25 +2634,67 @@ def log_ticks(lmin, lmax, most=6):
 
 def value_hist_svg(vh, h_unit, q=None, band=None):
     """'Values': the concept's histogram of harmonized values (log scale; bar heights by density, so a pooled wide bar
-    is not taller), the most common reference range as a band behind, the median dashed and p5 / p95 dotted. From the
-    gated value_hist table (shares) and the summary's quantiles."""
+    is not taller), the median dashed and p5 / p95 dotted; below the axis, on the same scale, the most common reference
+    range as a box (an arrow towards the open side when it has one limit only). From the gated value_hist table (shares)
+    and the summary's quantiles."""
     if vh is None or vh.empty:
         return ""
     lo_, hi_ = vh["lo"].astype(float).to_numpy(), vh["hi"].astype(float).to_numpy()
     sh = vh["share"].astype(float).to_numpy()
+    # value clusters = runs of touching bars (value_hist leaves a gap between clusters); a small one at either end is
+    # left out and noted, so it doesn't squeeze the rest (its bars each cover >= MIN_N people, so its share is safe)
+    runs = np.split(np.arange(len(lo_)), np.flatnonzero(lo_[1:] > hi_[:-1] * (1 + 1e-6)) + 1)
+    minor = []
+    while len(runs) > 1 and min(sh[runs[0]].sum(), sh[runs[-1]].sum()) < HIST_MINOR:
+        minor.append(runs.pop(0) if sh[runs[0]].sum() <= sh[runs[-1]].sum() else runs.pop())
+    keep = np.concatenate(runs)
+    notes = [f"{sh[r].sum():.1f}% of the rows at {fnum(lo_[r[0]])}–{fnum(hi_[r[-1]])} (far from the rest: a wrong unit?)"
+             for r in sorted(minor, key=lambda r: lo_[r[0]])]
+    lo_, hi_, sh = lo_[keep], hi_[keep], sh[keep]
+    # a thin tail (< HIST_TAIL % of the rows) spread over >= a quarter of the axis is noted, not drawn
+    span = np.log10(hi_[-1] / lo_[0])
+    i = int(np.searchsorted(np.cumsum(sh), HIST_TAIL))  # bars [0, i) hold < HIST_TAIL %
+    if 0 < i < len(sh) and np.log10(lo_[i] / lo_[0]) >= 0.25 * span:
+        notes.insert(0, f"{sh[:i].sum():.1f}% of the rows at {fnum(lo_[0])}–{fnum(hi_[i - 1])} (thin tail)")
+        lo_, hi_, sh = lo_[i:], hi_[i:], sh[i:]
+    j = len(sh) - int(np.searchsorted(np.cumsum(sh[::-1]), HIST_TAIL))  # bars [j, end) hold < HIST_TAIL %
+    if 0 < j < len(sh) and np.log10(hi_[-1] / hi_[j - 1]) >= 0.25 * span:
+        notes.append(f"{sh[j:].sum():.1f}% of the rows at {fnum(lo_[j])}–{fnum(hi_[-1])} (thin tail)")
+        lo_, hi_, sh = lo_[:j], hi_[:j], sh[:j]
     lmin, lmax = np.log10(lo_.min()), np.log10(hi_.max())
     if lmax <= lmin:
         return ""
     dens = sh / np.maximum(np.log10(hi_) - np.log10(lo_), 1e-9)
     W, H, ml, mr, mt, mb = 1300, 200, 46, 10, 10, 26
+    has_band = band is not None and ((num(band[0]) and float(band[0]) > 0) or (num(band[1]) and float(band[1]) > 0))
+    H_all = H + (34 if has_band else 0)  # the reference range strip under the axis labels
     X = lambda v: ml + (min(max(np.log10(v), lmin), lmax) - lmin) / (lmax - lmin) * (W - ml - mr)  # noqa: E731
     Y = lambda d: H - mb - d / dens.max() * (H - mt - mb)  # noqa: E731
     g = []
-    if band is not None and (num(band[0]) or num(band[1])):
-        xa = X(float(band[0])) if num(band[0]) and float(band[0]) > 0 else ml
-        xb = X(float(band[1])) if num(band[1]) and float(band[1]) > 0 else W - mr
-        g.append(f'<rect x="{xa:.1f}" y="{mt}" width="{max(xb - xa, 1):.1f}" height="{H - mt - mb}" fill="var(--line)" '
-                 f'fill-opacity="0.55"><title>most common reference range: {E(fmt_lim(band[0], band[1]))}</title></rect>')
+    if has_band:
+        lo_ok, hi_ok = (num(band[i]) and float(band[i]) > 0 for i in (0, 1))
+        xa = X(float(band[0])) if lo_ok else ml
+        xb = X(float(band[1])) if hi_ok else W - mr
+        yc, bh = H + 16, 14
+        tip = f'<title>most common reference range: {E(fmt_lim(band[0], band[1]))}</title>'
+        r = []
+        if lo_ok and hi_ok:  # both limits: a box with end caps
+            r.append(f'<rect x="{xa:.1f}" y="{yc - bh / 2}" width="{max(xb - xa, 2):.1f}" height="{bh}" fill="var(--accent)" '
+                     f'fill-opacity="0.25" stroke="var(--ink)" stroke-width="1.5"/>')
+        else:  # one limit: a cap at the limit and an arrow to the open side
+            xl, xe = (xa, W - mr) if lo_ok else (xb, ml)
+            sgn = 1 if lo_ok else -1
+            r.append(f'<line x1="{xl:.1f}" x2="{xl:.1f}" y1="{yc - bh / 2}" y2="{yc + bh / 2}" stroke="var(--ink)" stroke-width="2"/>'
+                     f'<line x1="{xl:.1f}" x2="{xe - sgn * 9:.1f}" y1="{yc}" y2="{yc}" stroke="var(--ink)" stroke-width="2"/>'
+                     f'<path d="M{xe:.1f},{yc} L{xe - sgn * 10:.1f},{yc - 6} L{xe - sgn * 10:.1f},{yc + 6} Z" fill="var(--ink)"/>')
+        lab = f'reference range {fmt_lim(band[0], band[1])}'
+        if lo_ok and hi_ok:  # beside the box, on the roomier side
+            lx, anchor, ly = (xb + 8, "start", yc + 5) if W - mr - xb > xa - ml else (xa - 8, "end", yc + 5)
+        else:  # beside the cap, on the roomier side (above the arrow when that is the arrow's side)
+            right = W - mr - xl > xl - ml
+            lx, anchor = (xl + 8, "start") if right else (xl - 8, "end")
+            ly = yc - 5 if right == lo_ok else yc + 5
+        g.append(f'<g>{tip}{"".join(r)}<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}">{E(lab)}</text></g>')
     ticks = log_ticks(lmin, lmax, 9)
     for t in ticks:
         g.append(f'<line x1="{X(t):.1f}" x2="{X(t):.1f}" y1="{mt}" y2="{H - mb}" stroke="var(--line)"/>'
@@ -2047,17 +2709,20 @@ def value_hist_svg(vh, h_unit, q=None, band=None):
     if q:
         for k, dash, lab in (("q50", "6 4", "median"), ("q05", "2 3", "p5"), ("q95", "2 3", "p95")):
             if num(q.get(k)) and float(q[k]) > 0:
-                x = X(float(q[k]))
-                g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{mt}" y2="{H - mb}" stroke="var(--ink)" stroke-width="1.5" '
-                         f'stroke-dasharray="{dash}"><title>{lab} {fnum(float(q[k]))}{unit}</title></line>')
+                if lmin <= np.log10(float(q[k])) <= lmax:  # off the drawn range (in a cluster not drawn): text only
+                    x = X(float(q[k]))
+                    g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{mt}" y2="{H - mb}" stroke="var(--ink)" stroke-width="1.5" '
+                             f'stroke-dasharray="{dash}"><title>{lab} {fnum(float(q[k]))}{unit}</title></line>')
                 marks.append(f"{lab} {fnum(float(q[k]))}")
     lg = ('<div class="lg">' + (f'<span>{E(", ".join(marks))}{E(unit)} (dashed: median, dotted: p5 / p95)</span>' if marks else "")
-          + (f'<span><i style="background:var(--line);height:10px"></i>most common reference range '
-             f'{E(fmt_lim(band[0], band[1]))}</span>' if band is not None and (num(band[0]) or num(band[1])) else "")
-          + '<span>the outer 0.5% of the rows on each side in the edge bars</span></div>')
+          + ('<span>below: the most common reference range (box, or an arrow when it has one limit only)</span>'
+             if has_band else "")
+          + '<span>the outer 0.1% of the rows on each side in the edge bars</span>'
+          + (f'<span>not drawn: {E("; ".join(notes))}</span>' if notes else "")
+          + '</div>')
     return (f'<div class="chart"><h3>Values</h3><p class="q">How are the harmonized values{" (" + E(h_unit) + ")" if h_unit else ""} '
             f'distributed? Log scale; each bar covers at least {MIN_N} people</p>'
-            f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Values">{"".join(g)}</svg>{lg}</div>')
+            f'<svg viewBox="0 0 {W} {H_all}" role="img" aria-label="Values">{"".join(g)}</svg>{lg}</div>')
 
 
 def outcome_box_svg(vbo, h_unit):
@@ -2383,6 +3048,9 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
             f'<td class="num" data-sort="{r.audit_flagged_pct if num(r.audit_flagged_pct) else ""}">{sev_chip(r.audit_flagged_pct)}</td>'
             f'<td class="num" data-sort="{r.ks_d if num(r.ks_d) else ""}">{ks or "<span class=muted>—</span>"}</td></tr>')
     athena = f'<a href="https://athena.ohdsi.org/search-terms/terms/{o}">Athena ↗</a>'
+    gl = s.get("_groups") or []
+    groups_line = (f'<span>LOINC group{"s" if len(gl) > 1 else ""} '
+                   + ", ".join(group_link(g, n, pg, "../") for g, n, pg in gl) + "</span>") if gl else ""
     labs_html = concept_labs_html(clabs, o, paged)
     # the audit and the Service Provider report, drawn in the page from the gated tables (no images)
     audit_html = audit_section(o, d, files)
@@ -2392,7 +3060,7 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
 <section>
   <h1>{E(s["name"] or "OMOP " + o)}</h1>
   <div class="idline"><span>OMOP <span class="mono">{o}</span></span><span>{E(s["quantity"])}</span>
-  <span>harmonized unit <span class="mono">{hu}</span></span>{athena}</div>
+  <span>harmonized unit <span class="mono">{hu}</span></span>{groups_line}{athena}</div>
 </section>
 <section class="tiles">{tiles}</section>
 <div><div class="tabs" role="tablist"><button type="button" role="tab" data-tab="omop" aria-selected="true">OMOP concept</button><button type="button" role="tab" data-tab="sp" aria-selected="false">Service Providers</button></div>
@@ -3068,7 +3736,7 @@ def audit_section(o, d, files):
     canon = ""
     if cp is not None:
         c = pd.read_csv(cp, sep="\t", dtype=str, keep_default_na=False)
-        c = c[(c["use"] == "True") & (c["rows"] != BELOW)]
+        c = c[c["use"] == "True"]  # use: the stratum covers >= MIN_N people (its rows count may still be hidden)
         canon = " · ".join(f'{"all" if r.sex == "all" else r.sex + " " + r.age}: '
                            f'{fmt_lim(pd.to_numeric(r.lower, errors="coerce"), pd.to_numeric(r.upper, errors="coerce"))}'
                            for r in c.itertuples())
@@ -3469,8 +4137,13 @@ def lab_report_section(o, d, files, paged, ids_by_label, h_unit):
             f'national picture</small></h2><div class="stackv">{"".join(parts)}</div></section>')
 
 
+# Text columns read as text: a harmonized unit can be "1" (INR, specific gravity: UCUM's dimensionless unit), which
+# would otherwise come back as a number and be dropped as "not a string".
+TEXT_COLS = {c: str for c in ("name", "quantity", "h_unit", "unit", "src_unit", "test", "sp_flag_kinds")}
+
+
 def read_tsv(p):
-    return pd.read_csv(p, sep="\t", keep_default_na=False, na_values=[""])
+    return pd.read_csv(p, sep="\t", keep_default_na=False, na_values=[""], dtype=TEXT_COLS)
 
 
 _DATA_N = re.compile(r'data-n="(\d+)"')
@@ -3479,6 +4152,8 @@ _DATA_N = re.compile(r'data-n="(\d+)"')
 def _scan_one(p):
     """The small counts of one site file (see scan_site)."""
     if p.suffix == ".tsv":
+        if p.stat().st_size == 0:  # an empty table (no rows, no header): nothing to check
+            return []
         d = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
         return [f"{p.name}: {b}" for b in S.small_counts(d, COUNTS)]
     return [f"{p.name}: data-n={n}" for n in _DATA_N.findall(p.read_text()) if 1 <= int(n) < MIN_N]
@@ -3531,6 +4206,8 @@ def _concept_job(d):
         if c not in comp.columns:
             comp[c] = np.nan
     s["_tests"] = list(comp.loc[comp["people"].notna() | (comp["only"].astype(str) == "outcomes"), "test"])
+    s["_groups"] = ctx["groups_of"].get(o, [])  # [(LOINC group id, name, has a page)]
+    s["loinc_groups"] = ";".join(g for g, _, _ in s["_groups"])
     files = [(k, Path(p)) for k, p in meta["files"] if Path(p).exists()]
     fdir = part / "omop" / o
     fdir.mkdir()
@@ -3587,6 +4264,9 @@ def stage_site(args, omops):
     elif args.omop:
         want = {x for o in args.omop for x in o.split(",") if x.strip()}
         tdirs = [d for d in tdirs if d.name.split("_")[1] in want]
+    if not tdirs:
+        raise SystemExit(f"No concept tables in {args.tables}: build them first (--stage tables, or the default "
+                         f"--stage all), from sp_qc.py / omop_ref_audit.py reports in {args.sp_dir} / {args.audit_dir}")
     out, part = args.out, args.out.with_name(args.out.name + ".part")
     shutil.rmtree(part, ignore_errors=True)
     (part / "assets").mkdir(parents=True)
@@ -3621,11 +4301,22 @@ def stage_site(args, omops):
     n_pages = len(labs) if args.top_labs <= 0 else args.top_labs  # 0: every service provider gets a page
     paged = frozenset(labs.sort_values("pct_results", ascending=False).head(n_pages)["lab_id"]) if len(labs) \
         else frozenset()
+    gdir = args.tables / GROUPS
+    have_page = {d.name.split("_")[1] for d in tdirs}
+    gtab = read_tsv(gdir / "groups.tsv").astype({"group": str}) if (gdir / "groups.tsv").exists() else pd.DataFrame()
+    gmap = read_tsv(gdir / "group_map.tsv").astype({"omop": str, "grp": str}) if (gdir / "group_map.tsv").exists() \
+        else pd.DataFrame(columns=["omop", "grp", "grp_name"])
+    gpaged = set(gtab.loc[gtab["paged"].astype(str) == "True", "group"]) if len(gtab) else set()
+    groups_of = {}
+    for r in gmap.itertuples():
+        if r.omop in have_page:
+            groups_of.setdefault(r.omop, []).append((r.grp, r.grp_name if isinstance(r.grp_name, str) else "",
+                                                     r.grp in gpaged))
     log(f"Site: {len(tdirs)} concept page(s) ...")
     # the concept pages, --workers at a time (forked processes: each reads its own tables and writes its own files;
     # the shared totals come back with the results)
     _SITE.update(args=args, part=part, built=built, release=release, paged=paged, ids_by_label=ids_by_label,
-                 lab_region=lab_region, ids_priv=ids_priv)
+                 lab_region=lab_region, ids_priv=ids_priv, groups_of=groups_of)
     bar = Progress("Site: concept pages", len(tdirs))
     for ci, res in enumerate(pool_map(_concept_job, tdirs, args.workers), 1):
         bar.update(ci, f"OMOP {res['omop']}" if res else "")
@@ -3671,7 +4362,35 @@ def stage_site(args, omops):
                 body = region_page(name, rl, rstats.get(name), paged)
                 (part / "region" / f"{region_slug(name)}.html").write_text(page(f"{name} · Kanta lab QC", body, 1, release, built))
             log(f"Site: {reg_labs['region'].nunique()} region page(s)")
-    (part / "index.html").write_text(page("Kanta Lab QC Portal", landing(sums, labs, lab_conc, paged, regions), 0, release, built))
+    # the LOINC group pages (>= 2 concepts), from the groups' gated tables; their TSVs next to them
+    gsums = []
+    shown = {s["omop"] for s in sums}
+    for g in sorted(gpaged):
+        td = gdir / g
+        if not (td / "summary.tsv").exists():
+            continue
+        gs = read_tsv(td / "summary.tsv").astype({"group": str}).iloc[0].to_dict()
+        mem = read_tsv(td / "members.tsv").astype({"omop": str})
+        comp = read_tsv(td / "composition.tsv").astype({"omop": str, "test": str}) if (td / "composition.tsv").stat().st_size \
+            else pd.DataFrame(columns=["omop", "test", "unit", "h_unit", "people", "rows"])
+        yrs = read_tsv(td / "years.tsv").astype({"omop": str})
+        gvh = read_tsv(td / "value_hist.tsv").astype({"omop": str}) if (td / "value_hist.tsv").exists() else None
+        (part / "group" / g).mkdir(parents=True)
+        for n in ("summary", "members", "composition", "years", "value_hist"):
+            if (td / f"{n}.tsv").exists():
+                shutil.copy2(td / f"{n}.tsv", part / "group" / g / f"{n}.tsv")
+        (part / "group" / f"{g}.html").write_text(page(f"{group_short(gs['name']) or g} · LOINC group · Kanta lab QC",
+                                                       group_page(gs, mem, comp, yrs, shown, gvh), 1, release, built))
+        gs["_members"] = list(mem["omop"])
+        gsums.append(gs)
+    gsums.sort(key=lambda g: -int(g["rows"]))
+    if len(gtab):
+        (part / "group").mkdir(exist_ok=True)
+        gtab[gtab["omops"].astype(str).str.split(";").map(lambda m: any(o in shown for o in m))].to_csv(
+            part / "group" / "groups.tsv", sep="\t", index=False)  # ids and names only
+    log(f"Site: {len(gsums)} LOINC group page(s)")
+    (part / "index.html").write_text(page("Kanta Lab QC Portal", landing(sums, labs, lab_conc, paged, regions, gsums), 0,
+                                          release, built))
     S.publish_tsv(pd.DataFrame([{k: v for k, v in s.items() if not k.startswith("_")} for s in sums]),
                   part / "omops.tsv", count_cols=COUNTS)
     log("Site: checking every TSV and count in the HTML ...")
@@ -3699,14 +4418,14 @@ def build_parser():
     p.add_argument("--stage", choices=["tables", "site", "all"], default="all", help="Build the tables, the site or both")
     p.add_argument("--omop", nargs="+", default=[], help="Only these OMOP ids (space- or comma-separated)")
     p.add_argument("--min-rows", type=int, default=0, help="Concepts with at least this many rows")
-    p.add_argument("--input", type=Path, default=S.latest_engine_output(),
-                   help="Engine output the row cache was built from (names the cache folder; now %(default)s)")
-    p.add_argument("--cache", type=Path, default=S.CACHE, help="sp_qc.py's cache (the rows of each OMOP)")
-    p.add_argument("--sp-dir", type=Path, default=S.OUT, help="sp_qc.py's reports")
-    p.add_argument("--audit-dir", type=Path, default=Path("/mnt/disks/data/kanta/qc/omop"),
-                   help="omop_ref_audit.py's reports")
-    p.add_argument("--tables", type=Path, default=TABLES, help="The gated tables, per concept")
-    p.add_argument("--out", type=Path, default=SITE, help="The site folder")
+    p.add_argument("--input", type=Path, default=None,
+                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(S.ENGINE_DIR) + (f" (now {S.latest_engine_output()})" if S.latest_engine_output() else ""))
+    S.add_run_dir_arg(p)
+    p.add_argument("--cache", type=Path, default=None, help="sp_qc.py's cache (the rows of each OMOP; default: <run dir>/cache)")
+    p.add_argument("--sp-dir", type=Path, default=None, help="sp_qc.py's reports (default: <run dir>/sp)")
+    p.add_argument("--audit-dir", type=Path, default=None, help="omop_ref_audit.py's reports (default: <run dir>/omop)")
+    p.add_argument("--tables", type=Path, default=None, help="The gated tables, per concept (default: <run dir>/portal_tables)")
+    p.add_argument("--out", type=Path, default=None, help="The site folder (default: <run dir>/portal)")
     p.add_argument("--sp-names", type=Path, default=None,
                    help="kanta_sp_names.tsv from scripts/sote/region/sp_names.py for the SP names (as given to sp_qc.py); "
                         "default: counted over --input")
@@ -3726,9 +4445,9 @@ def build_parser():
                         "whichever is fewer")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1,
                    help="Pages built at once (forked processes) in the site stage (default: every CPU); 1: one by one")
-    p.add_argument("--names", type=Path, default=A.DATA_DIR / "LABfi.tsv", help="Usagi mapping (concept names)")
-    p.add_argument("--harmonization-counts", type=Path, default=A.DATA_DIR / "harmonization_counts.tsv",
-                   help="OMOP_ID -> quantity and harmonized unit")
+    p.add_argument("--harmonisation-table", type=Path, default=None,
+                   help="harmonisationTable.tsv: concept names, quantity and harmonized unit (default: the engine's local "
+                        "snapshot, refreshed by each engine run); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities: the harmonized unit then comes from the data")
     p.add_argument("--memory-limit", default=f"{int(S.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 1,
                    help="duckdb threads, shared by the table workers (default: the CPUs)")
@@ -3752,6 +4471,7 @@ def auto_table_workers():
 
 def main():
     args = build_parser().parse_args()
+    S.resolve_run_dir(args, {"cache": "cache", "sp_dir": "sp", "audit_dir": "audit", "tables": "tables", "out": "site"})
     if args.table_workers is None:
         args.table_workers = auto_table_workers()
         if args.stage in ("tables", "all"):
@@ -3759,8 +4479,11 @@ def main():
                 f"--table-workers to set)")
     if args.input is None and args.stage != "site":
         raise SystemExit(f"No engine output found in {S.ENGINE_DIR}: pass --input <engine_output>.parquet")
+    if args.input is not None:
+        log(f"input: {Path(args.input).resolve()}")
     omops = None
     if args.stage in ("tables", "all"):
+        A.concept_info(0, args.harmonisation_table)  # table read (and logged) once here; the forked workers inherit it
         omops = stage_tables(args)
     if args.stage in ("site", "all"):
         stage_site(args, omops)

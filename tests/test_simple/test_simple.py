@@ -83,10 +83,10 @@ def test_finngen_qc_e2e():
         )
 
         # Check that output files were created
-        expected_n_output_files = 5
+        expected_n_output_files = 3  # main, _errors, _RELEASE
         output_files = list(Path(tmpdir.name).glob("finngen_R*_kanta_laboratory_responses_1.0_*.parquet"))
         assert len(output_files) == expected_n_output_files, \
-            f"Different number of output files, expected 5, got {len(output_files)}"
+            f"Different number of output files, expected {expected_n_output_files}, got {len(output_files)}"
 
         # Check that log file was created
         log_file = next(Path(tmpdir.name).glob("finngen_R*_kanta_laboratory_responses_1.0_*.log"))

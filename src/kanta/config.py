@@ -7,7 +7,7 @@ DATA_DIR = Path(__file__).parent / "engine" / "data"
 
 # Unit-injection results released by FINNGEN/kanta_lab_injection (data/injection_results.tsv).
 # Refreshed from INJECTION_REPO_URL_TEMPLATE on load, overwriting the committed snapshot below,
-# same fetch-with-local-fallback mechanism as HARMONIZATION_REPO_URL_TEMPLATE; falls back to the snapshot
+# same fetch-with-local-fallback mechanism as HARMONISATION_TABLE_URL_TEMPLATE; falls back to the snapshot
 # if offline. The branch is a runtime parameter (--injection-branch), so dev results can be
 # tested per run — see reference_data.set_injection_branch().
 INJECTION_RESULTS_FILE = DATA_DIR / "injection_results.tsv"
@@ -15,10 +15,7 @@ INJECTION_REPO_URL_TEMPLATE = (
     "https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/"
     "refs/heads/{branch}/data/injection_results.tsv"
 )
-DEFAULT_INJECTION_BRANCH = "master"
-
-# Test-specific unit corrections (e.g. osuus -> ratio for b-hkr).
-OMOP_INJECTION_FILE = DATA_DIR / "omop_injection.tsv"
+DEFAULT_INJECTION_BRANCH = "dev"
 
 # Start of the local CLIs' output file names (python -m kanta / kanta.intake), e.g. <prefix>_kanta_laboratory_responses_1.0_<date>.parquet;
 # --prefix sets it per run (e.g. finngen_R15). The WDL names its files with its own prefix inputs.
@@ -90,7 +87,13 @@ OUTPUT_COLUMNS = {
     "harmonization_omop::MEASUREMENT_UNIT": (True, "MEASUREMENT_UNIT_HARMONIZED", "string"),
     "harmonization_omop::IS_UNIT_VALID": (False, "IS_UNIT_VALID", "Int8"),
     "harmonization_omop::OMOP_ID": (True, "OMOP_CONCEPT_ID", "string"),
+    "harmonization_omop::OMOP_NAME": (True, "OMOP_CONCEPT_NAME", "string"),
     "harmonization_omop::OMOP_QUANTITY": (True, "OMOP_QUANTITY", "string"),
+    "harmonization_omop::MAPPING_STATUS": (False, "MAPPING_STATUS", "string"),
+    # the concept's LOINC group(s) from the harmonisation table, ";"-joined when several; APPROVED rows only
+    "harmonization_omop::GROUP_CONCEPT_ID": (True, "GROUP_CONCEPT_ID", "string"),
+    "harmonization_omop::GROUP_CONCEPT_NAME": (True, "GROUP_CONCEPT_NAME", "string"),
+    "harmonization_omop::VOCABULARY_ID": (False, "VOCABULARY_ID", "string"),
     # test outcome, non-numerical results
     "TEST_OUTCOME": (True, "TEST_OUTCOME", "string"),
     "extracted::TEST_OUTCOME_TEXT": (True, "TEST_OUTCOME_TEXT_EXTRACTED", "string"),
@@ -141,14 +144,6 @@ DATE_TIME_FORMAT = "%Y-%m-%dT%H:%M"
 # ERR_VALUE is the specific offending value for that check.
 ERR_COLUMNS = ["ROWID", "_rowid_source", "ERR", "ERR_VALUE"]
 
-# Columns of the abbreviation-change table that fix_abbreviation appends to. Kept as
-# separate OLD_ABBR/NEW_ABBR columns rather than a single combined value.
-ABBR_COLUMNS = ["ROWID", "_rowid_source", "ERR", "OLD_ABBR", "NEW_ABBR"]
-
-# Columns of the unit-change table that fix_measurement_unit/extract_measurement append to.
-# Kept as separate OLD_UNIT/NEW_UNIT columns rather than a single combined value.
-UNIT_COLUMNS = ["ROWID", "_rowid_source", "TEST_NAME_ABBREVIATION", "ERR", "OLD_UNIT", "NEW_UNIT"]
-
 # Columns to leave untouched when stripping whitespace (e.g. free text, where spaces are
 # meaningful), using post-alias (renamed) column names.
 COLUMNS_WITH_SPACES = ["MEASUREMENT_FREE_TEXT", "REFERENCE_RANGE_TEXT"]
@@ -171,6 +166,16 @@ PROBLEMATIC_MEASUREMENT_STATUS = ["K", "W", "X", "I", "D", "P"]
 # National (THL) lab id -> abbreviation mapping. Raw THL codeserver export: ";"-delimited,
 # ISO-8859-1 encoded, with a "CodeId;Abbreviation;..." header among other columns we don't use.
 THL_LAB_ID_ABBREVIATION_FILE = DATA_DIR / "thl_lab_id_abbrv_map.txt"
+# The same export on THL's codeserver (Laboratoriotutkimusnimikkeistö, classificationKey=88, versionKey=120). Each engine
+# run downloads it and compares its code -> abbreviation mapping with the snapshot above (reference_data.check_thl_update).
+THL_LAB_ID_ABBREVIATION_URL = (
+    "https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=120_1387444168447.txt&pKey=pubfiles0"
+)
+# Test names seen in the data (the summaries' test x unit table), to tell whether a THL change touches our data. Only in
+# a repo checkout (not in the Docker image); without it the check uses the harmonisation table alone.
+SUMMARY_TEST_FILE = DATA_DIR.parents[3] / "scripts" / "summaries" / "results" / "summaryTest.tsv"
+# Set to 1 to accept a THL change that touches known test names (otherwise the engine stops on it).
+THL_ACCEPT_ENV = "KANTA_ACCEPT_THL_CHANGES"
 
 # tutkimuksentekotapa (MEASUREMENT_METHOD) codes -> short English label.
 # Source: THL codeserver classification (CodeId;Abbreviation columns).
@@ -199,25 +204,34 @@ ABBREVIATION_REPLACEMENTS = [
 ]
 
 # Manually curated MEASUREMENT_UNIT correction table: raw/dirty unit string -> corrected
-# unit. TSV with an OLD_UNIT/MEASUREMENT_UNIT header (plus a COUNT column this loader
-# ignores).
+# unit. TSV with OLD_UNIT / MEASUREMENT_UNIT, plus SOURCE (regex: a cached regex result; manual: set by hand) and
+# NOTES, which the loader ignores. No counts: the file is public.
 UNIT_MAP_FILE = DATA_DIR / "unit_mapping.txt"
 
+# Units read from free text (a value followed by a unit, or "<5 mmol/l"): a token is accepted when, cleaned like the
+# unit column, it is a unit the run's own unit column carries (reference_data.get_unit_lookup()), or any unit the
+# harmonisation table lists (whatever the row's status). The table can only add units: the ones the data has always
+# count, so the table never hides a unit from the summaries it is built from.
+# The run writes its unit lookup (<prefix>_unit_lookup.tsv) with the units of at least this many people only.
+UNIT_LOOKUP_MIN_PEOPLE = 5
+
 # Stray characters stripped from MEASUREMENT_UNIT before mapping/regex fixes.
-UNIT_STRIP_CHARS = [" ", "_", ",", ".", "-", "(", ")", "{", "}", "\\", "?", "!"]
+# "-" is kept: it is part of some spellings (INR-arvo, C-aste), and a unit that is only "-" is mapped in
+# unit_mapping.txt, so what happens to it is written down instead of being a side effect of the strip.
+UNIT_STRIP_CHARS = [" ", "_", ",", ".", "(", ")", "{", "}", "\\", "?", "!"]
 
 # Ordered (pattern, replacement) regex pairs applied to whatever MEASUREMENT_UNIT values
 # UNIT_MAP_FILE didn't already resolve. Order matters: earlier patterns can create the
 # text later patterns match on.
 UNIT_REPLACEMENTS = [
     (r"(^\*+$|^$)", "NA"),
-    (r"\bc\b", "°c"),
+    (r"(?<!°)\bc\b", "°c"),  # a bare c is Celsius; not after a degree sign (°c would become °°c)
     (r"(^(\b)?\d+(?=e\d+))", ""),
     (r"(à?x?(10)?e0?(?=\d)|x?10(\^|\*)|^\^(?=[0-9]+.?l))", "e"),
     (r"(y|µ)ks(ikkö)?", "u"),
-    (r"y", "u"),
-    (r"lµ", "ly"),
-    (r"tehtµ", "tehty"),
+    # y as a mis-encoded µ, only in ymol/l. Was a bare y -> u, which garbled Finnish words (lymf -> lumf, synf -> sunf,
+    # tehty -> tehtu) and stopped the synf rule below from matching (/synf. never became u/field).
+    (r"^y(?=mol)", "u"),
     (r"µg", "ug"),
     (r"m([a-z]?)µ", "mu"),
     (r"^mµ.?l$", "mu/l"),
@@ -229,15 +243,17 @@ UNIT_REPLACEMENTS = [
     (r"^(m)?mmo(l)?/", "mmol/"),
     (r"(mo(t|l|i)?(l)?)(?=$)|nol", "mol"),
     (r"^mmol.?(l|i).?$", "mmol/l"),
-    (r"krea", ""),
+    (r"krea(t(iniini)?)?", ""),  # creatinine ratios drop the creatinine; whole word (krea alone left kreat -> t)
     (r"^mmol.?mol.?$", "mmol/mol"),
     (r"(^(m)?m(h)?/h$|^mh.?h$)", "mm/h"),
     (r"^.?mg.?l$", "mg/l"),
-    (r"^ml/min.*", "ml/min/173m2"),
-    (r"^inrarvo$", "inr"),
+    # truncated eGFR spellings only: a bare ml/min (e.g. Cockcroft-Gault) and ml/min/kg, ml/min/24h stay as they are
+    (r"^ml/min/(1|17|173|173m²|a|m2)?$", "ml/min/173m2"),
+    (r"^inr.*$", "inr"),  # any unit starting with inr (inr-arvo, inr-yksikkö, which the yks rule above makes inr-u)
     (r"^mg/lfeu$", "mg/l"),
     (r"^mo(l)?sm/kg.*$", "mosm/kgh2o"),
     (r"(^tilo(s)?$|^(til)osuu(s)$)", "osuus"),
+    (r"^pg/sol(y|µ|u)$", "pg"),  # pg per cell (MCH) is pg; before the kpl rule, which made it pg/u
     (r"(kopio(t)?(a)?|klp|sol(y|µ|u)|sol(y|µ|u)a|pisteet)", "kpl"),
     (r"(n(ä)?kö(ke)?k(enttä|entt)?|s(y|µ)n(fält|f)?$)", "nk"),
     (r"(^(kpla)/nk|^kpl.?nk$|/nk$)", "kpl/nk"),
@@ -248,8 +264,8 @@ UNIT_REPLACEMENTS = [
     (r"(gulos(t.*)$|gulo)", "gstool"),
     (r"((u|µ)g/g(\s+)?stool|(u|µ)g/g(f)?)", "ug/g"),
     (r"(^promil(l)?$|^o/oo$)", "promille"),
-    (r"(^\-$|^negat$|^neg$)", "N"),
-    (r"(^pos$|^\+$)", "A"),
+    (r"(^negat$|^neg$)", "N"),
+    (r"(^pos$|^\+$)", "NA"),  # a positive grade (1+..4+) written in the unit column: not a unit
     (r"^p.?g$", "pg"),
     (r"^f.?l$", "fl"),
     (r"\/\/", "/"),
@@ -265,7 +281,7 @@ UNIT_REPLACEMENTS = [
     (r"(lausunto|lomake)", "form"),
     (r"indeksi", "index"),
     (r"arvio", "estimate"),
-    (r"suhde", "ratio"),
+    (r"suhde(luku)?", "ratio"),  # suhdeluku = ratio (number): suhde alone left ratioluku
     (r"krt", "times"),
     (r"/100le(uk)$", "/100leuk"),
     (r"/l(/|)?(4|37c|ph7|ph74)+", "/l"),
@@ -283,28 +299,17 @@ TEST_OUTCOME_MAP = {
     ">": "H",
 }
 
-# Public repo hosting Usagi (OMOP) harmonization reference tables (MAPPINGS/<file>). The branch
-# is a runtime parameter (--harmonization-branch, default DEFAULT_HARMONIZATION_BRANCH) — see
+# The harmonisation table of FINNGEN/kanta_lab_harmonisation_public: one row per (TEST_NAME, MEASUREMENT_UNIT after
+# primary injection) with the unit fix, the OMOP concept and the conversion into the harmonised (UCUM) unit. Refreshed
+# from HARMONISATION_TABLE_URL_TEMPLATE on load, overwriting the committed snapshot; falls back to the snapshot if
+# offline. The branch is a runtime parameter (--harmonization-branch, default DEFAULT_HARMONIZATION_BRANCH) — see
 # reference_data.set_harmonization_branch().
-HARMONIZATION_REPO_URL_TEMPLATE = (
+HARMONISATION_TABLE_FILE = DATA_DIR / "harmonisationTable.tsv"
+HARMONISATION_TABLE_URL_TEMPLATE = (
     "https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/"
-    "refs/heads/{branch}/MAPPINGS/{file}"
+    "refs/heads/{branch}/DATA/4_BuildHarmonisationTable/harmonisationTable.tsv"
 )
-DEFAULT_HARMONIZATION_BRANCH = "kanta_v4"
-
-# Usagi-approved MEASUREMENT_UNIT source codes, filtered to unique-for-lab units.
-# Refreshed from HARMONIZATION_REPO_URL_TEMPLATE on load; falls back to this local snapshot if offline.
-USAGI_UNITS_FILE = DATA_DIR / "UNITSfi.tsv"
-
-# Usagi lab-test mapping table (MAPPING_STATUS/OMOP concept id per TEST_NAME_ABBREVIATION).
-# Refreshed from HARMONIZATION_REPO_URL_TEMPLATE on load; falls back to this local snapshot if offline.
-USAGI_MAPPING_FILE = DATA_DIR / "LABfi.tsv"
-
-# Target MEASUREMENT_UNIT per OMOP concept (chosen destination unit for harmonization).
-HARMONIZATION_COUNTS_FILE = DATA_DIR / "harmonization_counts.tsv"
-
-# Per-OMOP-quantity unit conversion factors (source unit -> target unit).
-UNIT_CONVERSION_FILE = DATA_DIR / "quantity_source_unit_conversion.tsv"
+DEFAULT_HARMONIZATION_BRANCH = "kanta_v4_matchtogeneratedname_wip"
 
 # Free-text prefixes stripped from the start of MEASUREMENT_FREE_TEXT before numeric extraction.
 FREE_TEXT_RESULT_STRINGS = [
@@ -321,6 +326,18 @@ FREE_TEXT_MEASUREMENT_REPLACEMENTS = [
     (r"\*", ""),
     (r",", "."),
 ]
+
+# A value with a time point in brackets, then an optional unit: glucose tolerance series and the like ("6.1 (2h)",
+# "5.4 (0)", "5.9(2t)", "7.2 (120') mmol/l"; R15 ~51k glucose rows, without a value before). Matched on the free text
+# after the prefixes and replacements above (so "," is already "."). Only a bare time fits in the brackets: 0, <n>h /
+# <n>t (tunti), <n>' (minutes); "(2h p.p.)", "(ei paasto)", "(08:00)" or a second value like HbA1c "7.2 (55)" don't.
+# The time is appended to the test name (p-gluk -> p-gluk-120min), so these rows get their own injection and mapping.
+FREE_TEXT_TIME_POINT_RE = r"^(-?\d+(?:\.\d+)?)\s*\(\s*(0|\d+(?:\.\d+)?\s*[ht]|\d+\s*')\s*\)\s*(.*)$"
+FREE_TEXT_TIME_POINT_SUFFIX = "-{minutes}min"
+
+# A unit of the run's own unit column counts as a unit free text may carry only with at least this many records
+# (summed over the raw spellings that clean to it); the harmonisation table's units count whatever their count.
+FREE_TEXT_UNIT_MIN_RECORDS = 100
 
 # Tokens in MEASUREMENT_FREE_TEXT that signal an out-of-range comparison (Finnish "yli"/"alle"
 # mean "over"/"under" and get normalized to ">"/"<").

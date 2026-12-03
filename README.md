@@ -61,28 +61,33 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 
 | Column (engine output) | Release name | Easy Description | Technical Notes |
 |---|---|---|---|
-| `ROWID` | `ROWID` | Row ID, unique per row | Assigned by the intake after deduplication. Lets you compare rows across the pipeline's outputs (errors, abbreviation and unit changes). Only valid within one intake run. |
+| `ROWID` | `ROWID` | Row ID, unique per row | Assigned by the intake after deduplication. Lets you compare rows across the pipeline's outputs (main, errors, release). Only valid within one intake run. |
 | `FINNGENID` | `FINNGENID` | Pseudonymised individual ID | |
 | `SEX` | `SEX` | Sex of the individual | Joined from the phenotype file in the intake. |
 | `EVENT_AGE` | `EVENT_AGE` | Age at the time of the event | |
 | `APPROX_EVENT_DATETIME` | `APPROX_EVENT_DATETIME` | Approximate date and time of the event (± two weeks) | Built from `APPROX_EVENT_DAY` and `TIME`; rows whose date can't be parsed are dropped (logged in `_errors.parquet`, `DATE`). Typed as a UTC timestamp in the release. |
 | `TEST_ID` | `TEST_ID` | National (THL) or local lab ID of the test | The national ID (`laboratoriotutkimusnimike`) when present, else the local code. |
 | `TEST_ID_IS_NATIONAL` | `TEST_ID_IS_NATIONAL` | Whether `TEST_ID` is national | `1` national (THL), `0` local. Boolean in the release. |
-| `TEST_NAME_ABBREVIATION` | `TEST_NAME` | Name of the test | The local name, or for national IDs the THL abbreviation from [`thl_lab_id_abbrv_map.txt`](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt) (from [Kuntaliitto - Laboratoriotutkimusnimikkeistö](https://koodistopalvelu.kanta.fi/codeserver/pages/classification-view-page.xhtml?classificationKey=88&versionKey=120)). Stray characters and dashes are cleaned (`ABBREVIATION_*` in the config); changes are logged in `_abbr.parquet`. |
+| `TEST_NAME_ABBREVIATION` | `TEST_NAME` | Name of the test | The local name, or for national IDs the THL abbreviation from [`thl_lab_id_abbrv_map.txt`](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt) (from [Kuntaliitto - Laboratoriotutkimusnimikkeistö](https://koodistopalvelu.kanta.fi/codeserver/pages/classification-view-page.xhtml?classificationKey=88&versionKey=120)). Stray characters and dashes are cleaned (`ABBREVIATION_*` in the config); the name as sent is in `source::TEST_NAME_ABBREVIATION`. A time point taken from the free text is appended in minutes (`p-gluk-120min`, see [Harmonization](#harmonization)). |
 | `MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_CLEANED` | Numeric value, on the scale the lab reported | Filled from the free text when the value column is empty (`IS_VALUE_EXTRACTED`). Not harmonized. |
-| `MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_CLEANED` | Unit, cleaned and completed | Cleaned (dictionary + regex), taken from the free text when missing, then completed by unit injection (see [Unit injection](#unit-injection)). Changes are logged in `_unit.parquet`. |
+| `MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_CLEANED` | Unit, cleaned and completed | Cleaned (dictionary + regex), taken from the free text when missing, completed by primary unit injection, then fixed by test name and unit from the harmonisation table [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv) (see [Unit injection](#unit-injection)). Each stage is kept: `source::MEASUREMENT_UNIT` (as sent), `cleaned-pre-inj::` and `cleaned-post-inj::MEASUREMENT_UNIT`, and `IS_UNIT_EXTRACTED`; what the cleaning does to each spelling is in `_unit_lookup.tsv`. |
 | `IS_VALUE_EXTRACTED` | `IS_VALUE_EXTRACTED` | Value taken from the free text | `1`: the value column was empty and the free text was a number (e.g. `tulos: 4.82 e12/l`). |
-| `IS_UNIT_EXTRACTED` | `IS_UNIT_EXTRACTED` | Unit taken from the free text | `1`: the free text after the number was a recognised (Usagi) unit. |
-| `harmonization_omop::MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_HARMONIZED` | Value in the OMOP concept's target unit | Converted with [`quantity_source_unit_conversion.tsv`](/src/kanta/engine/data/quantity_source_unit_conversion.tsv) to the target unit in [`harmonization_counts.tsv`](/src/kanta/engine/data/harmonization_counts.tsv) (the most common unit per concept). `NA` when there's no conversion or the value isn't numeric. |
-| `harmonization_omop::MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_HARMONIZED` | Target unit of the harmonized value | |
-| `harmonization_omop::IS_UNIT_VALID` | NA | Whether the unit is Usagi-approved | From [`UNITSfi.tsv`](/src/kanta/engine/data/UNITSfi.tsv). |
-| `harmonization_omop::OMOP_ID` | `OMOP_CONCEPT_ID` | OMOP concept of the test | Looked up by test name and unit in the Usagi table [`LABfi.tsv`](/src/kanta/engine/data/LABfi.tsv). `0`: mapped but not approved; `NA`: no mapping. |
-| `harmonization_omop::OMOP_QUANTITY` | `OMOP_QUANTITY` | Quantity of the OMOP mapping | e.g. substance concentration, mass fraction; selects the conversion. |
+| `IS_UNIT_EXTRACTED` | `IS_UNIT_EXTRACTED` | Unit taken from the free text | `1`: the free text after the number was a known unit (in the harmonisation table, or in the unit column with >= 100 records and not a bare number; see [Harmonization](#harmonization)). |
+| `harmonization_omop::MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_HARMONIZED` | Value in the OMOP concept's target unit | The value times the factor, or through the formula in `X` (e.g. `(X+23.50)/10.93`, rounded to 2 decimals), given by the row's test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). Only for APPROVED rows with a conversion; `NA` otherwise or when the value isn't numeric. |
+| `harmonization_omop::MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_HARMONIZED` | Target unit of the harmonized value | UCUM, as in the harmonisation table (e.g. `g/L`, `10*9/L`, `mm[Hg]`, `1` for INR, pH and specific gravity). |
+| `harmonization_omop::IS_UNIT_VALID` | NA | Whether the harmonisation table can convert the unit | The units of its APPROVED rows with a conversion, built when the table is loaded. |
+| `harmonization_omop::OMOP_ID` | `OMOP_CONCEPT_ID` | OMOP concept of the test | Looked up by test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). `0`: in the table but not APPROVED (NOT-APPROVED, IGNORE, ERROR); `NA`: not in the table. |
+| `harmonization_omop::OMOP_NAME` | `OMOP_CONCEPT_NAME` | Name of the OMOP concept | The table's `concept_name`, APPROVED rows only (`NA` otherwise). |
+| `harmonization_omop::OMOP_QUANTITY` | `OMOP_QUANTITY` | Quantity of the OMOP mapping | The LOINC property (`has_property`), e.g. substance concentration, mass fraction. |
+| `harmonization_omop::MAPPING_STATUS` | NA | Status of the row's mapping | The table's `mapping_status`: APPROVED, NOT-APPROVED, IGNORE or `ERROR:<reason>`. |
+| `harmonization_omop::GROUP_CONCEPT_ID` | `GROUP_CONCEPT_ID` | LOINC group(s) of the OMOP concept | From the harmonisation table, APPROVED rows only; `;`-joined when the concept is in several groups. |
+| `harmonization_omop::GROUP_CONCEPT_NAME` | `GROUP_CONCEPT_NAME` | Name(s) of those LOINC groups | `;`-joined in the same order as `GROUP_CONCEPT_ID`. |
+| `harmonization_omop::VOCABULARY_ID` | NA | Vocabulary of the OMOP concept | `LOINC` or `SNOMED`; APPROVED rows only. |
 | `TEST_OUTCOME` | `TEST_OUTCOME` | Outcome sent by the lab (H high, L low, N normal, A abnormal, ...) | AR/LABRA exception codes ([AR/LABRA - Poikkeustilanneviestit](https://91.202.112.142/codeserver/pages/publication-view-page.xhtml?distributionKey=10329&versionKey=324&returnLink=fromVersionPublicationList), following HL7 v2 table 0078); `<` and `>` are rewritten to `L` and `H`. N.B. clinicians report it is generated automatically and not always reliable, e.g. on panels it can apply to the whole panel while the free text differs per test. Conflicts with `OUTCOME_POS_EXTRACTED` are flagged in `QC_NOTES`; in general prefer the extracted columns. |
-| `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if recognised. For `+`-style results (`+`, `++`, `3+`, mostly urine strips) the whitelisted text itself. |
-| `imputed::TEST_OUTCOME` | `TEST_OUTCOME_IMPUTED` | Outcome imputed from the harmonized value | `L` / `H` / `N` from per-OMOP limits in [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv), learned from rows that have both a value and a lab outcome (WDL `abnormality`). `*` (`L*`, `H*`): the limit was hard to estimate, use with caution. See the [handbook](https://docs.finngen.fi/finngen-data-specifics/red-library-data-individual-level-data/what-phenotype-files-are-available-in-sandbox-1/kanta-lab-values/data). |
+| `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if it is a known unit (as for `IS_UNIT_EXTRACTED`). For `+`-style results (`+`, `++`, `3+`, mostly urine strips) the whitelisted text itself. |
+| `imputed::TEST_OUTCOME` | `TEST_OUTCOME_IMPUTED` | Outcome imputed from the harmonized value | `L` / `H` / `N` from per-OMOP limits in [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv), learned from rows that have both a value and a lab outcome (WDL `abnormality`), in the harmonized units of the run they were learned from: rebuild them when the target units change. `*` (`L*`, `H*`): the limit was hard to estimate, use with caution. See the [handbook](https://docs.finngen.fi/finngen-data-specifics/red-library-data-individual-level-data/what-phenotype-files-are-available-in-sandbox-1/kanta-lab-values/data). |
 | `extracted::IS_POS` | `OUTCOME_POS_EXTRACTED` | Positive (`1`) or negative (`0`) result from the free text | Free texts containing `pos`/`neg`, each checked by hand, in [`negpos_mapping.tsv`](/src/kanta/engine/data/negpos_mapping.tsv) (RH pos/neg skipped). `+`-style results by free text and OMOP concept in [`kanta_plusplus_abnormality.tsv`](/src/kanta/engine/data/kanta_plusplus_abnormality.tsv). |
-| `QC_PASS` | `QC_PASS` | Numeric QC status | `2`: unchecked; `1`: the concept has QC rules and the row passed; `0`: failed a rule in [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv) (impossible/implausible values, unresolvable units) or has an outcome conflict. These are the filters used for GWAS and downstream analyses; check them against your own needs. |
+| `QC_PASS` | `QC_PASS` | Numeric QC status | `2`: unchecked; `1`: the concept has QC rules and the row passed; `0`: failed a rule in [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv) (impossible/implausible values, unresolvable units; each threshold is written in a unit and converted into the concept's harmonized unit through the harmonisation table when loaded, and a rule with no conversion is skipped with a warning) or has an outcome conflict. These are the filters used for GWAS and downstream analyses; check them against your own needs. |
 | `QC_NOTES` | `QC_NOTES` | Why a row was flagged | `;`-separated: the failed rule's note (e.g. `IMPLAUSIBLE_VALUE`), `OUTCOME_EXTRACT_CONFLICT` (`TEST_OUTCOME` N with a positive extraction, or A with a negative one), `bimodal_split (...)` (unit injected where the units' value ranges overlap). |
 | `CODING_SYSTEM` | `CODING_SYSTEM_OID` | Coding system (OID) of the test, kept as sent | Embeds the business ID (Y-tunnus) of the organization that owns it. |
 | `CODING_SYSTEM_MAP` | `CODING_SYSTEM_ORG` | Name of that organization | From THL's sote organization register, looked up in [`coding_system_map.tsv`](/src/kanta/engine/data/coding_system_map.tsv): by the full OID, else by the organization code in it (for CGI-hosted systems, the customer embedded in the OID). Built by [`scripts/sote/data/coding_system_map.py`](/scripts/sote/README.md#data) (WDL `extract_regions_limits`). |
@@ -102,13 +107,14 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `source::MEASUREMENT_UNIT` | NA | Unit as sent, before cleaning | |
 | `source::TEST_NAME_ABBREVIATION` | NA | Test name as sent | |
 | `source::TEST_OUTCOME` | NA | Outcome as sent | |
-| `harmonization_omop::CONVERSION_FACTOR` | NA | Factor or formula used for the harmonized value | Debugging. |
+| `harmonization_omop::CONVERSION_FACTOR` | NA | Factor or formula used for the harmonized value | Debugging: the table's `CONVERSION`. |
 | `cleaned-pre-inj::MEASUREMENT_UNIT` | NA | Unit before unit injection | Debugging: with the next column, isolates what primary injection changed. |
-| `cleaned-post-inj::MEASUREMENT_UNIT` | NA | Unit after primary injection, before secondary injection | Debugging; secondary injection's re-validation starts from it. |
+| `cleaned-post-inj::MEASUREMENT_UNIT` | NA | Unit after primary injection, before the harmonisation table's unit fix | The unit the harmonisation table is keyed on (with the test name), and the one the `summaries` report. |
 | `_rowid_source` | NA | Row number in the source file | Links a row back to the raw data (the intake's `oid_map` bridge to the statement data). |
 
 The engine also writes, next to the main file, `_errors.parquet` (rows dropped or flagged, with the check and the
-offending value), `_abbr.parquet` (test-name changes) and `_unit.parquet` (unit changes), all keyed by `ROWID`.
+offending value, keyed by `ROWID`) and `_unit_lookup.tsv` (every unit spelling of >= 5 people and what the cleaning
+makes of it).
 
 The raw to output column mapping is as follows:
 
@@ -159,21 +165,23 @@ flowchart TD
 
 Many lab records carry a numeric value but no unit. The unit injection pipeline lives in
 [FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection); its
-`data/injection_results.tsv` on `master` is fetched by the engine at run time (branch
+`data/injection_results.tsv` on `dev` is fetched by the engine at run time (branch
 switchable via `--injection-branch`), with a committed snapshot in `src/kanta/engine/data/`
-as offline fallback and as a record of the version used. The Usagi tables (`LABfi.tsv`,
-`UNITSfi.tsv`, `harmonization_counts.tsv`, `quantity_source_unit_conversion.tsv`) are fetched the
-same way from `MAPPINGS/` of
-[FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public),
-branch `kanta_v4` by default (switchable via `--harmonization-branch`). In the WDL both are inputs:
+as offline fallback and as a record of the version used. The harmonisation table
+(`DATA/4_BuildHarmonisationTable/harmonisationTable.tsv` of
+[FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)) is fetched the same
+way, branch `kanta_v4_matchtogeneratedname_wip` by default (switchable via `--harmonization-branch`), into
+[`src/kanta/engine/data/harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv); the engine checks it
+when loading it (unique test name x unit keys, known statuses, conversions that are a number or a formula in `X`) and
+logs its branch and checksum. In the WDL both are inputs:
 `engine.injection_branch` and `engine.harmonization_branch`. On a non-default branch a failed
 fetch stops the run instead of silently using the snapshot.
 
 Injection happens in two steps inside the harmonization filter (see below): primary injection guesses a missing unit
 per test name from the value distributions of the units seen for that test (`injection_results.tsv`); secondary
-injection fixes missing, incomplete or wrong units by test name and unit with hand-made rules
-([`omop_injection.tsv`](/src/kanta/engine/data/omop_injection.tsv), e.g. b-hkr `osuus` → `ratio`, du-prot `g` →
-`g/24h`).
+injection fixes missing, incomplete or wrong units by test name and unit: the harmonisation table's `UNIT` where it
+differs from its `MEASUREMENT_UNIT` (e.g. b-hkr `osuus` → `ratio`, p-krea `mmol/l` → `umol/l`, -cdt no unit → `mg/l`),
+maintained in the harmonisation repo.
 
 # MERGE OF RAW DATA
 
@@ -235,16 +243,46 @@ The table has one row per test name × text, built by [`scripts/ref_ranges/ref_t
 - `TEST_OUTCOME` is made consistent with the AR/LABRA standard: `<` → `L`, `>` → `H`
 
 ## [HARMONIZATION](/src/kanta/engine/filters/harmonization.py)
-- mapping status: concepts not approved in the Usagi table get OMOP ID `0`
 - values from free text: where the value is missing and the free text is a number (after stripping prefixes like
-  `tulos:`), it becomes the value (`IS_VALUE_EXTRACTED`), and a recognised unit after it the unit (`IS_UNIT_EXTRACTED`)
+  `tulos:`), it becomes the value (`IS_VALUE_EXTRACTED`), and a unit after it the unit (`IS_UNIT_EXTRACTED`), if it
+  is a known unit. A text with anything else after the number (e.g. `4.7 hyytynyt`) is not extracted. Known units, after
+  the same cleaning as the unit column:
+  - every unit the harmonisation table lists (source or fixed, whatever the mapping status), and
+  - every unit of the run's own unit column with at least 100 records (`FREE_TEXT_UNIT_MIN_RECORDS` in the config),
+    except bare numbers (`0`, `5170`: a value or code typed into the unit field). Digits inside a unit are fine
+    (`mmol/24h`); the only numeric unit is the table's UCUM `1`.
+
+  The same list decides which units `TEST_OUTCOME_TEXT_EXTRACTED` keeps. It only governs free text: a row whose unit
+  column says `0` keeps it (and is not harmonised, the table having no such pair).
+- time points from free text: a value followed by a time point in brackets (`6.1 (2h)`, `5.4 (0)`, `5,9(2t)`,
+  `7.2 (120') mmol/l`; `FREE_TEXT_TIME_POINT_RE` in the config), as in glucose tolerance series, is extracted as above
+  and the time is appended to the test name in minutes: `p-gluk` → `p-gluk-0min`, `p-gluk-60min`, `p-gluk-120min`. A
+  2 h value is a different measurement from a plain glucose, so it gets its own injection and harmonisation table row.
+  Only a bare time fits in the brackets: `(2h p.p.)`, `(ei paasto)`, `(08:00)` or a second value (HbA1c `7.2 (55)`)
+  are left alone.
 - primary unit injection: a missing unit is guessed per test name from the value distributions
   (`injection_results.tsv`; see [Unit injection](#unit-injection)); overlapping value ranges are noted in `QC_NOTES`
-- secondary unit injection: missing, incomplete or wrong units fixed by test name and unit
-  ([`omop_injection.tsv`](/src/kanta/engine/data/omop_injection.tsv))
-- OMOP mapping by test name and unit from [the Usagi table](/src/kanta/engine/data/LABfi.tsv)
-- unit harmonization to the concept's target unit, [via conversion factors or formulas](/src/kanta/engine/data/quantity_source_unit_conversion.tsv)
-- `IS_UNIT_VALID`: whether the unit is in the Usagi unit list
+- one lookup of the test name and the unit (after primary injection) in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv), which gives:
+  - secondary unit injection: the fixed unit, whatever the mapping status
+  - the OMOP mapping: concept, quantity, status, LOINC group(s) and vocabulary (concept, groups and vocabulary on
+    APPROVED rows only, OMOP ID `0` for the others)
+  - unit harmonization to the concept's target unit (UCUM), by a factor or a formula in `X`, on APPROVED rows with a
+    conversion
+- `IS_UNIT_VALID`: whether the harmonisation table can convert the unit
+
+What changed with the move from the Usagi tables (`LABfi.tsv`, `harmonization_counts.tsv`,
+`quantity_source_unit_conversion.tsv`, `omop_injection.tsv`) to the single harmonisation table, when comparing with an
+earlier release:
+- harmonized units are UCUM (`g/L`, `10*9/L`, `mm[Hg]`, `1`) instead of the lowercase Kanta spelling;
+- the target unit changes scale for 107 concepts (e.g. kPa → mm[Hg], g/l → mg/L, mmol/mol → %, mmol/l → nmol/L), and
+  561 concepts of the old target-unit table have no conversion any more (mostly qualitative tests);
+- a test name x unit pair that isn't in the table has no OMOP ID (`NA`, null in the release), where the old mapping
+  often listed it as not approved (`0`);
+- INR, pH and specific gravity without a unit are harmonized with unit `1`, but their cleaned unit stays empty (before:
+  `inr`, `ratio`);
+- units read from free text come from the table and the run's own unit column (>= 100 records, no bare numbers)
+  instead of UNITSfi, so a few rare spellings are no longer extracted and some new ones are;
+- new release columns `OMOP_CONCEPT_NAME`, `GROUP_CONCEPT_ID` and `GROUP_CONCEPT_NAME`.
 
 ## [OUTCOME](/src/kanta/engine/filters/outcome.py)
 - `OUTCOME_POS_EXTRACTED`: free texts containing `pos`/`neg`, mapped by hand to 1/0 ([table](/src/kanta/engine/data/negpos_mapping.tsv))
@@ -286,8 +324,12 @@ below all start from its tidied parquet.
    [FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection): the run cleans up the units (and
    the test names and values) the injection learns from, and dumps the cleaned unit before any injection
    (`cleaned-pre-inj::MEASUREMENT_UNIT`). In principle the injection could start from the intake output and replicate
-   the cleaning, but taking the dumped column from the engine guarantees exactly the same steps as the engine's. From
-   the same run, plug back in the
+   the cleaning, but taking the dumped column from the engine guarantees exactly the same steps as the engine's.
+   Before the injection, validate the unit cleaning (`unit_mapping.txt` and `UNIT_REPLACEMENTS`) on the run's
+   `_unit_lookup.tsv` and `unit_review` output ([`scripts/units/`](/scripts/units/)), and the free-text extraction
+   (values, units and time points, e.g. which tests got a `-<n>min` name and which free texts still have no value):
+   the injection learns from the cleaned units and the extracted values, under the final test names, so a rule change
+   means a new dry run first. From the same run, plug back in the
    reference limits and the coding systems, both from `extract_regions_limits`:
    - reference limits need a minimal validation: review LIMITS / UNDECIDED / REJECTED (mainly the new and changed
      pairs) and update [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
@@ -307,7 +349,9 @@ below all start from its tidied parquet.
 
 ```mermaid
 flowchart TD
-  run1["1. Dry run"] -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
+  run1["1. Dry run"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
+  uval -->|rules changed:<br/>rerun| run1
+  uval -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
   run1 -->|reference limits,<br/>coding systems| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   inj -->|injection branch commit| run2["2. Dry run"]
   run2 -->|summaries| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
@@ -320,10 +364,11 @@ flowchart TD
 ```
 
 How a table gets plugged back in depends on where the engine reads it from:
-- **Fetched at run time** from their repos, by branch: the injection results (`engine.injection_branch`) and the Usagi
-  OMOP tables (`engine.harmonization_branch`). Point the run at the branch; no rebuild.
+- **Fetched at run time** from their repos, by branch: the injection results (`engine.injection_branch`) and the
+  harmonisation table, with the OMOP mapping, the secondary injection and the conversions (`engine.harmonization_branch`).
+  Point the run at the branch; no rebuild.
 - **Bundled in the image** from [`src/kanta/engine/data/`](/src/kanta/engine/data/): reference limits, coding systems,
-  secondary injection rules (`omop_injection.tsv`), pos/neg and abnormality tables, QC rules. Copy the reviewed table
+  pos/neg and abnormality tables, QC rules. Copy the reviewed table
   there, commit, and rebuild the engine image (`docker/build_docker.py`) before the next run.
 
 # WDL
@@ -340,6 +385,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`scripts/metabolomics/`](/scripts/metabolomics/)) |
 | `release_counts` | Per-concept counts of this release and an earlier one, and how they changed ([`scripts/counts/`](/scripts/counts/)) |
 | `summaries` | Summary tables per test name × unit, for the OMOP mappings ([`scripts/summaries/`](/scripts/summaries/)) |
+| `unit_review` | `<release>_unit_mapping_review.tsv`: `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) ([`scripts/units/`](/scripts/units/)) |
 | `release` | The engine outputs, the count-change plot and the metabolomics tables, named with the release name (`<prefix>_<YYYY_MM_DD>`) |
 
 The reference tables these tasks produce are reviewed and copied into `src/kanta/engine/data/` by hand; the engine

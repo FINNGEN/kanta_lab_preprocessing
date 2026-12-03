@@ -1,126 +1,173 @@
-OLD_UNIT	MEASUREMENT_UNIT	COUNT
-10e9/l	e9/l	2457233
-10e12/l	e12/l	670900
-ml/min/17	ml/min/173m2	543268
-arvio	estimate	342423
-ml/min/a	ml/min/173m2	333939
-µmol/l	umol/l	201465
-ku/l	u/ml	179882
-mmol/l/ph74	mmol/l	176979
-10e6/l	e6/l	169186
-c	°c	74986
-mosm/kg	mosm/kgh2o	50341
-lomake	form	42520
-µg/l	ug/l	42071
-xe9/l	e9/l	34192
-tilos	osuus	26350
-mmol/l/ph7	mmol/l	22697
-mosm/kgh20	mosm/kgh2o	19225
-xe12/l	e12/l	15755
-titteri	titre	14251
-/nk	u/field	7336
-sek	s	6767
-x10e12/l	e12/l	4996
-lausunto	form	4842
-mosm/kgh2	mosm/kgh2o	4209
-ml/min	ml/min/173m2	3459
-µg/g	ug/g	3222
-kpl/nk	u/field	3198
-suhde	ratio	2802
-ug/gulostetta	ug/g	2557
-negat	N	2530
-/synf	/sunf	2463
-ve/ml	responseequivalent/ml	2283
-ug/ml	mg/l	2159
-tilosuus	osuus	2030
-10*9/l	e9/l	1890
-mmo/l	mmol/l	1735
-promil	promille	1569
-inrarvo	inr	1531
-pg/ml	ng/l	1506
-astec	aste	1279
-nmol/mmolkrea	nmol/mmol	864
-mmol/mo	mmol/mol	823
-kpl/vrk	u/24h	796
-%/lymf	%/lumf	733
-ml/min/m2	ml/min/173m2	726
-10*12/l	e12/l	700
-kopiota/ml	u/ml	649
-kpl/100leuk	u/100leuk	643
-pg/solu	pg/u	493
-tiitteri	titre	491
-kpl/100l	u/100l	455
-e06/l	e6/l	419
-spot/e6lymfos	spot/e6lumfos	391
-kopiot/ml	u/ml	365
-solua/nk	u/field	312
-mg/lfeu	mg/l	311
-indeksi	index	288
-umol/vrk	umol/24h	286
-krt/min	times/min	281
-kopio/ml	u/ml	219
-sp/e6lym	sp/e6lum	197
-µg/min	ug/min	191
-ml/min/1	ml/min/173m2	191
-^9/l	e9/l	191
-ug/gulost	ug/g	189
-g/molkrea	g/mol	179
-^12/l	e12/l	177
-ve	responseequivalent	152
-yks/ml	u/ml	151
-f/l	fl	142
-mmmol/l	mmol/l	128
-caste	aste	119
-kpl	u	116
-mmol/vrk	mmol/24h	98
-o/oo	promille	96
-/näkök	u/field	83
-ymol/l	umol/l	79
-pisteet	u	68
-mg/mmo	mg/mmol	65
-u/l37c	u/l	64
-µg/ml	mg/l	63
-suhdeluku	ratioluku	63
-kpl/100le	u/100le	63
-synf	sunf	53
-mg/vrk	mg/24h	47
-+	A	46
-liter	l	40
-kpl/näkökenttä	u/field	40
-mmol/molkrea	mmol/mol	38
-spot/e6ly	spot/e6lu	33
-/synfält	/sunfält	33
-µmol/d	umol/24h	28
-mg/mmolkrea	mg/mmol	26
-g/d	g/24h	26
-kpl/500ly	u/500lu	24
-ug/gkrea	ug/g	19
-mmmol/mol	mmol/mol	19
-x10e9/l	e9/l	18
-titter	titre	14
-eliau/m	eliau/ml	14
-promill	promille	12
-kpl/ul	u/ul	12
-nmol/vrk	nmol/24h	11
-aru	au	10
-%lymfosyyteist	%lumfosuuteist	10
-terveysl	terveusl	9
-solu/nk	u/field	7
-µmol	umol	6
-µg/gkreatiniini	ug/gtiniini	6
-s/coyks	s/cou	5
-kpl/näköke	u/nke	5
-x10^9/l	e9/l	4
-nmolbce/mmolkrea	nmol/mmol	4
-ug/mgkrea	ug/mg	3
-tehty	tehtu	3
-ml/min/	ml/min/173m2	3
-iy	iu	3
-fmiayks/ml	fmiau/ml	3
-àe9/l	e9/l	2
-µmol/vrk	umol/24h	2
-mm//h	mm/h	2
-p/g	pg	1
-näköken	nken	1
-g/vrk	g/24h	1
-<320titter	titre	1
+OLD_UNIT	MEASUREMENT_UNIT	SOURCE	NOTES
+10e9/l	e9/l	regex	
+10e12/l	e12/l	regex	
+ml/min/17	ml/min/173m2	regex	
+arvio	estimate	regex	
+ml/min/a	ml/min/173m2	regex	
+µmol/l	umol/l	regex	
+ku/l	u/ml	regex	
+mmol/l/ph74	mmol/l	regex	
+10e6/l	e6/l	regex	
+c	°c	regex	
+mosm/kg	mosm/kgh2o	regex	
+lomake	form	regex	
+µg/l	ug/l	regex	
+xe9/l	e9/l	regex	
+tilos	osuus	regex	
+mmol/l/ph7	mmol/l	regex	
+mosm/kgh20	mosm/kgh2o	regex	
+xe12/l	e12/l	regex	
+titteri	titre	regex	
+/nk	u/field	regex	
+sek	s	regex	
+x10e12/l	e12/l	regex	
+lausunto	form	regex	
+mosm/kgh2	mosm/kgh2o	regex	
+µg/g	ug/g	regex	
+kpl/nk	u/field	regex	
+suhde	ratio	regex	
+ug/gulostetta	ug/g	regex	
+negat	N	regex	not a unit: u-ph-o rows carry a real pH value with negat in the unit column. N is the TEST_OUTCOME code, not a unit, and primary injection learned N as u-ph-o's unit from these rows (the table fixes N to ph). Candidate for NA once primary injection is rerun (u-ph-o should then get form)
+/synf	u/field	regex	
+ve/ml	responseequivalent/ml	regex	
+ug/ml	mg/l	regex	
+tilosuus	osuus	regex	
+10*9/l	e9/l	regex	
+mmo/l	mmol/l	regex	
+promil	promille	regex	
+inrarvo	inr	regex	
+pg/ml	ng/l	regex	
+astec	°c	manual	degrees Celsius (aste C); was aste, the (c)?aste(c)? regex
+nmol/mmolkrea	nmol/mmol	regex	
+mmol/mo	mmol/mol	regex	
+kpl/vrk	u/24h	regex	
+ml/min/m2	ml/min/173m2	regex	
+10*12/l	e12/l	regex	
+kopiota/ml	u/ml	regex	
+kpl/100leuk	u/100leuk	regex	
+pg/solu	pg	manual	pg per cell (MCH, e-hemoglobiini,keskimassa) is pg; the solu -> kpl -> u regexes made it pg/u
+tiitteri	titre	regex	
+kpl/100l	u/100l	regex	
+e06/l	e6/l	regex	
+spot/e6lymfos	spot/e6lymfos	regex	
+kopiot/ml	u/ml	regex	
+solua/nk	u/field	regex	
+mg/lfeu	mg/l	regex	
+indeksi	index	regex	
+umol/vrk	umol/24h	regex	
+krt/min	times/min	regex	
+kopio/ml	u/ml	regex	
+sp/e6lym	sp/e6lym	regex	
+µg/min	ug/min	regex	
+ml/min/1	ml/min/173m2	regex	
+^9/l	e9/l	regex	
+ug/gulost	ug/g	regex	
+g/molkrea	g/mol	regex	
+^12/l	e12/l	regex	
+ve	responseequivalent	regex	
+yks/ml	u/ml	regex	
+f/l	fl	regex	
+mmmol/l	mmol/l	regex	
+caste	°c	manual	degrees Celsius (C aste); was aste, the (c)?aste(c)? regex
+kpl	u	regex	
+mmol/vrk	mmol/24h	regex	
+o/oo	promille	regex	
+/näkök	u/field	regex	
+ymol/l	umol/l	regex	
+pisteet	u	regex	
+mg/mmo	mg/mmol	regex	
+u/l37c	u/l	regex	
+µg/ml	mg/l	regex	
+suhdeluku	ratio	regex	suhdeluku = ratio (number); the old suhde regex left ratioluku (fs-apob/a1)
+kpl/100le	u/100le	regex	
+synf	u/field	manual	per field of view (synfält), as /synf; regex gives field
+mg/vrk	mg/24h	regex	
++	NA	manual	not a unit: urine dipstick grades (u-leuk-o, u-hb-o, u-keto-o, ...: value 1-4, the 1+..4+). Was A (the TEST_OUTCOME code), with which these rows never harmonised; as NA they get the dipstick unit from primary injection
+liter	l	regex	
+kpl/näkökenttä	u/field	regex	
+mmol/molkrea	mmol/mol	regex	
+spot/e6ly	spot/e6ly	regex	
+/synfält	u/field	regex	
+µmol/d	umol/24h	regex	
+mg/mmolkrea	mg/mmol	regex	
+g/d	g/24h	regex	
+kpl/500ly	u/500ly	regex	
+ug/gkrea	ug/g	regex	
+mmmol/mol	mmol/mol	regex	
+x10e9/l	e9/l	regex	
+titter	titre	regex	
+eliau/m	eliau/ml	regex	
+promill	promille	regex	
+kpl/ul	u/ul	regex	
+nmol/vrk	nmol/24h	regex	
+aru	au	regex	
+terveysl	terveysl	regex	
+solu/nk	u/field	regex	
+µmol	umol	regex	
+µg/gkreatiniini	ug/g	regex	was ug/gtiniini (the krea regex left tiniini)
+s/coyks	s/cou	regex	
+kpl/näköke	u/nke	regex	
+x10^9/l	e9/l	regex	
+nmolbce/mmolkrea	nmol/mmol	regex	
+ug/mgkrea	ug/mg	regex	
+tehty	tehty	regex	
+ml/min/	ml/min/173m2	regex	
+iy	iu	manual	kept from the old bare y -> u regex (now only ^y before mol)
+fmiayks/ml	fmiau/ml	regex	
+àe9/l	e9/l	regex	
+µmol/vrk	umol/24h	regex	
+mm//h	mm/h	regex	
+p/g	pg	regex	
+näköken	nken	regex	
+g/vrk	g/24h	regex	
+<320titter	titre	regex	
+inr-yksikk	inr	manual	regex gave inruikk
+inr-yksikkã¶	inr	manual	regex gave inruikkã¶
+inr-yksikk|	inr	manual	regex gave inruikk|
+âµg/l	ug/l	manual	regex gave âug/l
+âµmol/l	umol/l	manual	regex gave âumol/l
+âµg/ml	mg/l	manual	regex gave âug/ml
+âµg/g	ug/g	manual	regex gave âug/g
+nmolbce/mmolkr	nmol/mmol	manual	regex gave nmol/mmolkr
+x10e12/	e12/l	manual	regex gave e12/
+mmol/d	mmol/24h	regex	
+nmol/d	nmol/24h	regex	
+umol/d	umol/24h	regex	
+mg/d	mg/24h	regex	
+µg/d	ug/24h	regex	
+µmol/24h	umol/24h	regex	
+x10e6/l	e6/l	regex	
+xe6/l	e6/l	regex	
+x10^12/l	e12/l	regex	
+àe12/l	e12/l	regex	
+10e6	e6	regex	
+ug/guloste	ug/g	regex	
+ug/gf	ug/g	regex	
+mmol/i	mmol/l	regex	
+nnol/l	nmol/l	regex	
+µg7l	ug/l	regex	
+mosm/kgh	mosm/kgh2o	regex	
+absindeksi	absindex	regex	
+mmmol/	mmol/l	manual	regex gave mmol/; ureavieri, blood urea
+mmol/	mmol/l	manual	truncated; its tests are all concentrations in mmol/l
+-	NA	manual	a dash: no unit, values are unitless, e.g. b-hkr ratios, which primary injection then assigns
+inr-arvo	inr	manual	INR value; was inrarvo when the dash was stripped
+c-aste	°c	manual	degrees Celsius; was caste when the dash was stripped
+mmol/m	mmol/mol	manual	truncated mmol/mol: HbA1c tests (b-hba1c, b-hemoglobiini-a1c)
+eg/l	e9/l	manual	E9/l typo: platelets (b-pvk+tkd,trom)
+e/l	e9/l	manual	E)/l, shift-9 typo: platelets and basophils
+x109/l	e9/l	manual	x10^9/l without the caret: CD3/CD4/CD8 cell counts
+mo/kgh2o	mosm/kgh2o	manual	osmolality (s-osmol, u-osmol)
+mo/kgho	mosm/kgh2o	manual	osmolality
+mosm/k	mosm/kgh2o	manual	truncated
+mmoll/l	mmol/l	manual	typo (p-gluk2h)
+mmpl/l	mmol/l	manual	typo
+uml/l	umol/l	manual	typo (p-krea)
+mmol/molkr	mmol/mol	manual	truncated mmol/mol kreatiniini: urine amino acids
+mmol/l/p	mmol/l	manual	truncated mmol/l/pH7.4: ionised calcium
+mg/i	mg/l	manual	I for l
+u/i	u/l	manual	I for l
+ku/i	u/ml	manual	I for l, as ku/l
+μg/l	ug/l	manual	Greek mu (U+03BC), not the micro sign
+uq/l	ug/l	manual	typo
+mikrog/l	ug/l	manual	spelled out

@@ -12,8 +12,8 @@ workflow engine {
     String prefix = "finngen_R14_kanta_laboratory_responses_1.0"
     Boolean test = false
     Int chunk_size = 200000
-    String injection_branch = "master"
-    String harmonization_branch = "kanta_v4"
+    String injection_branch = "dev"
+    String harmonization_branch = "kanta_v4_matchtogeneratedname_wip"
     # an earlier release (its _RELEASE.parquet) to compare this run's per-OMOP counts with
     File old_release_parquet
   }
@@ -86,6 +86,13 @@ workflow engine {
     docker = downstream_docker
   }
 
+  # unit_mapping.txt rule by rule, with what each rule changed in this run (for reviewing the unit rules)
+  call unit_review {
+    input:
+    engine_parquet = run_engine.engine_parquet,
+    docker = downstream_docker
+  }
+
   call get_date { input: prefix = prefix }
   call release {
     input:
@@ -93,25 +100,26 @@ workflow engine {
     release_name = get_date.release_name,
     engine_parquet_path = "~{run_engine.engine_parquet}",
     errors_parquet_path = "~{run_engine.errors_parquet}",
-    abbr_parquet_path = "~{run_engine.abbr_parquet}",
-    unit_parquet_path = "~{run_engine.unit_parquet}",
+    unit_lookup_path = "~{run_engine.unit_lookup}",
     release_parquet_path = "~{run_engine.release_parquet}",
     log_path = "~{run_engine.log}",
     change_plot_path = "~{release_counts.change_plot}",
     metabolomics_biomarkers_path = "~{metabolomics.biomarkers}",
     metabolomics_risks_path = "~{metabolomics.risks}",
+    unit_mapping_review_path = "~{unit_review.unit_mapping_review}",
     # every copied file lands on the local disk
-    disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet, run_engine.abbr_parquet,
-                         run_engine.unit_parquet, run_engine.release_parquet, run_engine.log,
-                         release_counts.change_plot, metabolomics.biomarkers, metabolomics.risks], "GB")) + 20
+    disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet,
+                         run_engine.unit_lookup, run_engine.release_parquet, run_engine.log,
+                         release_counts.change_plot, metabolomics.biomarkers, metabolomics.risks,
+                         unit_review.unit_mapping_review], "GB")) + 20
   }
 
   output {
     String release_name = get_date.release_name
     File engine_parquet = release.engine_parquet
     File errors_parquet = release.errors_parquet
-    File abbr_parquet = release.abbr_parquet
-    File unit_parquet = release.unit_parquet
+    File unit_lookup = release.unit_lookup
+    File unit_mapping_review = release.unit_mapping_review
     File release_parquet = release.release_parquet
     File log = release.log
     File abnormality_table = abnormality.table
@@ -162,7 +170,7 @@ task run_engine {
     echo "cpus: $(nproc) ~{cpus}"
     # The injection/harmonization tables are fetched by branch at runtime, invisible to call caching:
     # bump this line when they change upstream to force a rerun.
-    echo "reference tables: injection updated 2026-11-06"
+    echo "reference tables: injection updated 2026-12-03 (dev 3a130a1)"
     # The engine writes its chunk files under tempfile.mkdtemp(), i.e. /tmp by default,
     # which lives on the boot disk in Cromwell. Point it at the sized local disk instead.
     mkdir -p tmp
@@ -179,8 +187,8 @@ task run_engine {
   output {
     File engine_parquet = "~{prefix}.parquet"
     File errors_parquet = "~{prefix}_errors.parquet"
-    File abbr_parquet = "~{prefix}_abbr.parquet"
-    File unit_parquet = "~{prefix}_unit.parquet"
+    # every unit spelling of >= 5 people and what the unit cleaning makes of it
+    File unit_lookup = "~{prefix}_unit_lookup.tsv"
     File release_parquet = "~{prefix}_RELEASE.parquet"
     File log = "~{prefix}.log"
   }
@@ -402,6 +410,34 @@ task summaries {
 }
 
 
+task unit_review {
+  input {
+    File engine_parquet
+    String docker
+  }
+
+  command <<<
+    set -euxo pipefail
+    # unit_mapping.txt rule by rule, plus the spellings only the regexes (UNIT_REPLACEMENTS) change: records, people,
+    # test names, OMOP IDs and share harmonised per rule in this run (each row's unit as sent, source::MEASUREMENT_UNIT,
+    # run through the unit cleaning). Appended spellings of < 5 people are left out, as in _unit_lookup.tsv.
+    python3 /scripts/units/unit_mapping_review.py --input ~{engine_parquet} \
+      --out unit_mapping_review.tsv --tmp cache --drop-below-threshold
+  >>>
+
+  output {
+    File unit_mapping_review = "unit_mapping_review.tsv"
+  }
+
+  runtime {
+    docker: docker
+    cpu: 8
+    memory: "32 GB"
+    disks: "local-disk ~{ceil(size(engine_parquet, 'GB')) + 20} HDD"
+  }
+}
+
+
 # <prefix>_<today>. Volatile: never call-cached, so the date is always today's even when every other task is cached.
 # Runtime from the workflow options' defaults (google_inputs.json).
 task get_date {
@@ -419,8 +455,7 @@ task release {
     # gs:// paths (String, not File): nothing is localized, the files are read through the gcsfuse mount
     String engine_parquet_path
     String errors_parquet_path
-    String abbr_parquet_path
-    String unit_parquet_path
+    String unit_lookup_path
     String release_parquet_path
     String log_path
     # Unprefixed downstream outputs, published with the release name in front: release_counts' plot of the per-OMOP
@@ -428,6 +463,7 @@ task release {
     String change_plot_path
     String metabolomics_biomarkers_path
     String metabolomics_risks_path
+    String unit_mapping_review_path
     Int disk_gb
   }
 
@@ -436,12 +472,12 @@ task release {
     name="~{release_name}"
     #gcsfuze trick to avoide localization (very slow with HDD and pointless in this case)
     to_fuse() { echo "$1" | sed 's|gs://[^/]*/|/mnt/disks/gcs/|'; }
-    for f in ~{engine_parquet_path} ~{errors_parquet_path} ~{abbr_parquet_path} ~{unit_parquet_path} ~{release_parquet_path} ~{log_path}; do
+    for f in ~{engine_parquet_path} ~{errors_parquet_path} ~{unit_lookup_path} ~{release_parquet_path} ~{log_path}; do
       base=$(basename "$f")
       cp "$(to_fuse "$f")" "./${base/~{prefix}/$name}"
     done
     # These names have no prefix to replace: the release name goes in front
-    for f in ~{change_plot_path} ~{metabolomics_biomarkers_path} ~{metabolomics_risks_path}; do
+    for f in ~{change_plot_path} ~{metabolomics_biomarkers_path} ~{metabolomics_risks_path} ~{unit_mapping_review_path}; do
       cp "$(to_fuse "$f")" "./${name}_$(basename "$f")"
     done
     ls -l
@@ -450,13 +486,13 @@ task release {
   output {
     File engine_parquet = "~{release_name}.parquet"
     File errors_parquet = "~{release_name}_errors.parquet"
-    File abbr_parquet = "~{release_name}_abbr.parquet"
-    File unit_parquet = "~{release_name}_unit.parquet"
+    File unit_lookup = "~{release_name}_unit_lookup.tsv"
     File release_parquet = "~{release_name}_RELEASE.parquet"
     File log = "~{release_name}.log"
     File change_plot = "~{release_name}_relative_change_histograms.png"
     File metabolomics_biomarkers = "~{release_name}_nightingale_results_metabolomics.tsv.gz"
     File metabolomics_risks = "~{release_name}_nightingale_results_risks.tsv.gz"
+    File unit_mapping_review = "~{release_name}_unit_mapping_review.tsv"
   }
 
   runtime { disks: "local-disk ~{disk_gb} HDD" }

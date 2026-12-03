@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 
 from kanta.engine import chunking, pipes, reference_data, release
-from kanta.engine.errors import AbbrSink, ErrorSink, UnitSink
+from kanta.engine.errors import ErrorSink
 
 
 def init_worker(cache_dir: Path) -> None:
@@ -39,29 +39,17 @@ def process_chunk(
     indexed_chunk: tuple[int, pd.DataFrame],
     chunks_dir: Path,
     errors_dir: Path,
-    abbr_dir: Path,
-    unit_dir: Path,
     release_dir: Path | None = None,
     verbose: bool = False,
 ) -> Path:
     chunk_index, df_chunk = indexed_chunk
 
     errors = ErrorSink()
-    abbr_changes = AbbrSink()
-    unit_changes = UnitSink()
-    df_chunk = pipes.run_all(df_chunk, errors, abbr_changes, unit_changes, verbose=verbose)
+    df_chunk = pipes.run_all(df_chunk, errors, verbose=verbose)
 
     if errors.frames:
         errors_df = pd.concat(errors.frames, ignore_index=True)
         chunking.write_chunk(errors_df, errors_dir, chunk_index)
-
-    if abbr_changes.frames:
-        abbr_df = pd.concat(abbr_changes.frames, ignore_index=True)
-        chunking.write_chunk(abbr_df, abbr_dir, chunk_index)
-
-    if unit_changes.frames:
-        unit_df = pd.concat(unit_changes.frames, ignore_index=True)
-        chunking.write_chunk(unit_df, unit_dir, chunk_index)
 
     if release_dir is not None:
         release_df = release.build_release(df_chunk)

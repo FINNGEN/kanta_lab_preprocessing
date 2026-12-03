@@ -103,6 +103,7 @@ Privacy (a hard condition): every published number covers >= --min-n (5) people,
     and n - k); if one is found nothing is written. The cache holds hashed person ids: it stays in --cache.
 """
 import argparse
+import csv
 import textwrap
 import json
 import math
@@ -131,14 +132,17 @@ import sp_names  # noqa: E402  (the SP naming rule)
 
 ENGINE_DIR = Path("/mnt/disks/data/kanta/engine")
 ORG_MAP = Path(__file__).resolve().parents[2] / "src/kanta/engine/data/coding_system_map.tsv"
+# the engine's local snapshot of the harmonisation table (each engine run refreshes it); --harmonisation-table overrides
+HARMONISATION_TABLE = Path(__file__).resolve().parents[2] / "src/kanta/engine/data/harmonisationTable.tsv"
 ORG_CODE = sp_names.ORG_CODE
-OUT = Path("/mnt/disks/data/kanta/qc/sp")  # next to omop_ref_audit.py's qc/omop
-CACHE = Path("/mnt/disks/data/kanta/tmp/sp_qc")
+# every output of one input in one folder: QC_ROOT/<input file name>/ (--run-dir), never mixed with another run's
+QC_ROOT = Path("/mnt/disks/data/kanta/qc")
+RUN_PARTS = {"sp": "sp", "audit": "omop", "cache": "cache", "tables": "portal_tables", "site": "portal"}
 THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "43054903", "3020460", "3019550"]
 BIN = 0.01  # log10 width of the residual and baseline bins
 RCLIP = 2.0  # residuals clipped to +- this (log10) before binning
 MAX_GAP = 2  # missing months allowed inside a run of an SP's monthly series
-CACHE_VERSION = "v10"  # v10: + rows with an outcome / an abnormal outcome (n_ocf, n_oca)
+CACHE_VERSION = "v11"  # v11: harmonized limits rounded to 6 significant digits (were 6 decimals: tiny ones became 0); v10: + rows with an outcome / an abnormal outcome (n_ocf, n_oca)
 # an upper limit of 999, 9999, 99999, ...: "no upper limit" (some labs send it for one-sided ranges, e.g. HDL)
 SENTINEL = "({x} >= 999 and abs({x} + 1 - power(10, round(log10({x} + 1)))) < 1e-6)"
 SP_ORGS = "sp_orgs_mk.parquet"  # SP x organisation x maakunta counts over the whole input (names)
@@ -163,6 +167,9 @@ COLUMNS = {
     # results outside the value columns (outcome_counts only, not in the row cache): a '<x' / '>x' text, pos / neg
     "out_text": ("extracted::TEST_OUTCOME_TEXT", "TEST_OUTCOME_TEXT_EXTRACTED"),
     "is_pos": ("extracted::IS_POS", "OUTCOME_POS_EXTRACTED"),
+    # the concept's LOINC group(s), ";"-joined (omop_groups only, not in the row cache)
+    "grp": ("harmonization_omop::GROUP_CONCEPT_ID", "GROUP_CONCEPT_ID"),
+    "grp_name": ("harmonization_omop::GROUP_CONCEPT_NAME", "GROUP_CONCEPT_NAME"),
 }
 REQUIRED = {"omop", "sp", "f", "dt", "sex", "age", "v", "v_raw"}  # the rest is left null when the input lacks it
 BELOW = "BELOW_THRESHOLD"
@@ -370,6 +377,58 @@ def load_labels(args, rows):
 # 0 Rows per OMOP (duckdb, from the engine output, cached until it changes)
 # ---------------------------------------------------------------------------
 
+def resolve_run_dir(args, parts):
+    """The run folder of --input (--run-dir, default QC_ROOT/<input file name without .parquet>) and the folders inside it
+    for the options in `parts` ({attribute: RUN_PARTS key}) left unset. The folder belongs to one input file: its
+    input.json records the file (path, size, modification time) on first use, and a run whose --input is another file,
+    or the same file rewritten since, stops (outputs of two runs never mix, whatever the caches think). Options given
+    explicitly are used as they are. No --input: the one recorded in --run-dir, else the latest engine run. Returns the
+    run folder (None when every part was given)."""
+    if args.input is None:
+        rec = Path(args.run_dir) / "input.json" if args.run_dir is not None else None
+        args.input = (Path(json.loads(rec.read_text())["input"]) if rec is not None and rec.exists()
+                      else latest_engine_output())
+    if all(getattr(args, a) is not None for a in parts) and args.run_dir is None:
+        return None
+    if args.input is None:
+        if args.run_dir is None:
+            raise SystemExit(f"No engine output found in {ENGINE_DIR}: pass --input <engine_output>.parquet (or --run-dir)")
+        want = None
+    else:
+        inp = Path(args.input).resolve()
+        if not inp.is_file():
+            raise SystemExit(f"{inp}: no such input file")
+        st = inp.stat()
+        want = {"input": str(inp), "size": st.st_size, "mtime": st.st_mtime}
+    run = Path(args.run_dir) if args.run_dir is not None else QC_ROOT / Path(args.input).stem
+    meta_p = run / "input.json"
+    if meta_p.exists() and want is not None:
+        have = json.loads(meta_p.read_text())
+        if {k: have.get(k) for k in want} != want:
+            same = have.get("input") == want["input"]
+            raise SystemExit(
+                f"{run} holds the QC of {have.get('input')} ({have.get('size')} bytes, modified "
+                f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(have.get('mtime') or 0))})"
+                + ("; that file has been rewritten since" if same else f", not of {want['input']}")
+                + f". Pass --run-dir <another folder> for this input, or delete {run} to start it over.")
+    elif want is not None:
+        run.mkdir(parents=True, exist_ok=True)
+        meta_p.write_text(json.dumps(want, indent=1) + "\n")
+    elif not meta_p.exists():
+        raise SystemExit(f"{run}: not a QC run folder (no input.json); pass --input")
+    for a, k in parts.items():
+        if getattr(args, a) is None:
+            setattr(args, a, run / RUN_PARTS[k])
+    log(f"run folder: {run}")
+    return run
+
+
+def add_run_dir_arg(p):
+    p.add_argument("--run-dir", type=Path, default=None,
+                   help=f"Folder for every output of this input (reports, caches, portal); default {QC_ROOT}/<input file "
+                        f"name>. It belongs to one input file: another file (or the same one rewritten) stops the run")
+
+
 def latest_engine_output(engine_dir=ENGINE_DIR):
     """Most recent engine output: runs sit in <engine_dir>/<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet; the one
     with the latest date in its folder name (ties: the newest file), or None if there is none."""
@@ -534,6 +593,39 @@ def omop_counts(args, con):
     return pd.read_parquet(p)
 
 
+OMOP_GROUPS = "omop_groups.parquet"  # OMOP x LOINC group (id, name) as the run's rows carry them (qc_portal.py)
+
+
+def omop_groups(args, con):
+    """Each OMOP's LOINC group(s), from the run's GROUP_CONCEPT_ID / GROUP_CONCEPT_NAME (";"-joined when several; only
+    APPROVED rows carry one), split into one row per OMOP x group id with its name and rows n (private, for ordering:
+    never published). One plain group-by over three columns of --input, cached next to the rows (rebuilt with them).
+    An input without the columns (a run before the harmonisation table) gives an empty table."""
+    root = ensure_rows([], args, con)  # checks the cache against the input (drops it when the input changed)
+    p = root / OMOP_GROUPS
+    if not parquet_ok(p):
+        inp = Path(args.input).resolve()
+        types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
+        col = {k: next((c for c in COLUMNS[k] if c and c in types), None) for k in ("omop", "grp", "grp_name")}
+        if col["grp"] is None:
+            log(f"Rows: {inp.name} has no {COLUMNS['grp'][0]} / {COLUMNS['grp'][1]} column: no LOINC groups")
+            q = "select 0::bigint omop, ''::varchar grp, ''::varchar grp_name, 0::bigint n where false"
+        else:
+            s = lambda k: (f"""nullif(nullif(trim(cast("{col[k]}" as varchar)), ''), 'NA')""" if col[k]  # noqa: E731
+                           else "cast(null as varchar)")
+            log(f"Rows: LOINC groups per OMOP from {inp.name} ...")
+            # per distinct (OMOP, ids, names) first (a handful per OMOP), then split the ";"-joined lists in step
+            q = f"""
+with c as (select try_cast({s('omop')} as bigint) omop, {s('grp')} g_ids, {s('grp_name')} g_names, count(*) n
+           from read_parquet({sql_str(inp)}) where {s('grp')} is not null group by all),
+     u as (select omop, n, unnest(string_split(g_ids, ';')) grp,
+                  unnest(string_split(coalesce(g_names, ''), ';')) grp_name from c where omop > 0)
+select omop, trim(grp) grp, any_value(nullif(trim(grp_name), '')) grp_name, sum(n)::bigint n
+from u where trim(grp) not in ('', 'NA') group by 1, 2"""
+        copy_atomic(con, q, p)
+    return pd.read_parquet(p)
+
+
 OUTCOMES = "outcomes_test.parquet"  # per OMOP x test name (omop_ref_audit.py, qc_portal.py)
 OMOP_PEOPLE = "omop_people.parquet"  # rows and exact people per OMOP over every row (qc_portal.py)
 OUTCOMES_SP = "outcomes_sp_year.parquet"  # per OMOP x SP x year (this script's "where the results are, by lab")
@@ -692,6 +784,37 @@ CELL_KINDS = {
 HOUR_CAT = "case when hm is null then 'none' when hm = 0 then '00:00' else lpad(cast(hm // 60 as varchar), 2, '0') end"
 
 
+def spill_dir(cache, tag):
+    """A duckdb temp_directory of this process's own: <cache>/duckdb/<tag>_<pid>/, removed when the process exits.
+    duckdb names its spill files the same in every process (duckdb_temp_storage_DEFAULT-0.tmp, ...), so parallel jobs
+    sharing one folder overwrite each other's spills (segmentation faults, or wrong results). Folders left by jobs
+    that were killed (their process gone) are removed here."""
+    import atexit
+    root = Path(cache) / "duckdb"
+    root.mkdir(parents=True, exist_ok=True)
+    for d in root.iterdir():
+        m = re.fullmatch(r".+_(\d+)", d.name)
+        if d.is_dir() and m and int(m.group(1)) != os.getpid():
+            try:
+                os.kill(int(m.group(1)), 0)
+            except ProcessLookupError:
+                shutil.rmtree(d, ignore_errors=True)
+            except (PermissionError, OverflowError):
+                pass
+    d = root / f"{tag}_{os.getpid()}"
+    d.mkdir(exist_ok=True)
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
+
+def sig_round(x, digits=6):
+    """SQL: x rounded to `digits` significant digits (0 and null as they are, negatives by their size). A fixed number of
+    decimals turns the limits of a concept with tiny harmonized values (e.g. pmol/l as mmol/L, x 1e-9) into 0, and then
+    a value over its limit into inf."""
+    return (f"(case when {x} is null or {x} = 0 then {x} "
+            f"else round({x}, ({digits} - floor(log10(abs({x}))))::int) end)")
+
+
 def sketch_sql(keys, src, where="true", extra=""):
     """Counts and a people sketch per `keys` from `src`, in two stages (one row per key x person first, a plain
     group-by that spills; then the bottom-SKETCH distinct persons): no per-group distinct state."""
@@ -728,8 +851,8 @@ def build(omop, args, con, rows):
                case when age is null then 'U' when age < 18 then 'minor' else 'adult' end ag,
                v, v_raw, case when v > 0 then log10(v) end lv,
                case when v > 0 and v_raw > 0 and ref_high > 0 and not {SENTINEL.format(x="ref_high")}
-                    then round(ref_high * v / v_raw, 6) end hi_h,
-               case when v > 0 and v_raw > 0 and ref_low > 0 then round(ref_low * v / v_raw, 6) end lo_h,
+                    then {sig_round("ref_high * v / v_raw")} end hi_h,
+               case when v > 0 and v_raw > 0 and ref_low > 0 then {sig_round("ref_low * v / v_raw")} end lo_h,
                ref_low, ref_high, qc_pass, outcome, unit k_unit, note k_note, unit_missing, extracted, decimals, ref_src,
                org, h_unit, hm, dow
         from {P}""")
@@ -738,7 +861,7 @@ def build(omop, args, con, rows):
     lim = {"uln": "hi_h", "lln": "lo_h"}.get(args.scale)
     con.sql("create or replace temp view r as " + (
         "select * from r0" if lim is None else
-        f"select * replace (case when v > 0 then log10(v / {lim}) end as lv) from r0 where {lim} is not null"))
+        f"select * replace (case when v > 0 then log10(v / {lim}) end as lv) from r0 where {lim} > 0"))
 
     # --- 1 baseline per sex x age band (small strata take the pooled values)
     h = con.sql(f"select sx, band, round(lv / {BIN})::int b, count(*) n from r where lv is not null group by all").df()
@@ -2812,14 +2935,41 @@ def name_slug(name):
     return "_" + s[:60].rstrip("_") if s else ""
 
 
-def concept_name(omop, names_file):
-    if names_file and Path(names_file).exists():
-        df = pd.read_csv(names_file, sep="\t", dtype=str,
-                         usecols=["harmonization_omop::OMOP_ID", "harmonization_omop::OMOP_NAME"])
-        hit = df[df["harmonization_omop::OMOP_ID"] == str(omop)]
-        if len(hit):
-            return hit["harmonization_omop::OMOP_NAME"].iloc[0]
-    return None
+# the old Usagi mapping table (LABfi.tsv, before harmonisationTable.tsv) -> the harmonisation table's column names
+LEGACY_MAPPING_COLUMNS = {
+    "TEST_NAME_ABBREVIATION": "TEST_NAME", "MEASUREMENT_UNIT": "MEASUREMENT_UNIT",
+    "harmonization_omop::OMOP_ID": "concept_id", "harmonization_omop::OMOP_NAME": "concept_name",
+    "harmonization_omop::OMOP_QUANTITY": "has_property", "harmonization_omop::MAPPING_STATUS": "mapping_status"}
+_TABLE_COLUMNS = ["TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "concept_id", "concept_name", "has_property",
+                  "mapping_status", "HARMONISED_UNIT", "CONVERSION"]
+_TABLES = {}
+
+
+def harmonisation_table(table_file=None):
+    """The columns the QC scripts use (_TABLE_COLUMNS, strings, empty -> "NA") of a harmonisationTable.tsv (default:
+    the engine's local snapshot, HARMONISATION_TABLE), or of the old Usagi LABfi.tsv (names and quantities only: no
+    unit fix, harmonised unit or conversion). Plain pandas, no kanta import, so it works under any python3. Raises
+    when the file is missing or has neither layout."""
+    path = Path(table_file or HARMONISATION_TABLE)
+    if path not in _TABLES:
+        t = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+        if set(LEGACY_MAPPING_COLUMNS) <= set(t.columns):
+            t = t[list(LEGACY_MAPPING_COLUMNS)].rename(columns=LEGACY_MAPPING_COLUMNS)
+            t["UNIT"] = t["MEASUREMENT_UNIT"]
+            t["HARMONISED_UNIT"] = t["CONVERSION"] = ""
+            log(f"Names: {path} is an old Usagi mapping table: names and quantities only")
+        missing = [c for c in _TABLE_COLUMNS if c not in t.columns]
+        if missing:
+            raise ValueError(f"{path}: not a harmonisation table (or old LABfi.tsv): no {missing}")
+        _TABLES[path] = t[_TABLE_COLUMNS].replace("", "NA")
+    return _TABLES[path]
+
+
+def concept_name(omop, table_file=None):
+    """The concept's name from the harmonisation table (see harmonisation_table); None when not in it."""
+    t = harmonisation_table(table_file)
+    hit = t.loc[(t["concept_id"] == str(omop)) & (t["concept_name"] != "NA"), "concept_name"]
+    return hit.iloc[0] if len(hit) else None
 
 
 # ---------------------------------------------------------------------------
@@ -2827,28 +2977,26 @@ def concept_name(omop, names_file):
 # ---------------------------------------------------------------------------
 
 def build_parser():
-    try:
-        from kanta import config
-        names = Path(config.DATA_DIR) / "LABfi.tsv"
-    except ImportError:
-        names = Path(__file__).resolve().parents[2] / "src" / "kanta" / "engine" / "data" / "LABfi.tsv"
     p = argparse.ArgumentParser(description=" ".join(__doc__.strip().splitlines()[2:3]),
                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument("--omop", nargs="+", default=THREAD,
                    help="OMOP ids, space- or comma-separated (default: the QC-thread concepts)")
     p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows")
     p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
-    p.add_argument("--input", type=Path, default=latest_engine_output(),
-                   help="Engine output (or release) parquet; default: the latest run in " + str(ENGINE_DIR))
+    p.add_argument("--input", type=Path, default=None,
+                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(ENGINE_DIR) + (f" (now {latest_engine_output()})" if latest_engine_output() else ""))
     p.add_argument("--sp-names", type=Path, default=None,
                    help="kanta_sp_names.tsv from scripts/sote/region/sp_names.py (e.g. the pipeline's) for the SP names; "
                         "default: count them over --input")
     p.add_argument("--org-map", type=Path, default=ORG_MAP,
                    help="The engine's coding_system_map.tsv: fallback SP names when SERVICE_PROVIDER is a real OID (names come "
                         "from the rows' CODING_SYSTEM_MAP)")
-    p.add_argument("--names", type=Path, default=names, help="Usagi mapping (concept names)")
-    p.add_argument("--out", type=Path, default=OUT, help="Report folder")
-    p.add_argument("--cache", type=Path, default=CACHE, help="The extracted rows and the aggregates, per OMOP")
+    p.add_argument("--harmonisation-table", type=Path, default=None,
+                   help="harmonisationTable.tsv for concept names (default: the engine's local snapshot); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities")
+    add_run_dir_arg(p)
+    p.add_argument("--out", type=Path, default=None, help="Report folder (default: <run dir>/sp)")
+    p.add_argument("--cache", type=Path, default=None,
+                   help="The extracted rows and the aggregates, per OMOP (default: <run dir>/cache)")
     p.add_argument("--force", action="store_true",
                    help="Rebuild these OMOPs' aggregates (not the shared row cache: see --force-rows)")
     p.add_argument("--force-rows", action="store_true",
@@ -2913,15 +3061,15 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
+    run = resolve_run_dir(args, {"out": "sp", "cache": "cache"})
     prof = start_profile(args)
     global MIN_N
     MIN_N = args.min_n
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.cache / "duckdb").mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
     con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{args.cache / 'duckdb'}'")
+    con.sql(f"set temp_directory = '{spill_dir(args.cache, 'sp_qc')}'")
     con.sql("set preserve_insertion_order = false")
     try:  # a timestamp with a time zone prints in Finnish time (a plain string is read as it is)
         con.sql("set TimeZone = 'Europe/Helsinki'")
@@ -2929,6 +3077,7 @@ def main():
         log("duckdb: no time zone support, times as stored")
     if args.input is None:
         raise SystemExit(f"No engine output in {ENGINE_DIR}: pass --input")
+    log(f"input: {Path(args.input).resolve()}")
     # --omop 3036481 3009201, or 3036481,3009201 (or both mixed)
     omops = [o.strip() for x in args.omop for o in str(x).split(",") if o.strip()]
     bad = [o for o in omops if not o.isdigit()]
@@ -2949,6 +3098,8 @@ def main():
         # each OMOP's rows (every row), for run_qc_all.sh's ETA: the jobs' run time follows their rows, not their count
         print("OMOP_ROWS " + " ".join(f"{o}:{int(n.get(int(o), 0))}" for o in omops), flush=True)
         print("OMOPS " + " ".join(omops), flush=True)
+        if run is not None:  # every job of run_qc_all.sh gets this folder (--run-dir): one input, one folder
+            print(f"QC_RUN {run}", flush=True)
         end_profile(prof, args, "sp_qc_prepare")
         return
     with STAGES("names"):
@@ -2956,7 +3107,7 @@ def main():
     log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out}")
     scales = ["raw", "uln", "lln"] if args.scale == "all" else [args.scale]
     def one(omop):
-        name = concept_name(omop, args.names)
+        name = concept_name(omop, args.harmonisation_table)
         res = {}
         with STAGES("locations (by lab)"):
             lt = location_tables(location_data(omop, loc_path, con))  # where the results are, by lab (every row)
@@ -3029,7 +3180,7 @@ def main():
         log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
         if args.skip_done:  # the PDF is written last: there, the OMOP is done
             sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
-            pdf = args.out / f"sp_qc_{omop}{name_slug(concept_name(omop, args.names))}{sfx}.pdf"
+            pdf = args.out / f"sp_qc_{omop}{name_slug(concept_name(omop, args.harmonisation_table))}{sfx}.pdf"
             if up_to_date(pdf, rows / f"omop={omop}"):
                 log(f"OMOP {omop}: done already ({pdf.name}), skipped (--skip-done)")
                 continue

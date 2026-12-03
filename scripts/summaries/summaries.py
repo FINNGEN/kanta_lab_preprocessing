@@ -6,7 +6,7 @@ spelling MEASUREMENT_UNIT_POST_INJ), so the input must be the engine's main outp
 column). Missing values are written as '' in every table.
 
   [out] summaryTest          TEST_NAME, MEASUREMENT_UNIT, n_records, n_subjects
-  [out] summaryUnitSource    ... unit_source (Source, PrimaryInjection; rows with a post-injection unit)
+  [out] summaryUnitSource    ... unit_source (Source, Extracted from the free text, PrimaryInjection; rows with a post-injection unit)
   [out] summaryValuesSource  ... value_source (Source, Extracted, QCOut; rows with a value)
   [out] summaryValues        TEST_NAME, MEASUREMENT_UNIT, n_subjects, n_records (both per decile: total // 10),
                              decile (0.1 .. 0.9), decile_MEASUREMENT_VALUE (smallest value with >= decile of the records
@@ -17,6 +17,13 @@ column). Missing values are written as '' in every table.
                              (means over the records with that limit), n_records (with any limit), n_subjects
 
   [cache] value_counts       TEST_NAME x unit x value -> records, for the deciles (row-level detail: not for export)
+
+summaryOutcomes and summaryReference are masked against back-calculation: per test x unit, the records left out of
+the published rows (no outcome / no range or no age-sex, or a category with too few people) can be computed as
+summaryTest's n_records minus the published ones, so they must cover nobody or more than --min-subjects people. Where
+they don't, the smallest published category is dropped too, until they do (secondary suppression). The two source
+tables are not masked: their leftover only says how records were processed (unit or value source), nothing about
+the people.
 
 People are counted in two plain group-bys (key x person, then key), which spill to disk, instead of count(distinct).
 Each file is rebuilt when missing, older than the input, or with --force; --test uses everyone whose FINNGENID hashes to
@@ -94,6 +101,7 @@ log(f"summary tables -> {args.out}; row-level files -> {args.out_cache}")
 sfx = '_test' if args.test else ''
 F = {name: args.out / f"summary{name}{sfx}.tsv" for name in TABLES}
 VC = args.out_cache / f"value_counts{sfx}.parquet"
+RAW = {name: args.out_cache / f"summary{name}_unmasked{sfx}.tsv" for name in ('Outcomes', 'Reference')}  # not for export
 TSV = "format csv, delimiter '\t', header true, nullstr ''"
 
 
@@ -137,7 +145,7 @@ person = f"hash({s('f')})"
 v = num('v')
 unit_source = f"""case when {unit} is null then null
                        when {unit} is distinct from {s('unit_pre_inj')} then 'PrimaryInjection'
-                       when {flag('unit_extracted')} then 'PrimaryInjection'
+                       when {flag('unit_extracted')} then 'Extracted'
                        else 'Source' end"""
 value_source = f"""case when {v} is null then null when try_cast({s('qc_pass')} as tinyint) = 0 then 'QCOut'
                         when {flag('v_extracted')} then 'Extracted' else 'Source' end"""
@@ -160,10 +168,10 @@ deps = [args.input]
 build(F['Test'], deps, counts(TU), TSV)
 build(F['UnitSource'], deps, counts(TU | {'unit_source': unit_source}, f"{unit} is not null"), TSV)
 build(F['ValuesSource'], deps, counts(TU | {'value_source': value_source}, f"{v} is not null"), TSV)
-build(F['Outcomes'], deps, counts(TU | {'TEST_OUTCOME': s('outcome')}, f"{s('outcome')} is not null", 'n_TEST_OUTCOME'), TSV)
+build(RAW['Outcomes'], deps, counts(TU | {'TEST_OUTCOME': s('outcome')}, f"{s('outcome')} is not null", 'n_TEST_OUTCOME'), TSV)
 
 # --- Reference ranges: sums carried through the person stage so the means are over records
-build(F['Reference'], deps, f"""
+build(RAW['Reference'], deps, f"""
     with tf as (select {test} TEST_NAME, {unit} MEASUREMENT_UNIT, {demo} DEMOGRAPHICS_BIN, {person} f, count(*) n,
                        sum({num('ref_low')}) sum_low, count({num('ref_low')}) n_low,
                        sum({num('ref_high')}) sum_high, count({num('ref_high')}) n_high
@@ -176,6 +184,53 @@ build(F['Reference'], deps, f"""
            sum(n)::bigint n_records, count(*)::bigint n_subjects
     from tf group by all having count(*) > {args.min_subjects}
     order by TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN""", TSV)
+
+
+def mask(name, cat_col, row_cat, n_col):
+    """Secondary suppression of F[name] (built unmasked in RAW[name]): per test x unit with published rows, the people
+    in the rows not published (row_cat null, or a category not in the table) must be 0 or > --min-subjects. Otherwise
+    drop the published category with the fewest people (then records, then name) and check again."""
+    out, raw = F[name], RAW[name]
+    if not stale(out, [raw]):
+        log(f"Cached {out.name}")
+        return
+    key = "coalesce(TEST_NAME, '') t, coalesce(MEASUREMENT_UNIT, '') u"
+    con.sql(f"""create or replace temp table pub as select {key}, {cat_col} c, n_subjects::bigint s, {n_col}::bigint n
+                from read_csv('{raw}', delim = '\t', header = true, all_varchar = true)""")
+    rows = f"""select coalesce({test}, '') t, coalesce({unit}, '') u, {row_cat} c, {person} f
+               from {src} where {s('f')} is not null"""
+    left = lambda base: f"""
+        select t, u, count(*) people from (
+            select distinct r.t, r.u, r.f from ({base}) r semi join (select distinct t, u from pub) g using (t, u)
+            anti join pub p on r.t = p.t and r.u = p.u and r.c is not distinct from p.c)
+        group by all having count(*) <= {args.min_subjects}"""
+    # one pass over the input; then the rows of the flagged groups only, kept in memory while categories are dropped
+    con.sql(f"create or replace temp table flag as {left(rows)}")
+    n_flag, rounds, dropped = con.sql("select count(*) from flag").fetchone()[0], 0, 0
+    if n_flag:
+        con.sql(f"""create or replace temp table k as select distinct r.* from ({rows}) r semi join flag using (t, u)""")
+    while con.sql("select count(*) from flag").fetchone()[0]:
+        rounds += 1
+        con.sql("""delete from pub using (select t, u, c from (
+                       select p.t, p.u, p.c, row_number() over (partition by p.t, p.u order by p.s, p.n, p.c) r
+                       from pub p semi join flag using (t, u)) where r = 1) d
+                   where pub.t = d.t and pub.u = d.u and pub.c = d.c""")
+        dropped += con.sql("select count(*) from flag").fetchone()[0]
+        con.sql(f"create or replace temp table flag as {left('select * from k')}")
+    raw_rows = con.sql(f"select count(*) from read_csv('{raw}', delim = '\t', header = true, all_varchar = true)").fetchone()[0]
+    part = out.with_name(out.name + '.part')
+    con.sql(f"""copy (select r.* from read_csv('{raw}', delim = '\t', header = true, all_varchar = true) r
+                      semi join pub p on coalesce(r.TEST_NAME, '') = p.t and coalesce(r.MEASUREMENT_UNIT, '') = p.u
+                                         and r.{cat_col} = p.c
+                      order by all) to '{part}' ({TSV})""")
+    os.replace(part, out)
+    log(f"Built {out.name}: {n_flag:,} test x unit groups masked, {dropped:,} more rows dropped "
+        f"({raw_rows:,} -> {raw_rows - dropped:,}) in {rounds} round(s)")
+
+
+mask('Outcomes', 'TEST_OUTCOME', s('outcome'), 'n_TEST_OUTCOME')
+mask('Reference', 'DEMOGRAPHICS_BIN',
+     f"case when {num('ref_low')} is not null or {num('ref_high')} is not null then {demo} end", 'n_records')
 
 # --- Deciles from cumulative counts over the (much smaller) test x unit x value table; null keys are '' here so the
 # joins match them, and null again in the output

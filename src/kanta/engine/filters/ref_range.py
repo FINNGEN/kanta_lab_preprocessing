@@ -12,7 +12,7 @@ def _number(s: pd.Series) -> pd.Series:
     out = pd.Series(np.nan, index=s.index)
     given = (s.notna() & (s != "NA")).to_numpy(dtype=bool)
     # .astype("float64") before .notna(): an Arrow-backed result of pd.to_numeric() can mark a non-numeric token "not
-    # null" (see harmonization.py's unit_harmonization)
+    # null" (see harmonization.py's harmonise())
     out[given] = pd.to_numeric(s[given], errors="coerce").astype("float64").to_numpy()
     return out
 
