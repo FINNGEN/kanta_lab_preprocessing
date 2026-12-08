@@ -53,6 +53,7 @@ Usage
 -----
   python3 omop_ref_audit.py --omop ID[,ID ...] | --all [--min-rows N]  [--input PARQUET] [--out-dir DIR] [--cache DIR]
   python3 omop_ref_audit.py ID                                          (one OMOP, as before)
+  --no-pdf: the TSVs only, no PNG / PDF figure (run_qc_all.sh's default; the portal draws its own)
 
 Three steps per OMOP, each cached under --cache/audit/omop=<id>/ and redone only when its input changes:
   rows     the OMOP's rows, from sp_qc.py's row cache (--cache/rows_<input name>/omop=<id>/: extracted from --input
@@ -1197,8 +1198,11 @@ def build_parser():
                    help="A test name's distribution differs from the rest of the concept at this KS D")
     p.add_argument("--ks-min-n", type=int, default=20, help="Harmonized rows a test name (and the rest) needs for the KS test")
     p.add_argument("--skip-done", action="store_true",
-                   help="Skip the OMOPs whose figure (PDF) is already in --out-dir and newer than their cached rows, "
-                        "e.g. after lowering --min-rows; parameters and code changes are not checked")
+                   help="Skip the OMOPs already done (their stamp in --cache/done/, or their PDF) since their rows "
+                        "were cached, e.g. after lowering --min-rows; parameters and code changes are not checked")
+    p.add_argument("--no-pdf", action="store_true",
+                   help="Write the TSVs only, no figure (PNG / PDF; e.g. for the portal, which draws its own; "
+                        "run_qc_all.sh --no-pdf)")
     p.add_argument("--profile", action="store_true",
                    help="Also profile the run (cProfile): the top functions at the end, the raw profile in --cache/profile/ "
                         "(the time per stage is always reported)")
@@ -1238,7 +1242,8 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
         for n in ("groups", "verdicts", "canonical", "tests"):
             Path(f"{stem}_{n}.tsv").unlink(missing_ok=True)
         write_outcome_tsvs(stem, out)
-        report_outcomes(out, title, f"{stem}.png")
+        if not args.no_pdf:
+            report_outcomes(out, title, f"{stem}.png")
 
     part = rows / f"omop={omop}"
     with S.STAGES("groups (from the rows)"):
@@ -1262,8 +1267,9 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
     with S.STAGES("write TSVs"):
         write_tsvs(stem, tables)
         write_outcome_tsvs(stem, out)
-    with S.STAGES("figure: all (draw + the png + pdf above)"):
-        report({**tables, **out}, meta, args, title, f"{stem}.png")
+    if not args.no_pdf:
+        with S.STAGES("figure: all (draw + the png + pdf above)"):
+            report({**tables, **out}, meta, args, title, f"{stem}.png")
     print_summary(tables, meta)
 
 
@@ -1304,12 +1310,15 @@ def main():
     failed = []
     for i, omop in enumerate(omops, 1):
         log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
-        pdf = args.out_dir / f"omop_{omop}_ref_audit.pdf"  # the figure is written last: there, the OMOP is done
-        if args.skip_done and rows is not None and S.up_to_date(pdf, rows / f"omop={omop}"):
-            log(f"OMOP {omop}: done already ({pdf.name}), skipped (--skip-done)")
+        # the stamp (or, from older runs, the figure) is written last: there, the OMOP is done
+        done, pdf = S.done_marker(args.cache, "audit", omop), args.out_dir / f"omop_{omop}_ref_audit.pdf"
+        if args.skip_done and rows is not None and any(S.up_to_date(x, rows / f"omop={omop}") for x in (done, pdf)):
+            log(f"OMOP {omop}: done already, skipped (--skip-done)")
             continue
         try:
             audit_one(omop, rows, args, con, outcomes)
+            if not args.plots_only:
+                S.mark_done(done)
         except SystemExit as e:  # one OMOP's problem (e.g. no canonical range) does not stop the others
             if len(omops) == 1:
                 raise

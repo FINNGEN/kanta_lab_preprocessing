@@ -45,7 +45,9 @@ Per OMOP (cached under --cache/omop=<id>/, rebuilt when its rows change or the p
 
 Usage
 -----
-  python3 sp_qc.py [--omop ID ...] [--input PARQUET] [--out DIR] [--cache DIR] [--scale all|raw|uln|lln]
+  python3 sp_qc.py [--omop ID ...] [--input PARQUET] [--out DIR] [--cache DIR] [--scale all|raw|uln|lln] [--no-pdf]
+
+--no-pdf: the TSVs only, no PDF (run_qc_all.sh's default; the portal draws its own).
 
 --scale all (default): raw values and multiples of ULN and of LLN, in one PDF (pages 1-2: per lab three heatmap rows and
 three boxes, raw / x ULN / x LLN; a scaled run is left out when under --min-scaled of the rows have that limit; page 5:
@@ -359,6 +361,17 @@ def up_to_date(path, rows_dir):
     if not p.exists():
         return False
     return not Path(rows_dir).exists() or p.stat().st_mtime >= Path(rows_dir).stat().st_mtime
+
+
+def done_marker(cache, script, omop, sfx=""):
+    """An OMOP's "done" stamp, written when a script finished it (with or without the PDF): --skip-done reads it
+    (or the PDF, from runs before the stamps). In the cache, out of the folders the portal reads."""
+    return Path(cache) / "done" / f"{script}_{omop}{sfx}"
+
+
+def mark_done(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
 
 
 def load_labels(args, rows):
@@ -3038,8 +3051,11 @@ def build_parser():
     p.add_argument("--extract-batch", type=int, default=40,
                    help="OMOPs extracted per pass over the input (more: fewer passes, more open files)")
     p.add_argument("--skip-done", action="store_true",
-                   help="Skip the OMOPs whose report (PDF) is already in --out and newer than their cached rows, e.g. "
-                        "after lowering --min-rows; parameters and code changes are not checked")
+                   help="Skip the OMOPs already done (their stamp in --cache/done/, or their PDF) since their rows were "
+                        "cached, e.g. after lowering --min-rows; parameters and code changes are not checked")
+    p.add_argument("--no-pdf", action="store_true",
+                   help="Write the TSVs only, no PDF report (e.g. for the portal, which draws its own; run_qc_all.sh "
+                        "--no-pdf)")
     p.add_argument("--loc-step", type=float, default=0.3,
                    help="location_shift: the share of a lab's rows with a number changes by at least this (0-1) "
                         "between two consecutive years")
@@ -3157,9 +3173,10 @@ def main():
                 fdf = flag_frame(lflags, labels)
                 publish_tsv(fdf.drop(columns=["k_sp", "start", "end", "show", "rows_show", "rank"]),
                             f"{args.out / f'sp_qc_{omop}'}_flags.tsv")
-                report_locations(omop, f"OMOP {omop}" + (f" — {name}" if name else "") + ": where the results are, "
-                                 "by service provider", lt, fdf, labels, args,
-                                 args.out / f"sp_qc_{omop}{name_slug(name)}.pdf")
+                if not args.no_pdf:
+                    report_locations(omop, f"OMOP {omop}" + (f" — {name}" if name else "") + ": where the results are, "
+                                     "by service provider", lt, fdf, labels, args,
+                                     args.out / f"sp_qc_{omop}{name_slug(name)}.pdf")
             return
         base = f"OMOP {omop}" + (f" — {name}" if name else "") + ": service providers over time"
         # a scaled run is drawn when at least --min-scaled of the rows have that limit
@@ -3169,6 +3186,8 @@ def main():
         for s in sorted(set(scales) & set(res) - set(runs)):
             log(f"OMOP {omop}: x {s.upper()} left out of the PDF (under {100 * args.min_scaled:.0f}% of the rows "
                 f"have that limit)")
+        if args.no_pdf:
+            return
         title = base + (f" (values as multiples of each row's {'upper' if scales[0] == 'uln' else 'lower'} reference "
                         f"limit)" if len(scales) == 1 and scales[0] != "raw" else "")
         sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
@@ -3178,14 +3197,16 @@ def main():
     failed = []
     for i, omop in enumerate(omops, 1):  # one OMOP's failure (an error, or a refused TSV) is logged and skipped, not the run
         log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
-        if args.skip_done:  # the PDF is written last: there, the OMOP is done
-            sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
+        sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
+        done = done_marker(args.cache, "sp_qc", omop, sfx)
+        if args.skip_done:  # the stamp (or, from older runs, the PDF) is written last: there, the OMOP is done
             pdf = args.out / f"sp_qc_{omop}{name_slug(concept_name(omop, args.harmonisation_table))}{sfx}.pdf"
-            if up_to_date(pdf, rows / f"omop={omop}"):
-                log(f"OMOP {omop}: done already ({pdf.name}), skipped (--skip-done)")
+            if any(up_to_date(x, rows / f"omop={omop}") for x in (done, pdf)):
+                log(f"OMOP {omop}: done already, skipped (--skip-done)")
                 continue
         try:
             one(omop)
+            mark_done(done)
         except (Exception, SystemExit):
             if len(omops) == 1:
                 raise

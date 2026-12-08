@@ -26,7 +26,9 @@ does.
 - **Tables first, figures follow.** Gate the numbers in the tables stage, and draw every chart in the site stage
   from those gated tables only, never from raw rows.
 - **The portal is static and offline:** plain HTML, CSS and vanilla JS with inline SVG. No CDN, no external
-  libraries, no server code, no PNGs on the pages (draw natively; the scripts still write their own PDFs). The map
+  libraries, no server code, no PNGs on the pages (draw natively). The scripts still write their own PDFs, but the
+  site never carries them. Nor does it carry data files, except the Service Provider tables (`service_providers.tsv`
+  at the top, `lab/*.tsv`); `scan_site` checks them and the HTML. The map
   comes from `scripts/sote/data/maakunta_map.json` via `assets/finland.js`.
 - The Service Provider naming rule lives in `scripts/sote/region/sp_names.py` (`Labels`). Change it there only;
   sp_qc and the portal import it.

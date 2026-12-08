@@ -26,9 +26,9 @@ It only collects: the concepts are those you ran sp_qc.py and / or omop_ref_audi
             omop/<id>.html   the summary, the report cards, results per year, when the samples are taken, where
                              the results are (locations, TEST_OUTCOME classes, and the classes per location), the
                              composition table (with per test name bars of both), the audit and the lab report drawn in the page (no images: SVG from
-                             the tables, the lab x year heatmap from embedded data), the concept's labs; omop/<id>/
-                             holds the copied reports (PDF, TSV) and the concept's TSVs
-            omops.tsv        the landing table
+                             the tables, the lab x year heatmap from embedded data), the concept's labs (no PDFs or
+                             TSVs: the pages draw their content)
+            service_providers.tsv, lab/*.tsv   the Service Provider tables, the only TSVs on the site
             group/<id>.html  a LOINC group of >= 2 concepts: its concepts side by side, results per year by concept,
                              their test names x units (from --tables/groups/, built in the tables stage from the
                              members' cached rows, gated against the concept pages and the other groups)
@@ -124,7 +124,8 @@ def npeople(sketches):
 # ---------------------------------------------------------------------------
 
 def report_files(omop, args):
-    """The concept's report files: (kind, path) for the audit and sp_qc outputs (pdf / tsv; the pages draw the rest)."""
+    """The concept's report files: (kind, path) for the audit and sp_qc outputs. The PDFs only key the tables cache (a
+    report rerun); the site publishes the TSVs alone."""
     sp = [p for p in sorted(args.sp_dir.glob(f"sp_qc_{omop}_*")) + sorted(args.sp_dir.glob(f"sp_qc_{omop}.pdf"))
           if p.suffix in (".pdf", ".tsv")] if args.sp_dir.is_dir() else []
     au = [p for p in sorted(args.audit_dir.glob(f"omop_{omop}_ref_audit*"))
@@ -1566,8 +1567,6 @@ td .sub { display: block; color: var(--muted); font-size: 15px; }
   gap: 10px; align-content: start; min-width: 0; }
 .card h3 { margin: 0; font-size: 18.5px; font-weight: 650; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .card p { margin: 0; color: var(--muted); font-size: 16px; }
-.files { display: flex; flex-wrap: wrap; gap: 6px 10px; }
-.files a { font-family: var(--mono); font-size: 15px; overflow-wrap: anywhere; min-width: 0; }
 .stack { display: flex; height: 12px; border-radius: 3px; overflow: hidden; gap: 2px; background: var(--surface); }
 .stack span { display: block; height: 100%; }
 .stack span.hid { background: repeating-linear-gradient(45deg, var(--none) 0 3px, var(--surface) 3px 6px); }
@@ -2188,10 +2187,6 @@ def group_page(gs, mem, comp, yrs, have_page, vh=None):
   <p class="lead">Each concept's test names × units, as on its own page: groups of fewer than {MIN_N} people pooled per concept.</p>
   <div class="controls"><input class="search" type="search" placeholder="Search test names, units…" aria-label="Search test names" data-search="gcomp"><span class="count" data-count="gcomp"></span></div>
   <div class="tablebox"><table class="sortable" id="gcomp" data-limit="25"><thead><tr>{chead}</tr></thead><tbody>{"".join(crs)}</tbody></table></div>
-  <p class="muted" style="font-size:16px;margin:8px 2px 0">As <a href="{E(gid)}/members.tsv">members.tsv</a>,
-  <a href="{E(gid)}/value_hist.tsv">value_hist.tsv</a>,
-  <a href="{E(gid)}/composition.tsv">composition.tsv</a>, <a href="{E(gid)}/years.tsv">years.tsv</a>,
-  <a href="{E(gid)}/summary.tsv">summary.tsv</a>.</p>
 </section>
 <footer><h2>Privacy</h2><p class="muted">Every number covers at least {MIN_N} people. The group's people count is shown
 only when the group less any one of its concepts (or a smaller group inside it) is nobody or at least {MIN_N} people;
@@ -2224,7 +2219,7 @@ def groups_panel(gsums):
   are named on the concept's row in the Concepts tab.</p>
   <div class="controls" style="margin-top:12px"><input class="search" type="search" placeholder="Search groups, OMOP IDs, units…" aria-label="Search LOINC groups" data-search="groups"><span class="count" data-count="groups"></span></div>
   <div class="tablebox"><table class="sortable" id="groups" data-limit="25"><thead><tr>{head}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
-  <p class="muted" style="font-size:16px;margin:8px 2px 0">People: in any of the group's concepts; Results: with a value. As <a href="group/groups.tsv">groups.tsv</a>.</p>
+  <p class="muted" style="font-size:16px;margin:8px 2px 0">People: in any of the group's concepts; Results: with a value.</p>
 </section>"""
 
 
@@ -2305,7 +2300,7 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None, gsu
     <span class="count" data-count="omops"></span>
   </div>
   <div class="tablebox"><table class="sortable" id="omops"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>
-  <p class="muted" style="font-size:16px;margin:8px 2px 0">{len(sums)} concepts · {na} audited · {ns} with a Service Provider report · the table as <a href="omops.tsv">omops.tsv</a></p>
+  <p class="muted" style="font-size:16px;margin:8px 2px 0">{len(sums)} concepts · {na} audited · {ns} with a Service Provider report</p>
 </section>
 {groups_html}
 {labs_html}
@@ -2961,13 +2956,11 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
     sp_where = sp_where_html(spl, paged, ids_by_label or {}) if show_where else ""
     tl_by = {r["test"]: r for r in tl.astype({"test": str}).to_dict("records")} if tl is not None and len(tl) else {}
     to_by = {r["test"]: r for r in to.astype({"test": str}).to_dict("records")} if has_oc and to is not None and len(to) else {}
-    link = lambda p: f'<a href="{o}/{E(p.name)}">{E(p.name)}</a>'  # noqa: E731
     au = [p for k, p in files if k == "audit"]
     sp = [p for k, p in files if k == "sp"]
     if au and only:
-        audit = (f'<div class="card" id="audit"><h3>Units and reference ranges</h3><p>No numbers to check: this '
-                 f'concept\'s results are outcome texts or pos / neg (see Where the results are).</p>'
-                 f'<div class="files">{"".join(link(p) for p in au)}</div></div>')
+        audit = ('<div class="card" id="audit"><h3>Units and reference ranges</h3><p>No numbers to check: this '
+                 'concept\'s results are outcome texts or pos / neg (see Where the results are).</p></div>')
     elif au:
         bar = ""
         if verdicts is not None and len(verdicts):
@@ -2980,8 +2973,7 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
                 f'{r.pct:.{2 if r.pct < 1 else 1}f}%</span>' for r in v.itertuples() if r.pct > 0.05) + "</div>")
         audit = (f'<div class="card" id="audit"><h3>Units and reference ranges {sev_chip(s["audit_flagged_pct"])}</h3>'
                  f'<p>Does each row\'s value agree with its unit and its own reference range? Rows flagged by the audit, '
-                 f'and the unit they probably should have had (the charts are under Units and reference ranges).</p>{bar}'
-                 + f'<div class="files">{"".join(link(p) for p in au)}</div></div>')
+                 f'and the unit they probably should have had (the charts are under Units and reference ranges).</p>{bar}</div>')
     else:
         audit = (f'<div class="card" id="audit"><h3>Units and reference ranges</h3><p>The audit has not been run for this '
                  f'concept. Run <code>omop_ref_audit.py --omop {o}</code> and rebuild the portal.</p></div>')
@@ -2990,10 +2982,10 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
         nf = int(s["sp_flags"]) if num(s["sp_flags"]) else 0
         labs = (f'<div class="card" id="labs"><h3>Service Providers over time <span class="chip {"warn" if nf else "ok"}">{nf} flags'
                 f'</span></h3><p>Which service providers, and when, deviate from the national picture: level shifts, method changes, '
-                f'outliers, reference-range changes, sampling times (the PDF; the flags in <code>_flags.tsv</code>).</p>'
+                f'outliers, reference-range changes, sampling times (drawn below).</p>'
                 f'<div class="flaglist">' + ("".join(f'<span class="chip">{E(k.replace("_", " "))} {E(v)}</span>'
                                                    for k, v in kinds) or '<span class="muted">no flags</span>')
-                + f'</div><div class="files">{"".join(link(p) for p in sp)}</div></div>')
+                + '</div></div>')
     else:
         labs = (f'<div class="card" id="labs"><h3>Service Providers over time</h3><p>The Service Provider report has not been run for this concept. '
                 f'Run <code>sp_qc.py --omop {o}</code> and rebuild the portal.</p></div>')
@@ -3076,8 +3068,7 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
   {('<p class="muted" style="margin:8px 2px 6px">Outcome (TEST_OUTCOME), share of the test name&#39;s rows:</p>' + outcome_key()) if to_by else ""}
   <div class="controls"><input class="search" id="q" type="search" placeholder="Filter test names, units…" aria-label="Filter test names" data-search="comp"><span class="count" data-count="comp"></span></div>
   <div class="tablebox"><table class="sortable" id="comp"><thead><tr>{head}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
-  <p class="muted" style="font-size:16px;margin:8px 2px 0">The tables as <a href="{o}/composition.tsv">composition.tsv</a>,
-  <a href="{o}/years.tsv">years.tsv</a>. People don't add up over rows (one person
+  <p class="muted" style="font-size:16px;margin:8px 2px 0">People don't add up over rows (one person
   can have several test names); rows do, pooled row included. Median, typical range and shares are shown only where they
   cover at least {MIN_N} people. KS D (from the audit) is the largest gap between a test name's value distribution and
   the rest of the concept's (0: the same, 1: no overlap); a high D with few rows flagged points to another analyte or
@@ -3177,8 +3168,7 @@ def concept_labs_html(labs, o, paged=frozenset()):
   <span style="margin-left:14px"><i style="background:var(--ink);height:9px;width:9px;display:inline-block;border-radius:50%;margin-right:5px"></i>share of all results</span></div>
   <div class="controls"><input class="search" type="search" placeholder="Filter service providers…" aria-label="Filter service providers" data-search="clabs"><span class="count" data-count="clabs"></span></div>
   <div class="tablebox"><table class="sortable" id="clabs" data-limit="20"><thead><tr>{head}</tr></thead><tbody>{trs}</tbody></table></div>
-  <p class="muted" style="font-size:16px;margin:8px 2px 0">As <a href="{o}/service_providers.tsv">service_providers.tsv</a>. Both shares are
-  over the service providers listed here.</p>
+  <p class="muted" style="font-size:16px;margin:8px 2px 0">Both shares are over the service providers listed here.</p>
 </section>"""
 
 
@@ -3506,6 +3496,8 @@ def labs_panel(labs, lab_conc, paged=frozenset(), regions=None):
         f'<td class="num" data-sort="{r.no_org_pct if num(r.no_org_pct) else ""}">{pct_s(r.no_org_pct, 0)}</td>'
         f'<td class="num">{len(lab_conc.get(r.lab_id, []))}</td></tr>' for r in labs.itertuples())
     return f"""<section id="panel-sp" hidden>
+  <p class="muted" style="font-size:16px;margin:0 2px 12px">Download the tables: <a href="service_providers.tsv" download>service_providers.tsv</a>
+  · <a href="lab/sp_organisations.tsv" download>sp_organisations.tsv</a> · <a href="lab/sp_years.tsv" download>sp_years.tsv</a></p>
   {naming_figure()}
   {region_choropleth(labs, regions)}
   <p class="lead" style="margin-top:0">The service providers in this release with at least {MIN_N} people. A service provider's
@@ -3516,9 +3508,7 @@ def labs_panel(labs, lab_conc, paged=frozenset(), regions=None):
   (Regional rows).</p>
   <div class="controls" style="margin-top:12px"><input class="search" type="search" placeholder="Search service providers, organisations…" aria-label="Search service providers" data-search="labs"><span class="count" data-count="labs"></span></div>
   <div class="tablebox"><table class="sortable" id="labs" data-limit="20"><thead><tr>{head}</tr></thead><tbody>{trs}</tbody></table></div>
-  <p class="muted" style="font-size:16px;margin:8px 2px 0">As <a href="lab/service_providers.tsv">service_providers.tsv</a>,
-  <a href="lab/sp_organisations.tsv">sp_organisations.tsv</a>, <a href="lab/sp_years.tsv">sp_years.tsv</a>. Share of that organisation:
-  its share of the service provider's results that carry an organisation (green 90% and more, amber 60–90%, red under 60%).</p>
+  <p class="muted" style="font-size:16px;margin:8px 2px 0">Share of that organisation: its share of the service provider's results that carry an organisation (green 90% and more, amber 60–90%, red under 60%).</p>
 </section>"""
 
 
@@ -4208,17 +4198,12 @@ def _concept_job(d):
     s["_tests"] = list(comp.loc[comp["people"].notna() | (comp["only"].astype(str) == "outcomes"), "test"])
     s["_groups"] = ctx["groups_of"].get(o, [])  # [(LOINC group id, name, has a page)]
     s["loinc_groups"] = ";".join(g for g, _, _ in s["_groups"])
-    files = [(k, Path(p)) for k, p in meta["files"] if Path(p).exists()]
-    fdir = part / "omop" / o
-    fdir.mkdir()
-    for k, p in files:  # the reports: TSVs checked again on the way, figures copied (or linked)
-        if p.suffix == ".tsv":
-            S.publish_tsv(pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False), fdir / p.name,
-                          count_cols=COUNTS)
-        elif args.symlink:
-            os.symlink(p.resolve(), fdir / p.name)
-        else:
-            shutil.copy2(p, fdir / p.name)
+    files = [(k, Path(p)) for k, p in meta["files"] if Path(p).suffix == ".tsv" and Path(p).exists()]  # no PDFs
+    rep = {}  # the reports' TSVs: read for the page (never copied to the site), checked again on the way
+    for k, p in files:
+        rep[p.name] = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
+        if bad := S.small_counts(rep[p.name], COUNTS):
+            raise SystemExit(f"{p}: counts under {MIN_N}: {'; '.join(bad[:5])}")
     clabs = read_tsv(d / "labs.tsv") if (d / "labs.tsv").exists() else pd.DataFrame()
     if len(clabs) and "rows" not in clabs.columns and ids_priv is not None:  # tables from before the rows column
         clabs = concept_labs(o, files, ids_priv)
@@ -4228,18 +4213,10 @@ def _concept_job(d):
                 for r in clabs.itertuples()]
     else:
         conc = []
-    for n, pub in (("composition", "composition"), ("years", "years"), ("labs", "service_providers"),
-                   ("locations", "where_results_are"), ("outcome_values", "outcome_texts_posneg"),
-                   ("test_locations", "where_by_test"), ("sp_locations", "where_by_service_provider"),
-                   ("location_outcomes", "outcome_by_location"), ("outcome_classes", "outcome_classes"),
-                   ("test_outcomes", "outcome_by_test"), ("values_by_outcome", "values_by_outcome"),
-                   ("value_hist", "value_histogram"), ("age_hist", "age_at_test")):
-        if (d / f"{n}.tsv").exists():
-            shutil.copy2(d / f"{n}.tsv", fdir / f"{pub}.tsv")
-    verdicts = read_tsv(fdir / f"omop_{o}_ref_audit_verdicts.tsv") if (fdir / f"omop_{o}_ref_audit_verdicts.tsv").exists() else None
+    vp = next((p for _, p in files if p.name == f"omop_{o}_ref_audit_verdicts.tsv"), None)
+    verdicts = read_tsv(vp) if vp is not None else None
     release = meta.get("release", ctx["release"])
-    tp = fdir / f"sp_qc_{o}_timing.tsv"
-    tim = pd.read_csv(tp, sep="\t", dtype=str, keep_default_na=False) if tp.exists() else None
+    tim = rep.get(f"sp_qc_{o}_timing.tsv")
     body = concept_page(s, comp, years, files, verdicts, clabs, paged, tim, d, ids_by_label, lab_region)
     (part / "omop" / f"{o}.html").write_text(page(f"{s['name'] or 'OMOP ' + o} · Kanta lab QC", body, 1, release, built))
     return {"omop": o, "s": s, "conc": conc, "release": meta.get("release")}
@@ -4331,7 +4308,8 @@ def stage_site(args, omops):
     if len(labs):
         (part / "lab").mkdir()
         for n, pub in (("labs", "service_providers"), ("lab_orgs", "sp_organisations"), ("lab_years", "sp_years")):
-            shutil.copy2(ldir / f"{n}.tsv", part / "lab" / f"{pub}.tsv")
+            shutil.copy2(ldir / f"{n}.tsv", part / "lab" / f"{pub}.tsv")  # the only TSVs on the site
+        shutil.copy2(ldir / "labs.tsv", part / "service_providers.tsv")  # and the main one at the top, to find at once
         lo_by, ly_by = dict(tuple(lab_orgs.groupby("lab_id"))), dict(tuple(lab_years.groupby("lab_id")))
         empty_o, empty_y = lab_orgs.iloc[:0], lab_years.iloc[:0]
         log(f"Site: {len(paged)} service provider page(s) (of {len(labs)} service providers) ...")
@@ -4375,24 +4353,15 @@ def stage_site(args, omops):
             else pd.DataFrame(columns=["omop", "test", "unit", "h_unit", "people", "rows"])
         yrs = read_tsv(td / "years.tsv").astype({"omop": str})
         gvh = read_tsv(td / "value_hist.tsv").astype({"omop": str}) if (td / "value_hist.tsv").exists() else None
-        (part / "group" / g).mkdir(parents=True)
-        for n in ("summary", "members", "composition", "years", "value_hist"):
-            if (td / f"{n}.tsv").exists():
-                shutil.copy2(td / f"{n}.tsv", part / "group" / g / f"{n}.tsv")
+        (part / "group").mkdir(exist_ok=True)
         (part / "group" / f"{g}.html").write_text(page(f"{group_short(gs['name']) or g} · LOINC group · Kanta lab QC",
                                                        group_page(gs, mem, comp, yrs, shown, gvh), 1, release, built))
         gs["_members"] = list(mem["omop"])
         gsums.append(gs)
     gsums.sort(key=lambda g: -int(g["rows"]))
-    if len(gtab):
-        (part / "group").mkdir(exist_ok=True)
-        gtab[gtab["omops"].astype(str).str.split(";").map(lambda m: any(o in shown for o in m))].to_csv(
-            part / "group" / "groups.tsv", sep="\t", index=False)  # ids and names only
     log(f"Site: {len(gsums)} LOINC group page(s)")
     (part / "index.html").write_text(page("Kanta Lab QC Portal", landing(sums, labs, lab_conc, paged, regions, gsums), 0,
                                           release, built))
-    S.publish_tsv(pd.DataFrame([{k: v for k, v in s.items() if not k.startswith("_")} for s in sums]),
-                  part / "omops.tsv", count_cols=COUNTS)
     log("Site: checking every TSV and count in the HTML ...")
     bad = scan_site(part, args.workers)
     if bad:
@@ -4429,7 +4398,6 @@ def build_parser():
     p.add_argument("--sp-names", type=Path, default=None,
                    help="kanta_sp_names.tsv from scripts/sote/region/sp_names.py for the SP names (as given to sp_qc.py); "
                         "default: counted over --input")
-    p.add_argument("--symlink", action="store_true", help="Link the PDF reports instead of copying them")
     p.add_argument("--population", type=Path,
                    default=Path(__file__).resolve().parents[1] / "sote" / "data" / "maakunta_population.tsv",
                    help="Population by maakunta (scripts/sote/data/fetch_maakunta_population.py), for the coverage")
