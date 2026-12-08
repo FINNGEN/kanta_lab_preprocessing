@@ -125,7 +125,7 @@ BIN = 0.01  # log10 width of the value bins in the cached groups
 HBIN = 0.05  # log10 width of the offset histograms
 XLIM = 3.5  # offsets drawn within +- this (log10); beyond, piled at the edge
 CACHE_VERSION = "g2"  # groups: from the shared row cache, with people sketches
-TABLES_VERSION = "t3"  # t3: canonical strata rows gated on their own people (a stratum's slice of shown groups)
+TABLES_VERSION = "t4"  # t4: groups in key order (ties in secondary suppression no longer follow the row order)
 OUTCOMES_VERSION = "o4"  # where the results are (sp_qc.outcome_counts), gated; o2: + per test name; o3: + TEST_OUTCOME
 #                           classes; o4: the classes per location class
 OUT_TOP = 12  # outcome texts drawn by name; the rest pooled as "other texts"
@@ -228,13 +228,21 @@ def candidate_units(omop_id, quantity, target, table_file=None):
 # Groups (duckdb over the cached rows, with people sketches)
 # ---------------------------------------------------------------------------
 
+def key_order(df):
+    """The groups sorted by their keys: duckdb's group-by returns them in an order that follows the cached rows' order
+    (which depends on how prepare batched the extraction), and secondary suppression breaks ties by position, so
+    without this the same rows could publish different counts."""
+    return df.sort_values(GKEYS, na_position="last", kind="stable").reset_index(drop=True) if len(df) else df
+
+
 def build_groups(omop, part, cdir, con, force):
-    """The OMOP's groups (GKEYS) with rows n and a people sketch p, from its cached rows; cached in cdir."""
+    """The OMOP's groups (GKEYS) with rows n and a people sketch p, from its cached rows; cached in cdir. In key order
+    (key_order), whatever the order of the rows."""
     path, meta_p = cdir / "groups.parquet", cdir / "groups.json"
     want = {"version": CACHE_VERSION, "rows": str(part), "rows_mtime": S.part_mtime(part)}
     if path.exists() and meta_p.exists() and not force and json.loads(meta_p.read_text()) == want:
         log(f"OMOP {omop}: groups cached ({path})")
-        return pd.read_parquet(path)
+        return key_order(pd.read_parquet(path))
     src = f"read_parquet({S.sql_str(str(part / '*.parquet'))})"
     has_src = con.sql(f"select count(src_unit) from {src}").fetchone()[0] > 0
     rows = f"""(select coalesce(test, 'NA') test, {"coalesce(src_unit, 'NA')" if has_src else "'?'"} src_unit,
@@ -249,7 +257,7 @@ def build_groups(omop, part, cdir, con, force):
                        case when v_raw > 0 and v > 0 then round(log10(v / v_raw), 3) end lf,
                        coalesce(v_raw is null or v_raw <= 0 or v <= 0, false) excluded, f
                 from {src})"""
-    df = con.sql(S.sketch_sql(GKEYS, rows)).df()
+    df = key_order(con.sql(S.sketch_sql(GKEYS, rows)).df())
     cdir.mkdir(parents=True, exist_ok=True)
     df.to_parquet(path, index=False)
     meta_p.write_text(json.dumps(want, indent=1) + "\n")
@@ -1312,21 +1320,25 @@ def main():
         done, pdf = S.done_marker(args.cache, "audit", omop), args.out_dir / f"omop_{omop}_ref_audit.pdf"
         if args.skip_done and rows is not None and any(S.up_to_date(x, rows / f"omop={omop}") for x in (done, pdf)):
             log(f"OMOP {omop}: done already, skipped (--skip-done)")
+            log(f"RESULT OMOP {omop} ok")
             continue
         try:
             audit_one(omop, rows, args, con, outcomes)
             if not args.plots_only:
                 S.mark_done(done)
+            log(f"RESULT OMOP {omop} ok")  # run_qc_all.sh's group jobs: how each OMOP ended
         except SystemExit as e:  # one OMOP's problem (e.g. no canonical range) does not stop the others
             if len(omops) == 1:
                 raise
             log(f"OMOP {omop}: skipped: {e}")
+            log(f"RESULT OMOP {omop} skipped")
         except Exception:  # an unexpected error: logged with its traceback, the run goes on
             if len(omops) == 1:
                 raise
             failed.append(omop)
             plt.close("all")
             log(f"OMOP {omop}: FAILED, skipped:\n{traceback.format_exc()}")
+            log(f"RESULT OMOP {omop} failed")
     if failed:
         log(f"{len(failed)} OMOP(s) failed: {', '.join(failed)} (tracebacks above)")
     S.end_profile(prof, args, "audit_" + (omops[0] if len(omops) == 1 else f"{len(omops)}omops"))

@@ -8,8 +8,13 @@
 #             the running jobs may still grow by (each one's estimate less its current memory, when positive), covers
 #             its estimate plus MIN_FREE_MB (the first queued job that fits, so small ones fill the gaps next to a
 #             large one; one larger than the RAM less MEM_RESERVE_MB runs alone); its estimate is also its duckdb
-#             memory limit; then the failed ones again, with fewer at once and larger estimates (see --jobs)
-# Each job's output goes to RUN_DIR/<script>_<omop>.log; failed jobs are printed above the bar. The bar and its ETA
+#             memory limit; then the failed ones again, with fewer at once and larger estimates (see --jobs).
+#             In the first pass the small OMOPs (under GROUP_ROWS rows) go in groups (--omop a,b,c; at most GROUP_SIZE OMOPs and about GROUP_ROWS rows each), so
+#             the start-up (imports, names, duckdb) is paid once per group; its memory estimate is its largest
+#             member's. Each member still gets its own log, exit code and time (from the script's RESULT lines), so
+#             everything below counts OMOPs, not jobs; a member that fails is re-run on its own in the next pass
+# Each job's output goes to RUN_DIR/<script>_<omop>.log (a group's own lines, before and after its OMOPs, to
+# RUN_DIR/<script>_group_<first omop>.log); failed jobs are printed above the bar. The bar and its ETA
 # count each job by its expected run time (interpolated from the measured times, as the memory; a running job by
 # how long it has run so far), not by rows or jobs.
 #
@@ -43,6 +48,8 @@
 #                  in RUN_DIR/schedule.log, with the memory available and the running jobs' possible growth
 #   MIN_FREE_MB=... the memory watchdog (default 1500): when the VM's available memory drops below this, the largest
 #                  running job is stopped (and re-run in the next pass with fewer at once), so the VM doesn't freeze
+#   GROUP_ROWS=... OMOPs with fewer rows than this go in groups in the first pass (default 20000); a group closes at
+#                  GROUP_SIZE OMOPs (default 20; 1: one job per OMOP, as before) or at GROUP_ROWS rows in all
 #   Extra arguments per script (not --input: see --input above), e.g. another run folder for that input:
 #     SP_QC_ARGS="--run-dir /mnt/disks/data/kanta/qc/my_test" scripts/qc_checks/run_qc_all.sh --input X.parquet
 #   PYTHON=... picks the interpreter (default python3).
@@ -136,16 +143,70 @@ QC_RUN=$(sed -n 's/^QC_RUN //p' "$RUN_DIR/prepare.log" | tail -1)
 echo "== ${#OMOPS[@]} OMOP(s) ($all_rows rows), rows cached in $(hms $((SECONDS - start)))${QC_RUN:+; outputs in $QC_RUN}"
 
 # --- 2. the jobs, in passes: JOBS at a time, then the failed ones again with half as many at a time, and again ------
-job() {  # job <sp_qc|audit> <omop> <duckdb MB> <threads>: one OMOP, its log, its exit code and its wall time (s)
+job() {  # job <sp_qc|audit> <omop[,omop ...]> <duckdb MB> <threads>: one OMOP (or a group), per OMOP its log, its exit
+  # code and its wall time (s)
   local kind=$1 omop=$2 MEM_MB=$3 THREADS=$4 script extra t0=$SECONDS
-  echo "$EPOCHSECONDS" >"$RUN_DIR/${kind}_$omop.start"  # for the progress bar: how long it has run
   if [[ $kind == sp_qc ]]; then script="$QC_DIR/sp_qc.py"; extra=${SP_QC_ARGS:-}; else script="$QC_DIR/omop_ref_audit.py"; extra=${AUDIT_ARGS:-}; fi
+  if [[ $omop == *,* ]]; then
+    group_job "$kind" "$omop" "$MEM_MB" "$THREADS" "$script" "$extra"
+    return
+  fi
+  echo "$EPOCHSECONDS" >"$RUN_DIR/${kind}_$omop.start"  # for the progress bar: how long it has run
   # shellcheck disable=SC2086
   "$PY" -u "$script" --omop "$omop" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} ${NO_PDF:+--no-pdf} --input "$INPUT" \
     $extra ${QC_RUN:+--run-dir "$QC_RUN"} >"$RUN_DIR/${kind}_$omop.log" 2>&1
   local rc=$?
   echo $((SECONDS - t0)) >"$RUN_DIR/${kind}_$omop.time"
   echo $rc >"$RUN_DIR/${kind}_$omop.rc"
+}
+
+# group_job <kind> <omop,omop,...> <MB> <threads> <script> <extra args>: one process for the group; its output split as
+# it comes, by the script's "PROGRESS i/n OMOP x" and "RESULT OMOP x ok|skipped|failed" lines, into each OMOP's own
+# .start / .log / .rc / .time, as a single job's (rc: ok 0, skipped 2, failed 1). Its lines outside the OMOPs (start-up,
+# the stage times) go to <kind>_group_<first>.log. When the process dies inside an OMOP (killed: out of memory, the
+# watchdog), that OMOP gets the process's exit code; the ones it never reached get nothing and run in the next pass;
+# when it dies before the first one, every OMOP gets its exit code and the group's log
+group_job() {
+  local kind=$1 omops=$2 MEM_MB=$3 THREADS=$4 script=$5 extra=$6
+  local -a list
+  IFS=, read -r -a list <<<"$omops"
+  local glog="$RUN_DIR/${kind}_group_${list[0]}.log" rcf="$RUN_DIR/${kind}_group_${list[0]}.exit"
+  : >"$glog"
+  # shellcheck disable=SC2086
+  { "$PY" -u "$script" --omop "$omops" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} ${NO_PDF:+--no-pdf} \
+      --input "$INPUT" $extra ${QC_RUN:+--run-dir "$QC_RUN"} 2>&1; echo $? >"$rcf"; } |
+    {
+      local line cur="" t_prev=$EPOCHSECONDS started=0 o rc
+      while IFS= read -r line; do
+        if [[ $line =~ \]\ PROGRESS\ [0-9]+/[0-9]+\ OMOP\ ([0-9]+)$ ]]; then
+          cur=${BASH_REMATCH[1]}; started=1
+          echo "$EPOCHSECONDS" >"$RUN_DIR/${kind}_$cur.start"
+          : >"$RUN_DIR/${kind}_$cur.log"
+        fi
+        if [[ -n $cur ]]; then printf '%s\n' "$line" >>"$RUN_DIR/${kind}_$cur.log"; else printf '%s\n' "$line" >>"$glog"; fi
+        if [[ -n $cur && $line =~ \]\ RESULT\ OMOP\ $cur\ (ok|skipped|failed)$ ]]; then
+          # its time: since the previous OMOP ended (the first one carries the start-up)
+          echo $((EPOCHSECONDS - t_prev)) >"$RUN_DIR/${kind}_$cur.time"; t_prev=$EPOCHSECONDS
+          case ${BASH_REMATCH[1]} in ok) rc=0 ;; skipped) rc=2 ;; *) rc=1 ;; esac
+          echo $rc >"$RUN_DIR/${kind}_$cur.rc"
+          cur=""
+        fi
+      done
+      rc=$(<"$rcf"); ((rc == 0)) && rc=1  # an OMOP without a RESULT line did not finish, whatever the exit code
+      if [[ -n $cur ]]; then  # died inside an OMOP
+        echo "!! the group's process ended inside OMOP $cur (exit code $(<"$rcf"))" >>"$RUN_DIR/${kind}_$cur.log"
+        echo $((EPOCHSECONDS - t_prev)) >"$RUN_DIR/${kind}_$cur.time"
+        echo "$rc" >"$RUN_DIR/${kind}_$cur.rc"
+      elif ((!started)); then  # died before the first OMOP (e.g. the row cache locked): each OMOP ends as the job did
+        for o in "${list[@]}"; do
+          cp "$glog" "$RUN_DIR/${kind}_$o.log"
+          echo 0 >"$RUN_DIR/${kind}_$o.time"
+          echo "$rc" >"$RUN_DIR/${kind}_$o.rc"
+        done
+        echo $((EPOCHSECONDS - t_prev)) >"$RUN_DIR/${kind}_${list[0]}.time"
+      fi
+      rm -f "$rcf"
+    }
 }
 
 NPROC=$(nproc)
@@ -239,8 +300,19 @@ schedule() {
   local file=$1 maxj=$2 pass=$3 i j e p thr started avail grow big
   local -a queue=()
   local -A run_mem=() EST=()
+  local -A ROWS=()
   while read -r k o e _; do EST["$k $o"]=$e; done < <(estimates "$pass")
   mapfile -t queue <"$file"
+  for j in "${queue[@]}"; do  # a group (sp_qc a,b,c): its largest member's estimate, its members' rows
+    [[ $j == *,* ]] || continue
+    e=0 r=0
+    IFS=, read -r -a members <<<"${j#* }"
+    for o in "${members[@]}"; do
+      ((${EST["${j% *} $o"]:-1000} > e)) && e=${EST["${j% *} $o"]:-1000}
+      r=$((r + ${OROWS[$o]:-0}))
+    done
+    EST[$j]=$e; ROWS[$j]=$r
+  done
   while ((${#queue[@]} || ${#run_mem[@]})); do
     for p in "${!run_mem[@]}"; do
       if ! kill -0 "$p" 2>/dev/null; then
@@ -268,13 +340,13 @@ schedule() {
           job "${j% *}" "${j#* }" "$e" "$thr" &
           run_mem[$!]=$e; unset "queue[$i]"; started=1
           printf '%s start %-5s %-10s %12s rows, est %5s MB, %s threads; running %d job(s); %s MB available, the running ones may grow by %s MB\n' \
-            "$(date +%T)" "${j% *}" "${j#* }" "${OROWS[${j#* }]:-0}" "$e" "$thr" "${#run_mem[@]}" "$avail" "$grow" \
+            "$(date +%T)" "${j% *}" "${j#* }" "${ROWS[$j]:-${OROWS[${j#* }]:-0}}" "$e" "$thr" "${#run_mem[@]}" "$avail" "$grow" \
             >>"$RUN_DIR/schedule.log"
           break
         fi
       done
     done
-    sleep 1
+    sleep 0.25  # a freed slot is filled within a quarter second (each second: ~0.5 s idle per job on average)
   done
 }
 
@@ -302,6 +374,9 @@ PASSES=("$JOBS")
 for r in 2 4; do x=$((JOBS / r)); ((x >= 1 && x < PASSES[${#PASSES[@]} - 1])) && PASSES+=("$x"); done
 MIN_FREE_MB=${MIN_FREE_MB:-1500}  # the watchdog: below this much available memory, stop the largest running job
 START_FREE_MB=$((MIN_FREE_MB + 1000))  # a job starts only if this much stays free at its (and the others') peak
+GROUP_ROWS=${GROUP_ROWS:-20000}  # first pass: OMOPs under this many rows go in groups (GROUP_SIZE OMOPs or GROUP_ROWS rows)
+GROUP_SIZE=${GROUP_SIZE:-20}
+[[ $GROUP_ROWS =~ ^[0-9]+$ && $GROUP_SIZE =~ ^[1-9][0-9]*$ ]] || { echo "GROUP_ROWS / GROUP_SIZE: not a number" >&2; exit 2; }
 
 JOBLIST=()  # both scripts of every OMOP, largest OMOP first (sp_qc before the audit of the same OMOP)
 while read -r _ o k; do JOBLIST+=("$k $o"); done < <(
@@ -333,7 +408,24 @@ for pi in "${!PASSES[@]}"; do
   n_pass=$((pi + 1))
   JOB_SKIP=$SKIP_DONE
   ((pi > 0)) && JOB_SKIP=1  # a re-run: whatever finished meanwhile (or before) is not done again
-  printf '%s\n' "${JOBLIST[@]}" >"$RUN_DIR/jobs_pass$((pi + 1)).txt"
+  # the jobs file: one line per job; in the first pass the small OMOPs in groups (per script, in the list's order)
+  {
+    declare -A gbuf=() gcnt=() grows=()
+    for j in "${JOBLIST[@]}"; do
+      k=${j% *} o=${j#* }
+      if ((pi == 0 && GROUP_SIZE > 1 && ${OROWS[$o]:-0} < GROUP_ROWS)); then
+        # a group closes at GROUP_SIZE OMOPs or GROUP_ROWS rows in all, so none takes much longer than one large OMOP
+        gbuf[$k]+=",$o"; gcnt[$k]=$((${gcnt[$k]:-0} + 1)); grows[$k]=$((${grows[$k]:-0} + ${OROWS[$o]:-0}))
+        if ((gcnt[$k] >= GROUP_SIZE || grows[$k] >= GROUP_ROWS)); then
+          echo "$k ${gbuf[$k]#,}"; gbuf[$k]=""; gcnt[$k]=0; grows[$k]=0
+        fi
+      else
+        echo "$j"
+      fi
+    done
+    for k in "${!gbuf[@]}"; do [[ -n ${gbuf[$k]} ]] && echo "$k ${gbuf[$k]#,}"; done
+    unset gbuf gcnt grows
+  } >"$RUN_DIR/jobs_pass$((pi + 1)).txt"
   total=${#JOBLIST[@]}
   pass_w=0  # the pass's expected seconds (summed over its jobs, not wall time: they run in parallel)
   for j in "${JOBLIST[@]}"; do pass_w=$((pass_w + ${EST_S[$j]:-30})); done

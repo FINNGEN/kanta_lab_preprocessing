@@ -105,6 +105,7 @@ Privacy (a hard condition): every published number covers >= --min-n (5) people,
     and n - k); if one is found nothing is written. The cache holds hashed person ids: it stays in --cache.
 """
 import argparse
+import copy
 import csv
 import textwrap
 import json
@@ -864,6 +865,32 @@ def sketch_sql(keys, src, where="true", extra=""):
                select {k}, sum(n)::bigint n, min(f, {SKETCH}) filter (where f is not null) p from d group by all"""
 
 
+SUBSET_LIMIT = {"uln": "hi_h", "lln": "lo_h"}  # a scaled run keeps the rows with its limit > 0 (see build)
+SUBSETS = {s: f"{c} > 0" for s, c in SUBSET_LIMIT.items()}
+_SHARED = {}  # (omop, rows folder, its mtime) -> {scale: tables}: what the raw build computed for the scaled runs
+
+
+def sketch_sql_sub(keys, src, where="true"):
+    """sketch_sql over all of `src` and, in the same pass, over each SUBSETS's rows (columns n_<scale>, p_<scale>)."""
+    k = ", ".join(keys)
+    n_sub = "".join(f", count(*) filter (where {c}) n_{s}" for s, c in SUBSETS.items())
+    out_sub = "".join(f", sum(n_{s})::bigint n_{s}, min(f, {SKETCH}) filter (where f is not null and n_{s} > 0) p_{s}"
+                      for s in SUBSETS)
+    return f"""with d as (select {k}, f, count(*) n{n_sub} from {src} where {where} group by all)
+               select {k}, sum(n)::bigint n, min(f, {SKETCH}) filter (where f is not null) p{out_sub} from d group by all"""
+
+
+def split_sub(df, cols):
+    """{"raw": df[cols], scale: its rows (n_<scale> > 0) with n (and p) taken from n_<scale> (p_<scale>)} of a table
+    with per-subset columns (sketch_sql_sub, or counts n_<scale>)."""
+    out = {"raw": df[cols].reset_index(drop=True)}
+    for s in SUBSETS:
+        d = df[df[f"n_{s}"] > 0]
+        d = d.assign(**{c: d[f"{c}_{s}"] for c in ("n", "p") if c in cols})
+        out[s] = d[cols].reset_index(drop=True)
+    return out
+
+
 def build(omop, args, con, rows):
     part = rows / f"omop={omop}"
     if not part.is_dir():
@@ -994,14 +1021,30 @@ def build(omop, args, con, rows):
     res = con.sql(f"""
         select k_sp, year, month, round(greatest(least(lv - st.med, {RCLIP}), -{RCLIP}) / {BIN})::smallint rb, count(*) n
         from r join st using (sx, band) where lv is not null group by all""").df()
-    rng = con.sql(sketch_sql(["k_sp", "year", "month", "sx", "ag", "hi_h", "lo_h"], "r",
-                             "hi_h is not null or lo_h is not null")).df()
-    dims = []
-    for d, e in DIMS.items():  # one query per dimension (a union of all of them would run them at once)
-        q = sketch_sql(["k_sp", "year", "month", "cat"], f"(select *, {e} cat from r)")
-        dims.append(con.sql(f"select k_sp, year, month, '{d}' dim, cat, n, p from ({q})").df())
-    dims = pd.concat(dims, ignore_index=True)
-    orgs = con.sql("select k_sp, org, count(*) n from r where org is not null group by all").df()
+    # the dimensions, the labs' organisations and the ranges depend on which rows a run keeps, not on its scale: the
+    # raw build computes them for the scaled runs too, in the same passes (each scaled run's rows: SUBSETS; the ranges
+    # are per limit, so a scaled run's are the raw ones with that limit > 0)
+    shared_key = (omop, str(part), src_mtime)
+    shared = _SHARED.get(shared_key, {}).pop(args.scale, None)
+    if shared is not None:
+        dims, orgs, rng = shared["dims"], shared["orgs"], shared["rng"]
+    else:
+        sub = args.scale == "raw"
+        rng = con.sql(sketch_sql(["k_sp", "year", "month", "sx", "ag", "hi_h", "lo_h"], "r",
+                                 "hi_h is not null or lo_h is not null")).df()
+        dims = []
+        for d, e in DIMS.items():  # one query per dimension (a union of all of them would run them at once)
+            q = (sketch_sql_sub if sub else sketch_sql)(["k_sp", "year", "month", "cat"], f"(select *, {e} cat from r)")
+            dims.append(con.sql(f"select k_sp, year, month, '{d}' dim, * exclude (k_sp, year, month) from ({q})").df())
+        dims = pd.concat(dims, ignore_index=True)
+        n_sub = "".join(f", count(*) filter (where {c}) n_{s}" for s, c in SUBSETS.items()) if sub else ""
+        orgs = con.sql(f"select k_sp, org, count(*) n{n_sub} from r where org is not null group by all").df()
+        if sub:
+            dims = split_sub(dims, ["k_sp", "year", "month", "dim", "cat", "n", "p"])
+            orgs = split_sub(orgs, ["k_sp", "org", "n"])
+            _SHARED[shared_key] = {s: {"dims": dims[s], "orgs": orgs[s], "rng": rng[pd.to_numeric(
+                rng[SUBSET_LIMIT[s]]).gt(0).fillna(False).to_numpy(bool)].reset_index(drop=True)} for s in SUBSETS}
+            dims, orgs = dims["raw"], orgs["raw"]
     vals = con.sql(sketch_sql(["k_sp", "b"], f"(select *, round(lv / {BIN})::int b from r)", "lv is not null")).df()
     # time of day and weekday per SP (raw values only: the scaled runs have the same rows, or fewer), and the national
     # residual by hour and by weekday (does the value depend on when the sample was taken?)
@@ -1057,11 +1100,22 @@ def people(df, keys, col):
 
 
 def add_people(target, src, keys, cols, prefix="P_"):
-    """`target` with a people count per sketch column of `src` (grouped by `keys`), 0 where nobody."""
-    for c in cols:
-        s = people(src, keys, c).rename(prefix + c.removeprefix("p_"))
-        target = target.drop(columns=[s.name], errors="ignore").merge(s.reset_index(), on=keys, how="left")
-        target[s.name] = target[s.name].fillna(0).astype(int)
+    """`target` with a people count per sketch column of `src` (grouped by `keys`), 0 where nobody. All the columns in
+    one pass (long format: one explode and one group-by), not one per column: the cost is pandas' per-call overhead."""
+    names = [prefix + c.removeprefix("p_") for c in cols]
+    target = target.drop(columns=names, errors="ignore")
+    if not cols:
+        return target
+    if src.empty:
+        return target.assign(**{n: 0 for n in names})
+    e = src[keys + list(cols)].melt(id_vars=keys, value_vars=list(cols), var_name="_c", value_name="_p")
+    e = e.explode("_p")
+    e = e[e["_p"].notna()].drop_duplicates()
+    cnt = e.groupby(keys + ["_c"]).size().clip(upper=SKETCH).unstack("_c")
+    cnt = cnt.reindex(columns=list(cols)).set_axis(names, axis=1).reset_index()
+    target = target.merge(cnt, on=keys, how="left")
+    for n in names:
+        target[n] = target[n].fillna(0).astype(int)
     return target
 
 
@@ -1238,10 +1292,14 @@ def group_mode_p(df, keys, val):
     top = g.sort_values("n", ascending=False).drop_duplicates(keys)
     top = top.assign(mode_share=top["n"] / top["rows"]).rename(columns={val: "mode", "n": "mode_n"})
     e = _explode(df, keys + [val], "p").merge(top[keys + ["mode"]], on=keys)
-    at = e[val] == e["mode"]
-    cnt = lambda x: x.drop_duplicates(keys + ["p"]).groupby(keys).size().clip(upper=SKETCH).rename("c")  # noqa: E731
-    for name, part in (("P_rows", e), ("P_mode", e[at]), ("P_rest", e[~at])):
-        top = top.merge(cnt(part).rename(name).reset_index(), on=keys, how="left")
+    # per person of a group: at the mode in any of its rows, and in all of them; then the group's people (P_rows), at
+    # the mode (P_mode: any) and not at it (P_rest: not all), in one group-by instead of three filtered passes
+    pp = e.assign(_at=e[val] == e["mode"]).groupby(keys + ["p"])["_at"].agg(["any", "all"])
+    lv = list(range(len(keys)))
+    pc = pd.DataFrame({"P_rows": pp.groupby(level=lv).size(), "P_mode": pp["any"].groupby(level=lv).sum(),
+                       "P_rest": (~pp["all"]).groupby(level=lv).sum()}).clip(upper=SKETCH).reset_index()
+    top = top.merge(pc, on=keys, how="left")
+    for name in ("P_rows", "P_mode", "P_rest"):
         top[name] = top[name].fillna(0).astype(int)
     return top[cols]
 
@@ -1684,8 +1742,11 @@ def cause_context(dims):
     count and people sketch; totals per code. A flag's cause is then a few bincounts, and its people gates a few
     set unions."""
     dt = add_t(dims)
-    cat = dt["cat"].astype(object).where(dt["cat"].notna(), "NA")
-    code, uniq = pd.factorize(pd.Series(list(zip(dt["dim"], cat))))
+    cat = dt["cat"].astype(object).where(dt["cat"].notna(), "NA").astype(str)
+    # codes in sorted (dim, category) order, not in the order of the rows: cause() breaks ties by code (in a
+    # two-category dimension both categories always change by the same share), so the cause doesn't follow duckdb's
+    # group-by order
+    code, uniq = pd.factorize(pd.Series(list(zip(dt["dim"], cat))), sort=True)
     k = len(uniq)
     dim_id, dim_names = pd.factorize(pd.Series([u[0] for u in uniq]))
     n = dt["n"].to_numpy(float)
@@ -1746,7 +1807,9 @@ def cause(fl, ctx, labels, args):
         diff[dim_id == dn.index("time")] = 0.0
     own_dim = dim_id[code]
     other = ctx["sp_id"] != ctx["sp_keys"].get_loc(sp) if m is None else None
-    for i in np.argsort(-np.abs(diff))[:5]:  # the largest changes first; the first one whose shares can be shown
+    # the largest changes first (ties: the lowest code, i.e. the first category in sorted order); the first one whose
+    # shares can be shown
+    for i in np.argsort(-np.round(np.abs(diff), 12), kind="stable")[:5]:
         if abs(diff[i]) < 0.1:
             return ""
         same, rest = code == i, (own_dim == dim_id[i]) & (code != i)
@@ -3147,10 +3210,14 @@ def main():
         end_profile(prof, args, "sp_qc_prepare")
         return
     with STAGES("names"):
-        labels = load_labels(args, rows)
+        base_labels = load_labels(args, rows)
     log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out}")
     scales = ["raw", "uln", "lln"] if args.scale == "all" else [args.scale]
     def one(omop):
+        # each OMOP names its labs from the whole input's names plus its own (add_orgs fills gaps): a copy, so that
+        # OMOPs run together (--omop a,b,c) are named exactly as each one alone
+        labels = copy.deepcopy(base_labels)
+        _SHARED.clear()  # the previous OMOP's tables for its scaled runs (left when it stopped early)
         name = concept_name(omop, args.harmonisation_table)
         res = {}
         with STAGES("locations (by lab)"):
@@ -3169,6 +3236,12 @@ def main():
             data["rng"] = r.assign(lhi=np.log10(r["hi_h"].astype(float)), llo=np.log10(r["lo_h"].astype(float)))
             if sc != "raw" and "raw" not in res:
                 continue  # no raw run to gate it against: nothing is shown
+            if sc == "raw":  # detect's own gate first (cy["pub"]: a lab-year's rows with a value cover >= MIN_N
+                # people), so a concept with nothing to publish skips detect: the same end as below, without its cost
+                cyr = data["cells"][data["cells"]["year"].notna()]
+                if not pub(people(cyr, ["k_sp", "year"], "p_v")).any():
+                    log(f"OMOP {omop}: no lab-year with at least {MIN_N} people: nothing to publish, skipped")
+                    break
             with STAGES(f"detect {sc} (flags)"):
                 fdf, cy, ranges, nat, series, cs = detect(omop, data, a, labels,
                                                           res["raw"]["cy"] if sc != "raw" else None)
@@ -3231,16 +3304,25 @@ def main():
             pdf = args.out / f"sp_qc_{omop}{name_slug(concept_name(omop, args.harmonisation_table))}{sfx}.pdf"
             if any(up_to_date(x, rows / f"omop={omop}") for x in (done, pdf)):
                 log(f"OMOP {omop}: done already, skipped (--skip-done)")
+                log(f"RESULT OMOP {omop} ok")
                 continue
         try:
             one(omop)
             mark_done(done)
-        except (Exception, SystemExit):
+            log(f"RESULT OMOP {omop} ok")  # run_qc_all.sh's group jobs: how each OMOP ended
+        except SystemExit as e:  # stopped on purpose (e.g. a refused TSV): logged, the others go on
+            if len(omops) == 1:
+                raise
+            plt.close("all")
+            log(f"OMOP {omop}: skipped: {e}")
+            log(f"RESULT OMOP {omop} skipped")
+        except Exception:  # an unexpected error: logged with its traceback, the run goes on
             if len(omops) == 1:
                 raise
             failed.append(omop)
             plt.close("all")
             log(f"OMOP {omop}: FAILED, skipped:\n{traceback.format_exc()}")
+            log(f"RESULT OMOP {omop} failed")
     if failed:
         log(f"{len(failed)} OMOP(s) failed: {', '.join(failed)} (tracebacks above)")
     end_profile(prof, args, "sp_qc_" + (omops[0] if len(omops) == 1 else f"{len(omops)}omops"))
