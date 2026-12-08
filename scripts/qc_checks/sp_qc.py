@@ -114,20 +114,48 @@ import re
 import shutil
 import sys
 import time
-_T_START = time.perf_counter()  # the imports below (duckdb, matplotlib, pandas) are timed
+_T_START = time.perf_counter()  # the imports below (duckdb, pandas; matplotlib only when drawing) are timed
 import traceback
 from pathlib import Path
 
 import duckdb
-import matplotlib
 import numpy as np
 import pandas as pd
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker  # noqa: E402
-from matplotlib.backends.backend_pdf import PdfPages  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+
+class _Lazy:
+    """A module (or class) imported on first use: matplotlib takes ~1 s to import, and a --no-pdf job (most of
+    run_qc_all.sh's) draws nothing."""
+
+    def __init__(self, load):
+        self._load, self._obj = load, None
+
+    def __getattr__(self, name):
+        if self._obj is None:
+            self._obj = self._load()
+        return getattr(self._obj, name)
+
+    def __call__(self, *a, **k):
+        if self._obj is None:
+            self._obj = self._load()
+        return self._obj(*a, **k)
+
+
+def _mpl(what):
+    import importlib
+
+    import matplotlib as m
+    m.use("Agg")
+    importlib.import_module("matplotlib.ticker")
+    mod, _, attr = what.partition(":")
+    obj = importlib.import_module(mod)
+    return getattr(obj, attr) if attr else obj
+
+
+matplotlib = _Lazy(lambda: _mpl("matplotlib"))
+plt = _Lazy(lambda: _mpl("matplotlib.pyplot"))
+PdfPages = _Lazy(lambda: _mpl("matplotlib.backends.backend_pdf:PdfPages"))
+LinearSegmentedColormap = _Lazy(lambda: _mpl("matplotlib.colors:LinearSegmentedColormap"))
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sote" / "region"))
 import sp_names  # noqa: E402  (the SP naming rule)

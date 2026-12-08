@@ -111,15 +111,13 @@ import traceback
 from pathlib import Path
 
 import duckdb
-import matplotlib
 import numpy as np
 import pandas as pd
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sp_qc as S  # noqa: E402  (row cache, people sketches, publish_tsv)
+
+plt = S.plt  # matplotlib, imported on first use (not at all with --no-pdf)
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "src" / "kanta" / "engine" / "data"
 
