@@ -72,3 +72,17 @@ def test_command_help(module, tmp_path):
                        cwd=tmp_path, timeout=120)
     assert r.returncode == 0, f"python -m {module} --help exited {r.returncode}:\n{r.stderr[-2000:]}"
     assert "usage" in (r.stdout + r.stderr).lower() or module.endswith(("qc_portal", "kanta.refs")), r.stdout[:500]
+
+
+@pytest.mark.parametrize("inputs", sorted((REPO / "wdl").glob("*.json")), ids=lambda p: p.name)
+def test_wdl_inputs_parse_and_match(inputs):
+    """wdl/<workflow>.json is strict JSON (no comments) and names only inputs its workflow declares."""
+    import json
+    data = json.loads(inputs.read_text(encoding="utf-8"))
+    wdl = REPO / "wdl" / f"{inputs.stem}.wdl"
+    if not wdl.exists():  # e.g. google_inputs.json: workflow options, not inputs
+        return
+    block = re.search(r"workflow\s+\w+\s*\{\s*input\s*\{(.*?)\n\s*\}", wdl.read_text(encoding="utf-8"), re.S).group(1)
+    declared = set(re.findall(r"^\s*\w+[?]?(?:\[[^\]]*\])*[?]?\s+(\w+)", block, re.M))
+    unknown = [k for k in data if k.split(".", 1)[1] not in declared]
+    assert not unknown, f"{inputs.name}: not inputs of {wdl.name}: {unknown}"

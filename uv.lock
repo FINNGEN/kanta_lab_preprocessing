@@ -285,19 +285,19 @@ name = "kanta-lab-preprocessing"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "duckdb" },
+    { name = "matplotlib" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "polars" },
+    { name = "psutil" },
     { name = "pyarrow" },
     { name = "tqdm" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "duckdb" },
     { name = "ipython" },
-    { name = "matplotlib" },
-    { name = "psutil" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "scipy" },
@@ -305,19 +305,19 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "duckdb", specifier = ">=1.5.5" },
+    { name = "matplotlib", specifier = ">=3.11.1" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pandas", specifier = ">=3.0.2" },
     { name = "polars", specifier = ">=1.40.0" },
+    { name = "psutil", specifier = ">=7.2.2" },
     { name = "pyarrow", specifier = ">=24.0.0" },
     { name = "tqdm", specifier = ">=4.70.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "duckdb", specifier = ">=1.5.5" },
     { name = "ipython", specifier = ">=9.12.0" },
-    { name = "matplotlib", specifier = ">=3.11.1" },
-    { name = "psutil", specifier = ">=7.2.2" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "ruff", specifier = ">=0.15.10" },
     { name = "scipy", specifier = ">=1.18.0" },

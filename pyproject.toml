@@ -1,23 +1,23 @@
 [project]
 name = "kanta-lab-preprocessing"
 version = "0.1.0"
-description = "Add your description here"
+description = "FinnGen Kanta lab results: intake, the engine, and the steps built on its output"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "duckdb>=1.5.5",
+    "matplotlib>=3.11.1",
     "numpy>=2.4.6",
     "pandas>=3.0.2",
     "polars>=1.40.0",
+    "psutil>=7.2.2",
     "pyarrow>=24.0.0",
     "tqdm>=4.70.0",
 ]
 
 [dependency-groups]
 dev = [
-    "duckdb>=1.5.5",
     "ipython>=9.12.0",
-    "matplotlib>=3.11.1",
-    "psutil>=7.2.2",
     "pytest>=9.0.3",
     "ruff>=0.15.10",
     "scipy>=1.18.0",

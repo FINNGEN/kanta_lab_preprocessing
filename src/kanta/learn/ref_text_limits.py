@@ -340,7 +340,9 @@ def build_table(con, args, files, log):
         order by pair_id
     ) to '{part}' (header, delimiter '\t', quote '')""")
     os.replace(part, files['table'])
-    n, rows, pct, grp = con.sql(f"""select count(*), sum(n), sum(pct), sum(n * pct_group / 100)
+    # typed casts: with no pair above the floor (a small input) the file has only its header, read back as text
+    n, rows, pct, grp = con.sql(f"""select count(*), coalesce(sum(n::bigint), 0), coalesce(sum(pct::double), 0),
+                                         coalesce(sum(n::bigint * pct_group::double / 100), 0)
                                   from read_csv('{files['table']}', delim='\t', header=true, quote='')""").fetchone()
     log(f"Wrote {files['table']}: {n:,} pairs, {rows:,} rows ({pct:.1f}% of all rows with a text), ~{grp:,.0f} of them from the group")
 
@@ -535,6 +537,14 @@ if __name__ == '__main__':
     df['cum_pct'] = df['pct'].cumsum().round(3)  # the table is sorted by n, so this is the running share of the kept pairs
     df[table_cols].to_csv(stem.with_suffix('.tsv'), sep='\t', index=False, quoting=3, escapechar='\\')
     log(f"{len(df):,} of {floor_pairs:,} pairs have >= {args.min_n} rows and >= {args.min_people} people -> {stem.with_suffix('.tsv')}")
+    if df.empty:  # a small input (e.g. the synthetic set): nothing to parse, the outputs exist with their headers only
+        lim_cols = (pd.read_csv(args.curated, sep='\t', nrows=0, quoting=3).columns
+                    if args.curated and Path(args.curated).exists() else table_cols)
+        pd.DataFrame(columns=lim_cols).to_csv(out, sep='\t', index=False, quoting=3, escapechar='\\')
+        for path in (out_undecided, out_rejected):
+            pd.DataFrame(columns=REVIEW_COLS).to_csv(path, sep='\t', index=False, quoting=3, escapechar='\\')
+        log(f"No pair to parse: {out.name}, {out_undecided.name}, {out_rejected.name} written with their headers only")
+        raise SystemExit(0)
     parsed = {t: parse(t) for t in df['ref_text'].unique()}  # a text repeats across test names
     new = ['lower', 'upper', 'status', 'rest', 'sex_text', 'age_lo', 'age_hi']
     df[new] = pd.DataFrame([parsed[t] for t in df['ref_text']], index=df.index, columns=new)

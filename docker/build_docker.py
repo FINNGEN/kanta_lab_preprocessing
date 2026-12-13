@@ -1,6 +1,5 @@
 #!/usr/bin/python3
-import shlex, os, argparse, datetime, subprocess
-from subprocess import Popen, PIPE, call, check_output
+import shlex, os, argparse, subprocess
 from pathlib import Path
 
 path = Path(__file__).parent.absolute()
@@ -10,10 +9,11 @@ REFINERY_PATH = "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-re
 SB_PATH = "eu.gcr.io/finngen-sandbox-v3-containers/"
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Build Docker file for variant filtering")
+    parser = argparse.ArgumentParser(description="Build (and push) the kanta image: the package from src/, for intake.wdl and engine.wdl")
 
     parser.add_argument("--image", type=str, help="name of image", default='kanta')
-    parser.add_argument("--version", type=str, help="version value, e.g. 0.001", required=True)
+    parser.add_argument("--version", type=str, required=True,
+                        help="image tag, e.g. v4-restructure: put the same tag in wdl/intake.json and wdl/engine.json")
     parser.add_argument("--push", action='store_true')
     parser.add_argument("--args", type=str, default='')
     
@@ -32,10 +32,10 @@ if __name__ == "__main__":
     # Build Command
     build_cmd = f"docker build -t {full_image_tag} -f {os.path.join(path, 'Dockerfile')} {path.parent} {args.args}"
     print(f"Running: {build_cmd}")
-    call(shlex.split(build_cmd))
+    subprocess.run(shlex.split(build_cmd), check=True)  # a failed build stops here: nothing is pushed
 
     # Push Command
     if args.push:
         push_cmd = f"docker push {full_image_tag}"
         print(f"Running: {push_cmd}")
-        call(shlex.split(push_cmd))
+        subprocess.run(shlex.split(push_cmd), check=True)

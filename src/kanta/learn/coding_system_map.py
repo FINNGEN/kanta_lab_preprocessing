@@ -38,6 +38,7 @@ import argparse, csv, gzip, re
 from collections import defaultdict
 from pathlib import Path
 from kanta import config
+from kanta.refs import lock as refs_lock
 from kanta.runs import latest_engine_output
 
 SOTE = config.SOTE_REGISTER_FILE  # THL sote organisation register (';'-delimited, ISO-8859-1)
@@ -79,6 +80,8 @@ ap.add_argument('--out', type=Path, default=Path('.'),
                      "(default: current directory)")
 ap.add_argument('--force', action='store_true', help="Recount from --input even if the counts cache exists")
 args = ap.parse_args()
+# the register and municipality tables are pinned snapshots (kanta.refs): stop if one doesn't match its lock
+refs_lock.verify(("sote", "municipality_to_region", "municipality_history"))
 args.out.mkdir(parents=True, exist_ok=True)
 counts_file = args.out / 'coding_system_counts.tsv'
 map_file = args.out / 'coding_system_map.tsv'

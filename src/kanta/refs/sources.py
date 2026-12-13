@@ -1,12 +1,14 @@
 """The external reference files kanta.refs manages: where each comes from, how it is downloaded and stored, and how a
 new download is compared with the committed copy (only what matters to the pipeline)."""
 
+import csv
 import gzip
 import io
 import urllib.request
 from dataclasses import dataclass
 from typing import Callable
 
+import numpy as np
 import pandas as pd
 
 from kanta import config
@@ -17,7 +19,11 @@ USER_AGENT = "kanta-lab-preprocessing/refs"
 def download(url: str, timeout: float = 120) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+        data, ctype = r.read(), r.headers.get("Content-Type", "")
+    if "text/html" in ctype or data.lstrip()[:15].lower().startswith((b"<!doctype html", b"<html")):
+        raise ValueError(f"{url} returned a web page, not the file: give the file's own download link (--url), "
+                         "or download it by hand and use --from-file")
+    return data
 
 
 def gzip_bytes(data: bytes) -> bytes:
@@ -46,9 +52,9 @@ def keyed_diff(old: pd.DataFrame, new: pd.DataFrame, key: list[str], ignore=()) 
     rows = [(k, "NEW", "") for k in added] + [(k, "REMOVED", "") for k in removed]
     if len(both) and cols:
         a, b = o.loc[both, cols], n.loc[both, cols]
-        neq = a.ne(b)
-        for k in neq.index[neq.any(axis=1)]:
-            rows.append((k, "CHANGED", ",".join(c for c in cols if neq.at[k, c])))
+        neq = a.ne(b).to_numpy()  # one pass over the cells (a per-cell lookup took minutes on the SOTE register)
+        hit, names = neq.any(axis=1), np.array(cols)
+        rows += [(k, "CHANGED", ",".join(names[m])) for k, m in zip(a.index[hit], neq[hit])]
     changes = pd.DataFrame(rows, columns=["key", "change", "columns"])
     counts = changes["change"].value_counts().to_dict()
     lines.append(f"{len(n):,} rows (was {len(o):,}): {counts or 'no change'}"
@@ -119,9 +125,20 @@ def diff_sote(old: bytes, new: bytes):
     """Units added or removed, and changes in hierarchy, dates, sector, municipality, Y-tunnus...; THL's modification
     stamps change on every export and are ignored."""
     def read(b):
+        """As its readers (kanta.learn.coding_system_map: csv.DictReader) see it: a row with more fields than the header
+        (an unquoted ';' in a name: THL's export has a few) keeps its first ones, a shorter row is padded."""
         b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
-        return pd.read_csv(io.BytesIO(b), sep=";", encoding="iso-8859-1", dtype=str, keep_default_na=False)
-    return keyed_diff(read(old), read(new), ["OrganizationId"], ignore=SOTE_IGNORE)
+        rows = list(csv.reader(io.StringIO(b.decode("iso-8859-1")), delimiter=";"))
+        head, body = rows[0], [r for r in rows[1:] if r]
+        k = len(head)
+        df = pd.DataFrame([(r + [""] * k)[:k] for r in body], columns=head)
+        return df, sum(len(r) != k for r in body)
+    (o, o_bad), (n, n_bad) = read(old), read(new)
+    lines, changes = keyed_diff(o, n, ["OrganizationId"], ignore=SOTE_IGNORE)
+    if o_bad or n_bad:
+        lines.append(f"rows whose field count differs from the header (unquoted ';' in a name): {o_bad} committed, "
+                     f"{n_bad} new; read as kanta.learn.coding_system_map reads them")
+    return lines, changes
 
 
 def diff_municipality(old: bytes, new: bytes):
@@ -147,25 +164,17 @@ def _url(entry, opts):
     return url
 
 
-def _branch_url(template, default_branch):
-    def get(entry, opts):
-        return download(template.format(branch=opts.get("branch") or default_branch))
-    return get
-
-
-def _branch_source(template, default_branch):
-    return lambda opts: template.format(branch=opts.get("branch") or default_branch)
-
-
+# every fetcher downloads the entry's resolved source (refs/__main__.py _source_url: --url, --branch, the lock's
+# source, the default), so what is downloaded is what gets printed and recorded in the lock
 SOURCES = {
     "injection": Source(
         "injection", "unit-injection results of FINNGEN/kanta_lab_injection (data/injection_results.tsv)",
-        _branch_url(config.INJECTION_REPO_URL_TEMPLATE, config.DEFAULT_INJECTION_BRANCH), diff_injection,
+        lambda e, o: download(_url(e, o)), diff_injection,
         config.INJECTION_REPO_URL_TEMPLATE.format(branch=config.DEFAULT_INJECTION_BRANCH),
         then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
     "harmonisation": Source(
         "harmonisation", "harmonisation table of FINNGEN/kanta_lab_harmonisation_public",
-        _branch_url(config.HARMONISATION_TABLE_URL_TEMPLATE, config.DEFAULT_HARMONIZATION_BRANCH), diff_harmonisation,
+        lambda e, o: download(_url(e, o)), diff_harmonisation,
         config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch=config.DEFAULT_HARMONIZATION_BRANCH),
         then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
     "thl": Source(
@@ -174,7 +183,7 @@ SOURCES = {
         then="test names can change: run the golden tests and a synthetic engine run, then commit"),
     "sote": Source(
         "sote", "THL's sote organisation register (OID 1.2.246.537.6.202), stored gzipped",
-        lambda e, o: gzip_bytes(download(_url(e, o))), diff_sote, "",
+        lambda e, o: gzip_bytes(download(_url(e, o))), diff_sote, "https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=sote.txt&pKey=pubfiles0",
         then="rebuild coding_system_map.tsv with the coding_system_map learner, and commit both with the lock"),
     "municipality_history": Source(
         "municipality_history", "every municipality code since 1990 -> maakunta (Statistics Finland)",

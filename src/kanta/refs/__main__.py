@@ -74,7 +74,7 @@ def _show(name, old: bytes, new: bytes, show_rows: int):
 
 
 def cmd_check(args, lock):
-    changed = 0
+    changed = errors = 0
     for name in args.names or [n for n in lock if SOURCES[n].get is not None]:
         e = lock[name]
         print(f"== {name}: {SOURCES[name].describe}")
@@ -90,10 +90,16 @@ def cmd_check(args, lock):
         if L.sha256_bytes(new) == e["sha256"] and old == new:
             print("  same file as the committed one")
             continue
-        _, changes = _show(name, old, new, args.show)
+        try:
+            _, changes = _show(name, old, new, args.show)
+        except Exception as x:  # e.g. a download that isn't the file: report it, go on with the others
+            print(f"  ERROR: could not compare with {url} ({type(x).__name__}: {x})")
+            errors += 1
+            continue
         changed += bool(len(changes))
-    print(f"{changed} file(s) with changes" + (" (python -m kanta.refs fetch NAME to take them)" if changed else ""))
-    return 1 if (args.strict and changed) else 0
+    print(f"{changed} file(s) with changes" + (" (python -m kanta.refs fetch NAME to take them)" if changed else "")
+          + (f"; {errors} could not be compared" if errors else ""))
+    return 1 if errors or (args.strict and changed) else 0
 
 
 def cmd_fetch(args, lock):
@@ -108,6 +114,9 @@ def cmd_fetch(args, lock):
     else:
         new, url = _download(name, e, vars(args))
     path = L.file_of(e)
+    if path.suffix == ".gz" and new[:2] != b"\x1f\x8b":  # a file downloaded by hand: stored gzipped, as committed
+        from kanta.refs.sources import gzip_bytes
+        new = gzip_bytes(new)
     print(f"== {name}: {url}")
     _show(name, path.read_bytes(), new, args.show)
     path.write_bytes(new)

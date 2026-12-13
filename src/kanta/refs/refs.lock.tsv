@@ -1,7 +1,7 @@
 name	path	source	sha256	fetched	freeze_after
 injection	engine/data/injection_results.tsv	https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/refs/heads/dev/data/injection_results.tsv	d8e85d63431e165a908a1abf80f9bc2872f4422f8aa549c4722bb2a6a8f503ca	2026-12-03	
-harmonisation	engine/data/harmonisationTable.tsv	https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/refs/heads/kanta_v4_matchtogeneratedname_wip/DATA/4_BuildHarmonisationTable/harmonisationTable.tsv	4930b451040bb408596165a24ff2af28c0ae66a43c5f5d18362494741a5aa656	2026-12-03	
+harmonisation	engine/data/harmonisationTable.tsv	https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/refs/heads/kanta_v4_matchtogeneratedname_wip/DATA/4_BuildHarmonisationTable/harmonisationTable.tsv	fba6aefcbc20f1b026affa9b2297d405588e672408832433db9a1ff811720b92	2026-12-13	
 thl	engine/data/thl_lab_id_abbrv_map.txt	https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=120_1387444168447.txt&pKey=pubfiles0	0794fc5437ed19e1e4407411debf7ef4e3410cba35c36034938617de824ff0c8	2026-07-06	
-sote	refs/data/sote.txt.gz	https://koodistopalvelu.kanta.fi/codeserver/pages/publication-view-page.xhtml?distributionKey=9389&versionKey=501	437425a63ac2184303159af41a4470d782893921d90c4dffaf29d5166fa53bc6	2026-11-03	
+sote	refs/data/sote.txt.gz	https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=sote.txt&pKey=pubfiles0	437425a63ac2184303159af41a4470d782893921d90c4dffaf29d5166fa53bc6	2026-11-03	
 municipality_history	refs/data/municipality_history.tsv	https://data.stat.fi/api/classifications/v2	e4819d5f4ddaef07f54922be8e73d6d0cc9dc9b7279694e7c378887a8a139412	2026-11-03	
 municipality_to_region	refs/data/municipality_to_region.tsv	Statistics Finland municipality classification 2024 (updated by hand)	90b031160d01a0f0061428bee76d60d35a2bbf4a155f380544c05bab2cf6ff95	2026-11-03	

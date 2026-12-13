@@ -44,8 +44,8 @@ def main(
     refs_lock.verify(ENGINE_REFS)
     lock = refs_lock.read_lock()
     for name in ENGINE_REFS:
-        logger.info(f"Reference {name}: fetched {lock[name]['fetched']} from {lock[name]['source']}, "
-                    f"sha256 {lock[name]['sha256'][:12]}")
+        logger.info(f"Reference {name}: pinned snapshot {lock[name]['path']}, sha256 {lock[name]['sha256'][:12]} "
+                    f"(no download; fetched {lock[name]['fetched']} by kanta.refs from {lock[name]['source']})")
 
     # Load every reference table once, up front, before workers start.
     reference_data.warm_all()

@@ -1,0 +1,8 @@
+# The image needs only the package (docker/Dockerfile): keep the build context to that
+*
+!pyproject.toml
+!README.md
+!uv.lock
+!src/
+**/__pycache__
+**/*.pyc

@@ -9,6 +9,7 @@
 Code two tools need moves down into the core; results pass between steps as files.
 """
 import ast
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -62,12 +63,22 @@ def kanta_imports(path: Path):
             yield node.lineno, "." * node.level + (node.module or "")
 
 
+def tracked(root: Path) -> list[Path]:
+    """The .py files under root that git tracks: local, gitignored folders (e.g. scripts/test/) aren't the code's."""
+    try:
+        out = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z", "--", str(root.relative_to(REPO))],
+                             capture_output=True, text=True, check=True).stdout
+        return sorted(REPO / f for f in out.split("\0") if f.endswith(".py"))
+    except (OSError, subprocess.CalledProcessError):  # no git (e.g. a source tarball): every file
+        return sorted(root.rglob("*.py"))
+
+
 def src_files():
-    return sorted(SRC.rglob("*.py"))
+    return tracked(SRC)
 
 
 def script_files():
-    return sorted(SCRIPTS.rglob("*.py"))
+    return tracked(SCRIPTS)
 
 
 @pytest.mark.parametrize("path", src_files(), ids=lambda p: str(p.relative_to(SRC)))
@@ -94,7 +105,7 @@ def test_no_sys_path_edits(path):
 @pytest.mark.parametrize("path", script_files(), ids=lambda p: str(p.relative_to(REPO)))
 def test_scripts_import_only_the_package(path):
     """A script may import kanta and third-party packages, never another script (nor its own folder's modules)."""
-    siblings = {p.stem for p in SCRIPTS.rglob("*.py")}
+    siblings = {p.stem for p in script_files()}
     bad = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
         names = []

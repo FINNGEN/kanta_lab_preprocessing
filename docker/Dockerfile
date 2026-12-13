@@ -11,14 +11,19 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT="/opt/kanta-venv" \
     UV_PYTHON_DOWNLOADS=never \
     UV_COMPILE_BYTECODE=1
-ADD pyproject.toml pyproject.toml
-ADD README.md README.md
-ADD uv.lock uv.lock
-ADD src src
-RUN uv sync --python 3.14 --locked --no-cache
+WORKDIR /opt/kanta
+# dependencies first (their layer is reused while only the code changes), then the package itself
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --python 3.14 --locked --no-dev --no-install-project --no-cache
+COPY src src
+RUN uv sync --python 3.14 --locked --no-dev --no-editable --no-cache
 ENV PATH="/opt/kanta-venv/bin:$PATH"
 
-# Everything engine.wdl and intake.wdl run is in the kanta package (python -m kanta.<...>): no scripts/ in the image
+# Everything engine.wdl and intake.wdl run is in the kanta package (python -m kanta.<...>), with its data: the engine's
+# tables (kanta/engine/data), the external references pinned in kanta/refs/refs.lock.tsv (checked by the engine at
+# start), the QC portal's maps. No scripts/, tests/ or published/ in the image. Every task runs from its own working
+# directory, so nothing may depend on the current folder.
+WORKDIR /
 
 # python:*-slim defaults to a python prompt; a shell, as with the old bioinformatics base (the WDL tasks give their own command)
 CMD ["bash"]
