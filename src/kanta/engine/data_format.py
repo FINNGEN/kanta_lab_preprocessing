@@ -31,7 +31,13 @@ def omop_qc_order(df: pd.DataFrame) -> pd.Index:
     return key.sort_values(["is_placeholder", "omop_id", "threshold"], kind="stable").index
 
 
-def main():
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m kanta.engine.data_format",
+                                 description=f"Re-sort {_QC_FILE.name} in place: rows with a threshold first, then the NA "
+                                             "placeholders. Run it after hand-editing the file; CI checks the order.")
+    ap.add_argument("--check", action="store_true", help="only report whether it is sorted (exit 1 if not)")
+    args = ap.parse_args(argv)
     # keep_default_na=False so the file's own literal "NA" text round-trips unchanged --
     # otherwise pandas reads "NA" as a real NaN and writes it back out as an empty string.
     df = pd.read_csv(_QC_FILE, sep="\t", dtype=str, keep_default_na=False)
@@ -40,11 +46,15 @@ def main():
 
     if (order == df.index).all():
         print(f"{_QC_FILE} is already sorted -- nothing to do.")
-        return
+        return 0
+    if args.check:
+        print(f"{_QC_FILE} is not sorted: run python -m kanta.engine.data_format")
+        return 1
 
     df.loc[order].to_csv(_QC_FILE, sep="\t", index=False)
     print(f"Re-sorted {_QC_FILE} ({len(df)} rows).")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

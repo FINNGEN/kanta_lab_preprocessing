@@ -1,0 +1,74 @@
+"""Tripwires for moves and renames: every path the code and the WDLs name exists, every command answers --help, and
+the external reference files match their lock."""
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from kanta import config
+from kanta.refs import lock
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def repo_paths_in_config():
+    """The config paths inside the repository (the data-side ones under DATA_ROOT exist only in the data environment)."""
+    for name in dir(config):
+        value = getattr(config, name)
+        if name.isupper() and isinstance(value, Path) and value.is_relative_to(REPO):
+            yield name, value
+
+
+@pytest.mark.parametrize("name,path", list(repo_paths_in_config()), ids=lambda x: x if isinstance(x, str) else "")
+def test_config_path_exists(name, path):
+    assert path.exists(), f"config.{name} = {path} does not exist"
+
+
+def test_refs_match_their_lock():
+    """The committed external reference files are the ones pinned in refs.lock.tsv (python -m kanta.refs status)."""
+    assert lock.read_lock(), "refs.lock.tsv is empty"
+    assert not lock.problems(), lock.problems()
+
+
+def wdl_modules():
+    """Every `python -m kanta.<module>` the WDLs run."""
+    found = set()
+    for wdl in sorted((REPO / "wdl").glob("*.wdl")):
+        found |= set(re.findall(r"python3? -m (kanta(?:\.[A-Za-z_]\w*)*)", wdl.read_text(encoding="utf-8")))
+    return sorted(found)
+
+
+def package_commands():
+    """Every module of the package with a command line: a __main__.py, an `if __name__ == "__main__"` block, or (the
+    older scripts that run at import: learn.coding_system_map, report.summaries, report.unit_review) a module-level
+    parse_args()."""
+    src = REPO / "src"
+    mods = set()
+    for path in (src / "kanta").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        parts = path.relative_to(src).with_suffix("").parts
+        if path.name == "__main__.py":
+            mods.add(".".join(parts[:-1]))
+        elif re.search(r"""^if __name__ == ['"]__main__['"]:|^\S.*\.parse_args\(""", text, re.M):
+            mods.add(".".join(parts))
+    return sorted(mods)
+
+
+def test_wdls_run_package_modules():
+    mods = wdl_modules()
+    assert mods, "no `python -m kanta...` in wdl/*.wdl"
+    missing = [m for m in mods if m not in package_commands()]
+    assert not missing, f"the WDLs run modules that have no command line: {missing}"
+
+
+@pytest.mark.parametrize("module", package_commands())
+def test_command_help(module, tmp_path):
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "MPLCONFIGDIR": str(tmp_path),
+           "KANTA_DATA_ROOT": str(tmp_path)}  # no data environment: the defaults that look for runs find none
+    r = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True, text=True, env=env,
+                       cwd=tmp_path, timeout=120)
+    assert r.returncode == 0, f"python -m {module} --help exited {r.returncode}:\n{r.stderr[-2000:]}"
+    assert "usage" in (r.stdout + r.stderr).lower() or module.endswith(("qc_portal", "kanta.refs")), r.stdout[:500]
