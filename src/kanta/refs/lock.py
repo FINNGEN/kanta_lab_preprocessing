@@ -1,0 +1,77 @@
+"""The refs lock (config.REFS_LOCK_FILE): one row per external reference file, with where it came from, its sha256, when
+it was fetched and the date after which it is frozen for the release.
+
+    name  path  source  sha256  fetched  freeze_after
+
+`path` is relative to the kanta package. The engine and the learners only read the committed files: verify() checks
+them against the lock, so a run can't use a file nobody fetched on purpose.
+"""
+
+import csv
+import hashlib
+from pathlib import Path
+
+from kanta import config
+
+FIELDS = ["name", "path", "source", "sha256", "fetched", "freeze_after"]
+PACKAGE_DIR = Path(config.__file__).parent
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_lock(path: Path | None = None) -> dict[str, dict[str, str]]:
+    """name -> its lock row (empty strings for empty fields)."""
+    with open(path or config.REFS_LOCK_FILE, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    return {r["name"]: {k: (r.get(k) or "") for k in FIELDS} for r in rows}
+
+
+def write_lock(entries: dict[str, dict[str, str]], path: Path | None = None) -> None:
+    path = Path(path or config.REFS_LOCK_FILE)
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
+        w.writeheader()
+        for name in entries:
+            w.writerow({k: entries[name].get(k, "") for k in FIELDS})
+    tmp.replace(path)
+
+
+def file_of(entry: dict[str, str]) -> Path:
+    return PACKAGE_DIR / entry["path"]
+
+
+def problems(names=None, lock: dict | None = None) -> list[str]:
+    """What doesn't match the lock (missing file, other sha256), for the given names (default: all)."""
+    lock = lock if lock is not None else read_lock()
+    out = []
+    for name in names or lock:
+        if name not in lock:
+            out.append(f"{name}: not in the refs lock {config.REFS_LOCK_FILE.name}")
+            continue
+        path = file_of(lock[name])
+        if not path.is_file():
+            out.append(f"{name}: {path} is missing")
+        elif sha256(path) != lock[name]["sha256"]:
+            out.append(f"{name}: {path.name} differs from the refs lock (sha256 {sha256(path)[:12]}…, "
+                       f"lock {lock[name]['sha256'][:12]}…)")
+    return out
+
+
+def verify(names=None) -> None:
+    """Raise when a reference file doesn't match the lock. Update files only with python -m kanta.refs fetch."""
+    bad = problems(names)
+    if bad:
+        raise RuntimeError("Reference files don't match the refs lock:\n  " + "\n  ".join(bad) +
+                           "\nUpdate them with `python -m kanta.refs fetch <name>` (which updates the lock), "
+                           "or restore them with git.")

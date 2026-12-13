@@ -13,11 +13,21 @@ ENGINE_RUNS_DIR = DATA_ROOT / "engine"
 QC_ROOT = DATA_ROOT / "qc"
 TMP_ROOT = DATA_ROOT / "tmp"
 
-# Unit-injection results released by FINNGEN/kanta_lab_injection (data/injection_results.tsv).
-# Refreshed from INJECTION_REPO_URL_TEMPLATE on load, overwriting the committed snapshot below,
-# same fetch-with-local-fallback mechanism as HARMONISATION_TABLE_URL_TEMPLATE; falls back to the snapshot
-# if offline. The branch is a runtime parameter (--injection-branch), so dev results can be
-# tested per run — see reference_data.set_injection_branch().
+# External reference data that only kanta.refs downloads (python -m kanta.refs): pinned in REFS_LOCK_FILE (source,
+# sha256, fetch date, freeze date). The engine's own external tables (injection results, harmonisation table, THL lab
+# list) stay in DATA_DIR and are pinned in the same lock.
+REFS_DIR = Path(__file__).parent / "refs"
+REFS_DATA_DIR = REFS_DIR / "data"
+REFS_LOCK_FILE = REFS_DIR / "refs.lock.tsv"
+# THL's sote organisation register (OID 1.2.246.537.6.202; ';'-separated, ISO-8859-1, gzipped here)
+SOTE_REGISTER_FILE = REFS_DATA_DIR / "sote.txt.gz"
+# municipality -> maakunta / hyvinvointialue (Statistics Finland), current municipalities
+MUNICIPALITY_TO_REGION_FILE = REFS_DATA_DIR / "municipality_to_region.tsv"
+# every municipality code since 1990 -> its maakunta (Statistics Finland), for merged-away municipalities
+MUNICIPALITY_HISTORY_FILE = REFS_DATA_DIR / "municipality_history.tsv"
+
+# Unit-injection results released by FINNGEN/kanta_lab_injection (data/injection_results.tsv): the committed snapshot,
+# pinned in the refs lock. Only `python -m kanta.refs fetch injection [--branch B]` downloads it (from the URL below).
 INJECTION_RESULTS_FILE = DATA_DIR / "injection_results.tsv"
 INJECTION_REPO_URL_TEMPLATE = (
     "https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/"
@@ -174,16 +184,14 @@ PROBLEMATIC_MEASUREMENT_STATUS = ["K", "W", "X", "I", "D", "P"]
 # National (THL) lab id -> abbreviation mapping. Raw THL codeserver export: ";"-delimited,
 # ISO-8859-1 encoded, with a "CodeId;Abbreviation;..." header among other columns we don't use.
 THL_LAB_ID_ABBREVIATION_FILE = DATA_DIR / "thl_lab_id_abbrv_map.txt"
-# The same export on THL's codeserver (Laboratoriotutkimusnimikkeistö, classificationKey=88, versionKey=120). Each engine
-# run downloads it and compares its code -> abbreviation mapping with the snapshot above (reference_data.check_thl_update).
+# The same export on THL's codeserver (Laboratoriotutkimusnimikkeistö, classificationKey=88, versionKey=120), for
+# `python -m kanta.refs check thl` / `fetch thl` (the engine only reads the snapshot above).
 THL_LAB_ID_ABBREVIATION_URL = (
     "https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=120_1387444168447.txt&pKey=pubfiles0"
 )
-# Test names seen in the data (the summaries' test x unit table), to tell whether a THL change touches our data. Only in
-# a repo checkout (not in the Docker image); without it the check uses the harmonisation table alone.
+# Test names seen in the data (the summaries' test x unit table), to tell whether a THL change touches our data
+# (kanta.refs check thl, run from a repo checkout); without it the check uses the harmonisation table alone.
 SUMMARY_TEST_FILE = DATA_DIR.parents[3] / "scripts" / "summaries" / "results" / "summaryTest.tsv"
-# Set to 1 to accept a THL change that touches known test names (otherwise the engine stops on it).
-THL_ACCEPT_ENV = "KANTA_ACCEPT_THL_CHANGES"
 
 # tutkimuksentekotapa (MEASUREMENT_METHOD) codes -> short English label.
 # Source: THL codeserver classification (CodeId;Abbreviation columns).
@@ -308,10 +316,8 @@ TEST_OUTCOME_MAP = {
 }
 
 # The harmonisation table of FINNGEN/kanta_lab_harmonisation_public: one row per (TEST_NAME, MEASUREMENT_UNIT after
-# primary injection) with the unit fix, the OMOP concept and the conversion into the harmonised (UCUM) unit. Refreshed
-# from HARMONISATION_TABLE_URL_TEMPLATE on load, overwriting the committed snapshot; falls back to the snapshot if
-# offline. The branch is a runtime parameter (--harmonization-branch, default DEFAULT_HARMONIZATION_BRANCH) — see
-# reference_data.set_harmonization_branch().
+# primary injection) with the unit fix, the OMOP concept and the conversion into the harmonised (UCUM) unit: the
+# committed snapshot, pinned in the refs lock. Only `python -m kanta.refs fetch harmonisation [--branch B]` downloads it.
 HARMONISATION_TABLE_FILE = DATA_DIR / "harmonisationTable.tsv"
 HARMONISATION_TABLE_URL_TEMPLATE = (
     "https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/"

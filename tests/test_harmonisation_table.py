@@ -57,7 +57,7 @@ def clear():
 
 @pytest.fixture
 def harm_file(tmp_path, monkeypatch):
-    """Point the engine at a synthetic harmonisation table: no network, no pickle cache."""
+    """Point the engine at a synthetic harmonisation table, no pickle cache."""
 
     def write(rows=ROWS, df=None):
         path = tmp_path / "harmonisationTable.tsv"
@@ -67,7 +67,6 @@ def harm_file(tmp_path, monkeypatch):
         return path
 
     monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
-    monkeypatch.setattr(reference_data, "_refresh_from_remote", lambda *a, **k: None)
     yield write
     clear()
 

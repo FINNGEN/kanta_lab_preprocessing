@@ -9,16 +9,10 @@ import csv
 import hashlib
 import io
 import logging
-import os
 import pickle
 import re
-import shutil
-import tempfile
-import urllib.request
-import warnings
 from functools import lru_cache
 from pathlib import Path
-from urllib.error import URLError
 
 import numpy as np
 import pandas as pd
@@ -50,38 +44,6 @@ def set_input_file(path: Path) -> None:
     _INPUT_FILE = Path(path)
 
 
-# Set via set_injection_branch() (by main(), before warm_all() — get_injection_results()'s
-# fetch needs this before it runs). Defaults to config.DEFAULT_INJECTION_BRANCH so a standalone
-# script importing this module directly (without going through main()) still gets sensible
-# behavior, same reasoning as _CACHE_DIR's None-is-fine fallback above.
-_INJECTION_BRANCH: str = config.DEFAULT_INJECTION_BRANCH
-
-
-def set_injection_branch(branch: str) -> None:
-    """Point get_injection_results()'s remote fetch at this branch of kanta_lab_injection
-    (switchable per run via --injection-branch)."""
-    global _INJECTION_BRANCH
-    _INJECTION_BRANCH = branch
-
-
-# Same pattern as _INJECTION_BRANCH: set via set_harmonization_branch() by main() before
-# warm_all(); the default keeps standalone scripts (omop_qc, ref_ranges, ...) on the usual branch.
-# Only the main process fetches: workers read the pickles warm_all() wrote.
-_HARMONIZATION_BRANCH: str = config.DEFAULT_HARMONIZATION_BRANCH
-
-
-def set_harmonization_branch(branch: str) -> None:
-    """Point the harmonisation table's remote fetch (harmonisationTable.tsv) at this branch of
-    kanta_lab_harmonisation_public (switchable per run via --harmonization-branch)."""
-    global _HARMONIZATION_BRANCH
-    _HARMONIZATION_BRANCH = branch
-
-
-def get_harmonization_branch() -> str:
-    """The kanta_lab_harmonisation_public branch this process fetches from."""
-    return _HARMONIZATION_BRANCH
-
-
 def _cached(key: str, compute):
     """Pickle-cache compute()'s result under _CACHE_DIR, keyed by `key`.
 
@@ -111,35 +73,6 @@ def _sample_dict(d: dict, n: int = 3) -> dict:
     return dict(list(d.items())[:n])
 
 
-def _refresh_from_remote(
-    url: str, local_path: Path, timeout: float = 5.0, strict: bool = False, verbose: bool = False
-) -> None:
-    """Best-effort refresh of local_path's contents from url.
-
-    Downloads to a temp file first so a failed/partial download never corrupts the
-    existing local snapshot. On any failure (no network, timeout, 404, ...), silently
-    falls back to whatever is already on disk — unless `strict`, used when a non-default
-    branch was asked for: then the failure raises, since the local snapshot is not that branch.
-    """
-    tmp_path = local_path.with_suffix(local_path.suffix + ".tmp")
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as response, open(tmp_path, "wb") as f:
-            shutil.copyfileobj(response, f)
-        tmp_path.replace(local_path)
-        if verbose:
-            logger.info(f"[reference_data] refreshed {local_path.name} from {url}")
-    except (URLError, OSError) as e:
-        if strict:
-            raise RuntimeError(
-                f"Could not fetch {local_path.name} from {url} ({e}); a non-default branch was "
-                "requested, so not falling back to the local snapshot."
-            ) from e
-        if verbose:
-            warnings.warn(f"Could not refresh {local_path.name} from {url} ({e}); using local copy.")
-    finally:
-        tmp_path.unlink(missing_ok=True)
-
-
 def read_thl_lab_map(path: Path | str) -> dict[str, str]:
     """A THL codeserver export (";"-delimited, ISO-8859-1) as CodeId -> abbreviation, lowercased with spaces stripped:
     the test name the engine gives a row carrying that national code."""
@@ -148,79 +81,10 @@ def read_thl_lab_map(path: Path | str) -> dict[str, str]:
     return dict(zip(df["CodeId"], abbreviation))
 
 
-def thl_map_changes(old: dict[str, str], new: dict[str, str]) -> pd.DataFrame:
-    """The codes whose test name differs between two THL maps: code, old, new ("" when absent), change (NEW /
-    REMOVED / CHANGED)."""
-    rows = [(c, old.get(c, ""), new.get(c, ""), "NEW" if c not in old else "REMOVED" if c not in new else "CHANGED")
-            for c in sorted(old.keys() | new.keys(), key=lambda c: (len(c), c)) if old.get(c) != new.get(c)]
-    return pd.DataFrame(rows, columns=["code", "old", "new", "change"])
-
-
-def _known_test_names() -> tuple[set[str], set[str] | None]:
-    """The test names of the harmonisation table, and of the summaries (None when the file isn't there)."""
-    harm = set(get_harmonisation_table()["TEST_NAME"])
-    summ = None
-    if config.SUMMARY_TEST_FILE.exists():
-        summ = set(pd.read_csv(config.SUMMARY_TEST_FILE, sep="\t", usecols=["TEST_NAME"], dtype=str,
-                               keep_default_na=False)["TEST_NAME"])
-    return harm, summ
-
-
-def check_thl_update(timeout: float = 15.0) -> None:
-    """Download THL's lab code list (config.THL_LAB_ID_ABBREVIATION_URL) and compare its code -> test name mapping
-    with the local snapshot (config.THL_LAB_ID_ABBREVIATION_FILE). Other columns (dates, descriptions) are ignored.
-
-      - no download (offline, error): a warning; the run uses the snapshot
-      - same mapping: a log line; the snapshot is left as it is
-      - changed, but none of the old or new names is in the harmonisation table or the summaries: a warning listing
-        the changes; the run uses the new list (the snapshot is overwritten: git shows the change, commit it)
-      - changed, and some names are known: the changes are listed and the run stops with an error, unless the
-        environment variable config.THL_ACCEPT_ENV is 1 (then it goes on with the new list, as above)
-    """
-    url, snap = config.THL_LAB_ID_ABBREVIATION_URL, config.THL_LAB_ID_ABBREVIATION_FILE
-    with tempfile.TemporaryDirectory() as d:
-        fresh = Path(d) / snap.name
-        try:
-            with urllib.request.urlopen(url, timeout=timeout) as response, open(fresh, "wb") as f:
-                shutil.copyfileobj(response, f)
-            new = read_thl_lab_map(fresh)
-        except (URLError, OSError, ValueError) as e:
-            warnings.warn(f"THL lab code list: could not download or read {url} ({e}); using the local snapshot "
-                          f"{snap.name}, unchecked.")
-            return
-        old = read_thl_lab_map(snap)
-        changes = thl_map_changes(old, new)
-        if changes.empty:
-            logger.info(f"[reference_data] THL lab code list: up to date ({len(new)} codes, same mapping as {snap.name})")
-            return
-        harm, summ = _known_test_names()
-        names = lambda r: {n for n in (r.old, r.new) if n}  # noqa: E731
-        changes["in_harmonisation"] = [bool(names(r) & harm) for r in changes.itertuples()]
-        changes["in_summaries"] = [bool(names(r) & summ) if summ is not None else None for r in changes.itertuples()]
-        known = changes["in_harmonisation"] | changes["in_summaries"].fillna(False).astype(bool)
-        counts = changes["change"].value_counts().to_dict()
-        listing = changes.to_string(index=False, max_rows=60)
-        where = "harmonisation table and summaries" if summ is not None else \
-            "harmonisation table (no summaries file here)"
-        msg = (f"THL lab code list on the codeserver differs from {snap.name}: {counts}; {int(known.sum())} of them "
-               f"touch test names in the {where}.\n{listing}")
-        if not known.any():
-            warnings.warn(msg + f"\nNone touches a known test name: using the new list ({snap.name} updated, commit it).")
-        else:
-            logger.warning(msg)
-            if os.environ.get(config.THL_ACCEPT_ENV) != "1":
-                raise RuntimeError(f"THL lab code list changed in ways that touch known test names (listed above): "
-                                   f"review them, then rerun with {config.THL_ACCEPT_ENV}=1 to take the new list (or "
-                                   f"update {snap} yourself and commit it).")
-            logger.warning(f"{config.THL_ACCEPT_ENV}=1: THL changes accepted.")
-        shutil.copyfile(fresh, snap)
-        logger.info(f"[reference_data] THL lab code list: {snap.name} updated from the codeserver")
-
-
 @lru_cache(maxsize=1)
 def get_thl_lab_map(verbose: bool = False) -> FallbackToKeyDict:
-    """National (THL) lab id -> abbreviation mapping, lowercased with spaces stripped (the local snapshot, which
-    check_thl_update keeps in line with THL's codeserver at the start of each engine run)."""
+    """National (THL) lab id -> abbreviation mapping, lowercased with spaces stripped (the committed snapshot, updated
+    only by `python -m kanta.refs fetch thl`)."""
 
     def compute():
         return FallbackToKeyDict(read_thl_lab_map(config.THL_LAB_ID_ABBREVIATION_FILE))
@@ -293,26 +157,14 @@ def get_unit_map(verbose: bool = False) -> dict[str, str]:
 
 @lru_cache(maxsize=1)
 def get_injection_results(verbose: bool = False) -> pd.DataFrame:
-    """Unit-injection targets from kanta_lab_injection (both PASS and FAIL rows kept).
-
-    Refreshed from INJECTION_REPO_URL_TEMPLATE (branch set via set_injection_branch(), default
-    config.DEFAULT_INJECTION_BRANCH) on load; falls back to the local snapshot at
-    config.INJECTION_RESULTS_FILE if offline — same fetch-with-fallback mechanism as
-    get_harmonisation_table(). The local snapshot doubles as a record of which version was
-    actually used for a given run, the same way it does for the harmonisation table.
+    """Unit-injection targets from kanta_lab_injection (both PASS and FAIL rows kept): the committed snapshot
+    config.INJECTION_RESULTS_FILE, updated only by `python -m kanta.refs fetch injection` (pinned in the refs lock).
 
     Kept because a bimodal split's low/high pair can have one side FAIL and the other PASS —
     the FAIL side's CUTOFF is still needed. Callers must check OUTCOME before using UNIT.
     """
 
     def compute():
-        url = config.INJECTION_REPO_URL_TEMPLATE.format(branch=_INJECTION_BRANCH)
-        _refresh_from_remote(
-            url,
-            config.INJECTION_RESULTS_FILE,
-            strict=_INJECTION_BRANCH != config.DEFAULT_INJECTION_BRANCH,
-            verbose=verbose,
-        )
         return pd.read_csv(
             config.INJECTION_RESULTS_FILE,
             sep="\t",
@@ -506,31 +358,24 @@ def concept_info_of(t: pd.DataFrame) -> pd.DataFrame:
     return first.join(units).fillna("NA")
 
 
-def _harmonisation_url() -> str:
-    return config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch=_HARMONIZATION_BRANCH)
-
-
 @lru_cache(maxsize=1)
 def get_harmonisation_table(verbose: bool = False) -> pd.DataFrame:
     """harmonisationTable.tsv as strings, empty cells as "NA" (the engine's missing value), validated.
 
-    Refreshed from config.HARMONISATION_TABLE_URL_TEMPLATE (branch from set_harmonization_branch()) on load,
-    overwriting the local snapshot config.HARMONISATION_TABLE_FILE; offline, the snapshot is used, unless a
-    non-default branch was asked for (then the run stops: the snapshot isn't that branch).
+    The committed snapshot config.HARMONISATION_TABLE_FILE, updated only by `python -m kanta.refs fetch harmonisation`
+    (pinned in the refs lock).
     """
 
     def compute():
         path = config.HARMONISATION_TABLE_FILE
-        _refresh_from_remote(_harmonisation_url(), path,
-                             strict=_HARMONIZATION_BRANCH != config.DEFAULT_HARMONIZATION_BRANCH, verbose=verbose)
         df, warns, sha = read_harmonisation_table(path)
-        info = {"branch": _HARMONIZATION_BRANCH, "sha256": sha, "rows": len(df),
+        info = {"sha256": sha, "rows": len(df),
                 "status": df["mapping_status"].value_counts().to_dict(), "warnings": warns}
         return df, info
 
     df, info = _cached("harmonisation_table", compute)
     if verbose:
-        logger.info(f"[reference_data] harmonisation_table: branch {info['branch']}, sha256 {info['sha256']}, "
+        logger.info(f"[reference_data] harmonisation_table: sha256 {info['sha256']}, "
                     f"{info['rows']} rows, mapping_status {info['status']}")
         for w in info["warnings"]:
             logger.warning(f"[reference_data] harmonisation_table: {w}")
@@ -1058,7 +903,6 @@ def warm_all(verbose: bool = True) -> None:
     """Load every reference table once, up front, so load/fallback diagnostics print once at
     startup and the per-run pickle cache is populated before any worker process starts.
     """
-    check_thl_update()  # stops the run when THL's code list changed known test names: before anything forks
     get_unit_lookup(verbose=verbose)
     get_thl_lab_map(verbose=verbose)
     get_coding_system_map(verbose=verbose)

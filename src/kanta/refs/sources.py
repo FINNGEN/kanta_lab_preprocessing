@@ -1,0 +1,196 @@
+"""The external reference files kanta.refs manages: where each comes from, how it is downloaded and stored, and how a
+new download is compared with the committed copy (only what matters to the pipeline)."""
+
+import gzip
+import io
+import urllib.request
+from dataclasses import dataclass
+from typing import Callable
+
+import pandas as pd
+
+from kanta import config
+
+USER_AGENT = "kanta-lab-preprocessing/refs"
+
+
+def download(url: str, timeout: float = 120) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def gzip_bytes(data: bytes) -> bytes:
+    """Gzip with no timestamp, so the same content always gives the same sha256."""
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as f:
+        f.write(data)
+    return buf.getvalue()
+
+
+def _tsv(data: bytes, **kw) -> pd.DataFrame:
+    return pd.read_csv(io.BytesIO(data), sep="\t", dtype=str, keep_default_na=False, **kw)
+
+
+def keyed_diff(old: pd.DataFrame, new: pd.DataFrame, key: list[str], ignore=()) -> tuple[list[str], pd.DataFrame]:
+    """Rows added / removed / changed between two tables, by `key`, leaving out the `ignore` columns. Returns summary
+    lines and a table of the changes (key, change, columns changed)."""
+    cols = [c for c in new.columns if c in old.columns and c not in ignore and c not in key]
+    lines = []
+    added_cols, dropped_cols = sorted(set(new.columns) - set(old.columns)), sorted(set(old.columns) - set(new.columns))
+    if added_cols or dropped_cols:
+        lines.append(f"columns added {added_cols}, removed {dropped_cols}")
+    o, n = old.drop_duplicates(key).set_index(key), new.drop_duplicates(key).set_index(key)
+    added, removed = n.index.difference(o.index), o.index.difference(n.index)
+    both = n.index.intersection(o.index)
+    rows = [(k, "NEW", "") for k in added] + [(k, "REMOVED", "") for k in removed]
+    if len(both) and cols:
+        a, b = o.loc[both, cols], n.loc[both, cols]
+        neq = a.ne(b)
+        for k in neq.index[neq.any(axis=1)]:
+            rows.append((k, "CHANGED", ",".join(c for c in cols if neq.at[k, c])))
+    changes = pd.DataFrame(rows, columns=["key", "change", "columns"])
+    counts = changes["change"].value_counts().to_dict()
+    lines.append(f"{len(n):,} rows (was {len(o):,}): {counts or 'no change'}"
+                 + (f" (ignoring {', '.join(ignore)})" if ignore else ""))
+    if counts.get("CHANGED"):
+        by_col = changes.loc[changes["change"] == "CHANGED", "columns"].str.split(",").explode().value_counts()
+        lines.append("changed columns: " + ", ".join(f"{c} {n}" for c, n in by_col.items()))
+    return lines, changes
+
+
+# --- THL lab code list -------------------------------------------------------------------------------------------
+
+def read_thl_map(data: bytes) -> dict[str, str]:
+    from kanta.engine.reference_data import read_thl_lab_map
+    return read_thl_lab_map(io.BytesIO(data))
+
+
+def thl_map_changes(old: dict[str, str], new: dict[str, str]) -> pd.DataFrame:
+    """The codes whose test name differs between two THL maps: code, old, new ("" when absent), change (NEW /
+    REMOVED / CHANGED)."""
+    rows = [(c, old.get(c, ""), new.get(c, ""), "NEW" if c not in old else "REMOVED" if c not in new else "CHANGED")
+            for c in sorted(old.keys() | new.keys(), key=lambda c: (len(c), c)) if old.get(c) != new.get(c)]
+    return pd.DataFrame(rows, columns=["code", "old", "new", "change"])
+
+
+def known_test_names() -> tuple[set[str], set[str] | None]:
+    """The test names of the harmonisation table, and of the published summaries (None when the file isn't there)."""
+    harm = set(pd.read_csv(config.HARMONISATION_TABLE_FILE, sep="\t", usecols=["TEST_NAME"], dtype=str,
+                           keep_default_na=False)["TEST_NAME"])
+    summ = None
+    if config.SUMMARY_TEST_FILE.exists():
+        summ = set(pd.read_csv(config.SUMMARY_TEST_FILE, sep="\t", usecols=["TEST_NAME"], dtype=str,
+                               keep_default_na=False)["TEST_NAME"])
+    return harm, summ
+
+
+def diff_thl(old: bytes, new: bytes) -> tuple[list[str], pd.DataFrame]:
+    """Only code -> test name (abbreviation) matters; THL often edits dates and descriptions alone. Changes whose old
+    or new name is a known test name are marked: they would change test names in our data."""
+    changes = thl_map_changes(read_thl_map(old), read_thl_map(new))
+    if changes.empty:
+        return ["same code -> test name mapping"], changes
+    harm, summ = known_test_names()
+    names = lambda r: {x for x in (r.old, r.new) if x}  # noqa: E731
+    changes["in_harmonisation"] = [bool(names(r) & harm) for r in changes.itertuples()]
+    changes["in_summaries"] = [bool(names(r) & summ) if summ is not None else None for r in changes.itertuples()]
+    known = changes["in_harmonisation"] | changes["in_summaries"].fillna(False).astype(bool)
+    lines = [f"code -> test name changes: {changes['change'].value_counts().to_dict()}; "
+             f"{int(known.sum())} touch test names in the harmonisation table"
+             + (" or the summaries" if summ is not None else " (no summaries file here)")]
+    return lines, changes
+
+
+# --- the other files ---------------------------------------------------------------------------------------------
+
+def diff_injection(old: bytes, new: bytes):
+    return keyed_diff(_tsv(old), _tsv(new), ["TEST_NAME", "SUB_DIST"])
+
+
+def diff_harmonisation(old: bytes, new: bytes):
+    return keyed_diff(_tsv(old), _tsv(new), ["TEST_NAME", "MEASUREMENT_UNIT"])
+
+
+SOTE_IGNORE = ("LastModifiedDate", "LastModifiedBy")
+
+
+def diff_sote(old: bytes, new: bytes):
+    """Units added or removed, and changes in hierarchy, dates, sector, municipality, Y-tunnus...; THL's modification
+    stamps change on every export and are ignored."""
+    def read(b):
+        b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
+        return pd.read_csv(io.BytesIO(b), sep=";", encoding="iso-8859-1", dtype=str, keep_default_na=False)
+    return keyed_diff(read(old), read(new), ["OrganizationId"], ignore=SOTE_IGNORE)
+
+
+def diff_municipality(old: bytes, new: bytes):
+    return keyed_diff(_tsv(old), _tsv(new), ["MunicipalityCode"])
+
+
+@dataclass
+class Source:
+    name: str
+    describe: str
+    # (lock entry, options) -> the bytes to store; None: no fetcher, the file is updated by hand
+    get: Callable | None
+    diff: Callable
+    default_source: str
+    # after a fetch: what to do next
+    then: str = ""
+
+
+def _url(entry, opts):
+    url = opts.get("url") or entry.get("source")
+    if not url or not url.startswith("http"):
+        raise SystemExit(f"{entry['name']}: no download URL in the lock: pass --url")
+    return url
+
+
+def _branch_url(template, default_branch):
+    def get(entry, opts):
+        return download(template.format(branch=opts.get("branch") or default_branch))
+    return get
+
+
+def _branch_source(template, default_branch):
+    return lambda opts: template.format(branch=opts.get("branch") or default_branch)
+
+
+SOURCES = {
+    "injection": Source(
+        "injection", "unit-injection results of FINNGEN/kanta_lab_injection (data/injection_results.tsv)",
+        _branch_url(config.INJECTION_REPO_URL_TEMPLATE, config.DEFAULT_INJECTION_BRANCH), diff_injection,
+        config.INJECTION_REPO_URL_TEMPLATE.format(branch=config.DEFAULT_INJECTION_BRANCH),
+        then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
+    "harmonisation": Source(
+        "harmonisation", "harmonisation table of FINNGEN/kanta_lab_harmonisation_public",
+        _branch_url(config.HARMONISATION_TABLE_URL_TEMPLATE, config.DEFAULT_HARMONIZATION_BRANCH), diff_harmonisation,
+        config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch=config.DEFAULT_HARMONIZATION_BRANCH),
+        then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
+    "thl": Source(
+        "thl", "THL's national lab code list (Laboratoriotutkimusnimikkeistö, test names of national codes)",
+        lambda e, o: download(_url(e, o)), diff_thl, config.THL_LAB_ID_ABBREVIATION_URL,
+        then="test names can change: run the golden tests and a synthetic engine run, then commit"),
+    "sote": Source(
+        "sote", "THL's sote organisation register (OID 1.2.246.537.6.202), stored gzipped",
+        lambda e, o: gzip_bytes(download(_url(e, o))), diff_sote, "",
+        then="rebuild coding_system_map.tsv with the coding_system_map learner, and commit both with the lock"),
+    "municipality_history": Source(
+        "municipality_history", "every municipality code since 1990 -> maakunta (Statistics Finland)",
+        lambda e, o: __import__("kanta.refs.municipality", fromlist=["x"]).history_tsv(), diff_municipality,
+        "https://data.stat.fi/api/classifications/v2"),
+    "municipality_to_region": Source(
+        "municipality_to_region", "municipality -> maakunta / hyvinvointialue (Statistics Finland, 2024 classification)",
+        None, diff_municipality, "Statistics Finland municipality classification 2024 (updated by hand)"),
+}
+
+# where each file lives, relative to the kanta package (the lock's path column)
+PATHS = {
+    "injection": config.INJECTION_RESULTS_FILE,
+    "harmonisation": config.HARMONISATION_TABLE_FILE,
+    "thl": config.THL_LAB_ID_ABBREVIATION_FILE,
+    "sote": config.SOTE_REGISTER_FILE,
+    "municipality_history": config.MUNICIPALITY_HISTORY_FILE,
+    "municipality_to_region": config.MUNICIPALITY_TO_REGION_FILE,
+}

@@ -40,10 +40,9 @@ from pathlib import Path
 from kanta import config
 from kanta.runs import latest_engine_output
 
-DATA = Path(__file__).resolve().parent  # scripts/sote/data
-SOTE = DATA / 'sote.txt.gz'  # THL sote organisation register (';'-delimited, ISO-8859-1)
-MUNI_REGION = DATA / 'municipality_to_region.tsv'
-MUNI_HISTORY = DATA / 'municipality_history.tsv'
+SOTE = config.SOTE_REGISTER_FILE  # THL sote organisation register (';'-delimited, ISO-8859-1)
+MUNI_REGION = config.MUNICIPALITY_TO_REGION_FILE
+MUNI_HISTORY = config.MUNICIPALITY_HISTORY_FILE
 
 NOT_ORG = re.compile(r'^(NA|1\.2\.246\.537\.6\..*)$')
 CGI = re.compile(r'^1\.2\.246\.537\.10\.3575029\.12\.2\.10\.(\d+)\.6\.17$')

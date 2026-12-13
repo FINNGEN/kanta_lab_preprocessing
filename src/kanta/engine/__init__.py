@@ -10,8 +10,12 @@ from tqdm import tqdm
 from kanta import config, log_utils
 from kanta.engine import chunking, processing, reference_data, release
 from kanta.engine.errors import EMPTY_SCHEMA
+from kanta.refs import lock as refs_lock
 
 logger = logging.getLogger(__name__)
+
+# the external tables the engine reads (kanta.refs manages them)
+ENGINE_REFS = ("injection", "harmonisation", "thl")
 
 
 def main(
@@ -24,8 +28,6 @@ def main(
     is_test_run=False,
     n_workers=1,
     chunk_size=chunking.N_LINES_PER_CHUNK,
-    injection_branch=config.DEFAULT_INJECTION_BRANCH,
-    harmonization_branch=config.DEFAULT_HARMONIZATION_BRANCH,
     verbose=False,
 ):
     # Setup
@@ -36,11 +38,14 @@ def main(
     cache_dir.mkdir()
     reference_data.set_cache_dir(cache_dir)
 
-    # Must be set before warm_all(), which triggers the remote fetches.
-    reference_data.set_injection_branch(injection_branch)
-    reference_data.set_harmonization_branch(harmonization_branch)
     reference_data.set_input_file(input_file)
-    logger.info(f"Reference branches: injection={injection_branch}, harmonization={harmonization_branch}")
+    # The external tables are the committed snapshots, pinned in the refs lock: no download during a run. A file that
+    # doesn't match the lock stops the run (update it with `python -m kanta.refs fetch`).
+    refs_lock.verify(ENGINE_REFS)
+    lock = refs_lock.read_lock()
+    for name in ENGINE_REFS:
+        logger.info(f"Reference {name}: fetched {lock[name]['fetched']} from {lock[name]['source']}, "
+                    f"sha256 {lock[name]['sha256'][:12]}")
 
     # Load every reference table once, up front, before workers start.
     reference_data.warm_all()

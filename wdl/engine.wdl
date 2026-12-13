@@ -12,8 +12,6 @@ workflow engine {
     String prefix = "finngen_R14_kanta_laboratory_responses_1.0"
     Boolean test = false
     Int chunk_size = 200000
-    String injection_branch = "dev"
-    String harmonization_branch = "kanta_v4_matchtogeneratedname_wip"
     # an earlier release (its _RELEASE.parquet) to compare this run's per-OMOP counts with
     File old_release_parquet
   }
@@ -26,9 +24,7 @@ workflow engine {
     docker = engine_docker,
     prefix = prefix,
     test = test,
-    chunk_size = chunk_size,
-    injection_branch = injection_branch,
-    harmonization_branch = harmonization_branch
+    chunk_size = chunk_size
   }
 
   # QC tables built from this run's output, for curating the engine's reference data
@@ -160,17 +156,14 @@ task run_engine {
     String prefix
     Boolean test
     Int chunk_size
-    String injection_branch
-    String harmonization_branch
   }
 
   Int cpus = 64
   command <<<
     set -euxo pipefail
     echo "cpus: $(nproc) ~{cpus}"
-    # The injection/harmonization tables are fetched by branch at runtime, invisible to call caching:
-    # bump this line when they change upstream to force a rerun.
-    echo "reference tables: injection updated 2026-12-03 (dev 3a130a1)"
+    # The reference tables (injection results, harmonisation table, THL list) are the snapshots in the image, pinned in
+    # src/kanta/refs/refs.lock.tsv: no download during the run. Update them with python -m kanta.refs fetch, then rebuild.
     # The engine writes its chunk files under tempfile.mkdtemp(), i.e. /tmp by default,
     # which lives on the boot disk in Cromwell. Point it at the sized local disk instead.
     mkdir -p tmp
@@ -179,8 +172,6 @@ task run_engine {
       --input-file ~{tidied_parquet} \
       --output-prefix ~{prefix} \
       --chunk-size ~{chunk_size} \
-      --injection-branch ~{injection_branch} \
-      --harmonization-branch ~{harmonization_branch} \
       ~{if test then "--test" else ""}
   >>>
 

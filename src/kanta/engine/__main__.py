@@ -49,31 +49,6 @@ def init_cli():
         ),
     )
     parser.add_argument(
-        "--injection-branch",
-        type=str,
-        default=config.DEFAULT_INJECTION_BRANCH,
-        help=(
-            "Branch of FINNGEN/kanta_lab_injection to fetch data/injection_results.tsv from "
-            f"(default: {config.DEFAULT_INJECTION_BRANCH}). A failed fetch falls back to the "
-            "local snapshot only on the default branch; on any other branch it stops the run. "
-            "The local copy left behind after a run records which version was used."
-        ),
-        required=False,
-    )
-    parser.add_argument(
-        "--harmonization-branch",
-        type=str,
-        default=config.DEFAULT_HARMONIZATION_BRANCH,
-        help=(
-            "Branch of FINNGEN/kanta_lab_harmonisation_public to fetch the harmonisation table from "
-            "(DATA/4_BuildHarmonisationTable/harmonisationTable.tsv; "
-            f"default: {config.DEFAULT_HARMONIZATION_BRANCH}). "
-            "A failed fetch falls back to the local snapshot only on the default branch; "
-            "on any other branch it stops the run."
-        ),
-        required=False,
-    )
-    parser.add_argument(
         "--n-workers",
         type=int,
         default=os.process_cpu_count() or 1,
@@ -150,8 +125,6 @@ if __name__ == "__main__":
         is_test_run=args.test,
         n_workers=args.n_workers,
         chunk_size=args.chunk_size,
-        injection_branch=args.injection_branch,
-        harmonization_branch=args.harmonization_branch,
         verbose=args.verbose,
     )
 

@@ -56,31 +56,6 @@ if __name__ == "__main__":
         default=24,
     )
     parser.add_argument(
-        "--engine-injection-branch",
-        type=str,
-        default=config.DEFAULT_INJECTION_BRANCH,
-        help=(
-            "Branch of FINNGEN/kanta_lab_injection to fetch data/injection_results.tsv from "
-            f"(default: {config.DEFAULT_INJECTION_BRANCH}). A failed fetch falls back to the "
-            "local snapshot only on the default branch; on any other branch it stops the run. "
-            "The local copy left behind after a run records which version was used."
-        ),
-        required=False,
-    )
-    parser.add_argument(
-        "--engine-harmonization-branch",
-        type=str,
-        default=config.DEFAULT_HARMONIZATION_BRANCH,
-        help=(
-            "Branch of FINNGEN/kanta_lab_harmonisation_public to fetch the harmonisation table from "
-            "(DATA/4_BuildHarmonisationTable/harmonisationTable.tsv; "
-            f"default: {config.DEFAULT_HARMONIZATION_BRANCH}). "
-            "A failed fetch falls back to the local snapshot only on the default branch; "
-            "on any other branch it stops the run."
-        ),
-        required=False,
-    )
-    parser.add_argument(
         "--engine-n-workers",
         type=int,
         default=os.process_cpu_count() or 1,
@@ -193,8 +168,6 @@ if __name__ == "__main__":
         is_test_run=args.engine_test_run,
         n_workers=args.engine_n_workers,
         chunk_size=args.engine_chunk_size,
-        injection_branch=args.engine_injection_branch,
-        harmonization_branch=args.engine_harmonization_branch,
         verbose=args.verbose,
     )
 

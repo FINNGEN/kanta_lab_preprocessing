@@ -14,7 +14,7 @@ row was resolved is in <new>_how:
     exact              a register unit with a known municipality: that municipality's maakunta
     exact_old_municipality  the same, for a unit recorded with a municipality that has since been merged away (e.g.
                        838 Tarvasjoki): the maakunta Statistics Finland assigned it in its last year
-                       (data/municipality_history.tsv, from data/fetch_municipality_history.py)
+                       (kanta.config.MUNICIPALITY_HISTORY_FILE, from python -m kanta.refs fetch municipality_history)
     org_all_units      not a register unit, but the organization in its OID (by Y-tunnus) has all its units, at
                        least ORG_MIN_UNITS of them, in one maakunta: that maakunta; <new>_match is the organization's
                        top-level entry. Tested on the register (each unit left out of its organization's counts):
@@ -41,16 +41,16 @@ Usage
 
 import argparse, collections, contextlib, csv, gzip, io, os, re, shutil, subprocess, sys, time
 from pathlib import Path
+from kanta import config
 
 try:  # parallel gzip decompression if installed (pip install rapidgzip); else the rapidgzip CLI, else gzip
     import rapidgzip
 except ImportError:
     rapidgzip = None
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"  # scripts/sote/data
-SOTE = DATA_DIR / "sote.txt.gz"  # sote register: unit OID -> municipality (';'-separated, ISO-8859-1)
-REGION_TABLE = DATA_DIR / "municipality_to_region.tsv"  # municipality code -> Maakunta
-HISTORY_TABLE = DATA_DIR / "municipality_history.tsv"  # every municipality code since 1990 -> its maakunta
+SOTE = config.SOTE_REGISTER_FILE  # sote register: unit OID -> municipality (';'-separated, ISO-8859-1)
+REGION_TABLE = config.MUNICIPALITY_TO_REGION_FILE  # municipality code -> Maakunta
+HISTORY_TABLE = config.MUNICIPALITY_HISTORY_FILE  # every municipality code since 1990 -> its maakunta
 NA = "NA"
 MISSING = {"", "NA", "PUUTTUU"}  # compared upper-cased
 PROFESSIONAL = "1.2.246.537.28."  # individual healthcare professionals

@@ -1,6 +1,7 @@
-"""Fetch every municipality code Statistics Finland has used since 1990, with its maakunta, next to this script.
+"""Every municipality code Statistics Finland has used since 1990, with its maakunta: the content of
+config.MUNICIPALITY_HISTORY_FILE, fetched by `python -m kanta.refs fetch municipality_history`.
 
-Writes municipality_history.tsv (in scripts/sote/data/), one row per municipality code:
+One row per municipality code:
     MunicipalityCode  MunicipalityName  LastYear  MaakuntaCode  Maakunta
 LastYear is the last classification year the code is valid in (the current year for existing municipalities), and
 the maakunta is the one the municipality belonged to in that year, translated to today's maakunnat (only Itä-Uusimaa,
@@ -14,17 +15,15 @@ municipalities only) doesn't have. Source: the Statistics Finland classification
 (kunta_1_<year>#maakunta_1_<year>) and the municipality classifications (kunta_1_<year>) for the names. Standard
 library only.
 """
-import argparse, csv, json, re, sys, time, urllib.request
-from pathlib import Path
+import csv, io, json, re, time, urllib.request
 
-DATA_DIR = Path(__file__).resolve().parent  # scripts/sote/data
 API = "https://data.stat.fi/api/classifications/v2"
 # Maakunta codes no longer in use -> their current maakunta.
 OLD_MAAKUNTA = {"20": "01"}  # Itä-Uusimaa, merged into Uusimaa on 1.1.2011
 
 
 def get(path):
-    req = urllib.request.Request(f"{API}/{path}", headers={"User-Agent": "kanta-lab-preprocessing/fetch_municipality_history"})
+    req = urllib.request.Request(f"{API}/{path}", headers={"User-Agent": "kanta-lab-preprocessing/refs"})
     with urllib.request.urlopen(req, timeout=300) as r:
         return json.loads(r.read().decode("utf-8"))
 
@@ -39,7 +38,8 @@ def item_names(classification):
     return {i["code"]: i["classificationItemNames"][0]["name"] for i in items}
 
 
-def main(args):
+def history_tsv() -> bytes:
+    """The table, as the TSV bytes to store."""
     tables = [t["localId"] for t in get("correspondenceTables?content=data&meta=max&lang=fi&pageSize=2000")]
     # one municipality -> maakunta table per municipality year, preferring the maakunta classification of the same year
     by_year = {}
@@ -48,7 +48,7 @@ def main(args):
         if m and (m.group(1) not in by_year or m.group(1) == m.group(2)):
             by_year[m.group(1)] = t
     if not by_year:
-        sys.exit("no municipality -> maakunta tables found")
+        raise SystemExit("no municipality -> maakunta tables found")
     print(f"{len(by_year)} yearly municipality -> maakunta tables, {min(by_year)}-{max(by_year)}")
 
     last = {}  # municipality code -> (year, maakunta code)
@@ -75,17 +75,12 @@ def main(args):
         rows.append({"MunicipalityCode": code, "MunicipalityName": names.get(code, ""), "LastYear": year,
                      "MaakuntaCode": mk, "Maakunta": maakunnat[mk]})
     if unknown:
-        sys.exit(f"maakunta codes not in {newest_maakunta} and not in OLD_MAAKUNTA: {sorted(unknown)}")
+        raise SystemExit(f"maakunta codes not in {newest_maakunta} and not in OLD_MAAKUNTA: {sorted(unknown)}")
 
-    out = DATA_DIR / "municipality_history.tsv"
-    with open(out, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter="\t", lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=list(rows[0]), delimiter="\t", lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
     current = sum(r["LastYear"] == max(by_year) for r in rows)
-    print(f"Wrote {out}: {len(rows)} municipality codes ({current} valid in {max(by_year)}, {len(rows) - current} merged away)")
-
-
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    main(ap.parse_args())
+    print(f"{len(rows)} municipality codes ({current} valid in {max(by_year)}, {len(rows) - current} merged away)")
+    return buf.getvalue().encode("utf-8")
