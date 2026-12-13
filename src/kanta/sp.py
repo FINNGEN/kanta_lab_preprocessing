@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Name each SERVICE_PROVIDER (SP) by the coding systems its rows carry, as the QC reports do.
+"""The Service Provider (SP) rule: name each SERVICE_PROVIDER, and give it its region, by the coding systems its rows carry.
 
 SERVICE_PROVIDER is a pseudonym, so an SP is named after the organisation most of its rows' coding systems belong to
 (CODING_SYSTEM_MAP in the engine output, from src/kanta/engine/data/coding_system_map.tsv),
@@ -13,8 +13,8 @@ The SP's region: among its rows whose organisation has a maakunta
 regional rows are at least --region-min of its rows with an organisation (pct_regional), so a nationwide private
 chain with a few stray municipal rows has none.
 
-Used by scripts/qc_checks/sp_qc.py and qc_portal.py (import sp_names, the same Labels), so the names agree everywhere;
-they can also take this script's kanta_sp_names.tsv (--sp-names) instead of counting the organisations themselves.
+Used by the QC portal (kanta.qc_portal: the same Labels), so the names agree everywhere; it can also take
+kanta_sp_names.tsv (--sp-names) instead of counting the organisations itself.
 
 Input: the engine output parquet. Writes --out/kanta_sp_names.tsv, one row per SP with at least one row with an
 organisation (the others are named "SP …<tail>"):
@@ -29,22 +29,17 @@ organisation (the others are named "SP …<tail>"):
   n_org_rows          the SP's rows with an organisation
 The file holds pseudonyms and row counts: it stays on the data side (not for publishing).
 
-Usage
+Usage (the pipeline's sp_names step)
 -----
-  python3 scripts/sote/region/sp_names.py [--input <engine_output>.parquet] [--out DIR]
+  python -m kanta.report.sp_names [--input <engine_output>.parquet] [--out DIR]
 """
-import argparse
 import re
-import sys
-import time
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 from kanta import config
-from kanta.runs import latest_engine_output
 
-ENGINE_DIR = config.ENGINE_RUNS_DIR
 ORG_MAP = config.CODING_SYSTEM_MAP_FILE
 ORG_CODE = re.compile(r"^1\.2\.246\.(?:537\.)?10\.(\d+)\.")
 # engine output column names first, then the release's
@@ -193,39 +188,3 @@ def write_tsv(df, path):
         for row in df.itertuples(index=False):
             f.write("\t".join("" if v is None or (not isinstance(v, str) and pd.isna(v)) else str(v) for v in row) + "\n")
     tmp.replace(path)
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
-                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    ap.add_argument("--input", type=Path, default=latest_engine_output(),
-                    help="Engine output (or release) parquet with SERVICE_PROVIDER, CODING_SYSTEM_MAP and "
-                         "CODING_SYSTEM_MAAKUNTA")
-    ap.add_argument("--out", type=Path, default=config.DATA_ROOT / "service-provider" / "region",
-                    help="Output directory (kanta_sp_names.tsv)")
-    ap.add_argument("--org-map", type=Path, default=ORG_MAP,
-                    help="coding_system_map.tsv, to name real OIDs by their organisation code (skipped if missing)")
-    ap.add_argument("--region-min", type=float, default=Labels.REGION_MIN,
-                    help="Regional rows' share of an SP's rows with an organisation for it to have a region")
-    ap.add_argument("--memory-limit", default=None, help="duckdb memory limit, e.g. 12GB")
-    args = ap.parse_args()
-    if args.input is None:
-        raise SystemExit(f"No engine output in {ENGINE_DIR}: pass --input")
-    args.out.mkdir(parents=True, exist_ok=True)
-    t0 = time.time()
-    con = duckdb.connect()
-    if args.memory_limit:
-        con.sql(f"set memory_limit = '{args.memory_limit}'")
-    print(f"SP names: counting organisations per service provider in {args.input} ...", file=sys.stderr, flush=True)
-    labels = Labels(args.org_map)
-    labels.REGION_MIN = args.region_min
-    labels.add_orgs(org_counts(con, args.input))
-    t = labels.table()
-    write_tsv(t, args.out / OUT_NAME)
-    after = t["named_after"].value_counts().to_dict()
-    print(f"SP names: {len(t):,} service providers ({', '.join(f'{v:,} by {k}' for k, v in after.items())}) "
-          f"-> {args.out / OUT_NAME} [{time.time() - t0:.0f}s]", file=sys.stderr)
-
-
-if __name__ == "__main__":
-    main()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-unpack_metabolomics.py
+kanta.products.metabolomics
 
 FINNGEN/kanta_lab_preprocessing#45 -- the Nightingale metabolomics panel is
 delivered as 9 lab tests whose results live entirely inside free text, not
@@ -41,8 +41,8 @@ other source for these values to compare against or clean against, so no
 harmonization happens here.
 
 Usage:
-  python3 unpack_metabolomics.py [--input PATH] [--out PATH] [--chunksize N]
-  python3 unpack_metabolomics.py --test   # run against the synthetic rows hardcoded below
+  python -m kanta.products.metabolomics [--input PATH] [--out PATH] [--chunksize N]
+  python -m kanta.products.metabolomics --test   # run against the synthetic rows hardcoded below
 """
 
 import argparse

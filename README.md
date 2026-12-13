@@ -90,7 +90,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `QC_PASS` | `QC_PASS` | Numeric QC status | `2`: unchecked; `1`: the concept has QC rules and the row passed; `0`: failed a rule in [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv) (impossible/implausible values, unresolvable units; each threshold is written in a unit and converted into the concept's harmonized unit through the harmonisation table when loaded, and a rule with no conversion is skipped with a warning) or has an outcome conflict. These are the filters used for GWAS and downstream analyses; check them against your own needs. |
 | `QC_NOTES` | `QC_NOTES` | Why a row was flagged | `;`-separated: the failed rule's note (e.g. `IMPLAUSIBLE_VALUE`), `OUTCOME_EXTRACT_CONFLICT` (`TEST_OUTCOME` N with a positive extraction, or A with a negative one), `bimodal_split (...)` (unit injected where the units' value ranges overlap). |
 | `CODING_SYSTEM` | `CODING_SYSTEM_OID` | Coding system (OID) of the test, kept as sent | Embeds the business ID (Y-tunnus) of the organization that owns it. |
-| `CODING_SYSTEM_MAP` | `CODING_SYSTEM_ORG` | Name of that organization | From THL's sote organization register, looked up in [`coding_system_map.tsv`](/src/kanta/engine/data/coding_system_map.tsv): by the full OID, else by the organization code in it (for CGI-hosted systems, the customer embedded in the OID). Built by [`scripts/sote/data/coding_system_map.py`](/scripts/sote/README.md#data) (WDL `extract_regions_limits`). |
+| `CODING_SYSTEM_MAP` | `CODING_SYSTEM_ORG` | Name of that organization | From THL's sote organization register, looked up in [`coding_system_map.tsv`](/src/kanta/engine/data/coding_system_map.tsv): by the full OID, else by the organization code in it (for CGI-hosted systems, the customer embedded in the OID). Built by [`kanta.learn.coding_system_map`](/src/kanta/learn/README.md) (WDL `extract_regions_limits`). |
 | `CODING_SYSTEM_MAAKUNTA` | NA | Maakunta of that organization | Same table. `NA` for private organizations and labs serving several regions. |
 | `MEASUREMENT_STATUS` | `MEASUREMENT_STATUS` | Status of the result | Rows with status K, W, X, I, D or P are dropped (logged in `_errors.parquet`). See [AR/LABRA - Tutkimusvastauksien tulkintakoodit 1997](https://koodistopalvelu.kanta.fi/codeserver/pages/publication-view-page.xhtml?distributionKey=2637&versionKey=321&returnLink=fromVersionPublicationList). |
 | `MEASUREMENT_METHOD` | `MEASUREMENT_METHOD` | How the test was done | `LAB` (laboratory), `POC` (point of care), `SELF` (self-measured). |
@@ -201,7 +201,7 @@ The intake's tidy-up step ([`kanta.intake.tidyup`](/src/kanta/intake/tidyup.py),
 - joins `SEX` from the phenotype file, numbers the rows (`_rowid`, the engine's `ROWID`) and replaces newlines and
   tabs inside text fields;
 - in the WDL, also builds the `ROWID` → record OID lookup (`<prefix>_oid_map.parquet`,
-  [`scripts/statements/`](/scripts/statements/)), the bridge to the statement data. It only matches an engine output
+  [`kanta.products.oid_map`](/src/kanta/products/README.md)), the bridge to the statement data. It only matches an engine output
   built from the same intake run.
 
 # Preprocessing
@@ -223,7 +223,7 @@ The engine ([`kanta.engine`](/src/kanta/engine/)) runs the following steps on ea
 - `TEST_NAME_ABBREVIATION` is mapped for national IDs [through the THL table](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt)
 - `CODING_SYSTEM_MAP` (organization name) and `CODING_SYSTEM_MAAKUNTA` (its maakunta) are looked up from the OID in
   [`coding_system_map.tsv`](/src/kanta/engine/data/coding_system_map.tsv) (see
-  [`scripts/sote/README.md`](/scripts/sote/README.md#data))
+  [`kanta.learn.coding_system_map`](/src/kanta/learn/README.md))
 - test names with problematic characters are edited (`ABBREVIATION_DELETION_PATTERNS` / `ABBREVIATION_REPLACEMENTS`
   in the config; logged)
 - `MEASUREMENT_METHOD` codes are mapped to `LAB` / `POC` / `SELF`
@@ -235,7 +235,7 @@ Labs send numeric reference limits for only ~13% of rows, but most rows carry th
 - rows without numeric limits from the lab get the table's limits when the pair is approved (one-sided texts fill one side); lab-sent limits are never changed;
 - `REFERENCE_RANGE_SOURCE` records `num` / `text`. Coverage goes from ~13% to ~77% of rows.
 
-The table has one row per test name × text, built by [`scripts/ref_ranges/ref_text_limits.py`](/scripts/ref_ranges/) from an engine run: the limits parsed from the text (plus sex/age written in it), checked against the rows (values mostly inside, ages and sexes as written), and manual decisions (`use` yes/no, `lower_override`/`upper_override`, `NOTES`). A pair is approved when it parsed and passed the checks, or was whitelisted/overridden by hand; therapeutic ranges (e.g. INR 2-3 on warfarin), labels and texts without a number are not used. Each WDL run reconciles the table with the new data and lists the undecided and rejected pairs for review; the engine recomputes the approval from the manual columns when it loads the table.
+The table has one row per test name × text, built by [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md) from an engine run: the limits parsed from the text (plus sex/age written in it), checked against the rows (values mostly inside, ages and sexes as written), and manual decisions (`use` yes/no, `lower_override`/`upper_override`, `NOTES`). A pair is approved when it parsed and passed the checks, or was whitelisted/overridden by hand; therapeutic ranges (e.g. INR 2-3 on warfarin), labels and texts without a number are not used. Each WDL run reconciles the table with the new data and lists the undecided and rejected pairs for review; the engine recomputes the approval from the manual columns when it loads the table.
 
 ## [UNIT](/src/kanta/engine/filters/fix_unit.py)
 - stray characters are removed from the unit, which is lower-cased
@@ -326,7 +326,7 @@ below all start from its tidied parquet.
    (`cleaned-pre-inj::MEASUREMENT_UNIT`). In principle the injection could start from the intake output and replicate
    the cleaning, but taking the dumped column from the engine guarantees exactly the same steps as the engine's.
    Before the injection, validate the unit cleaning (`unit_mapping.txt` and `UNIT_REPLACEMENTS`) on the run's
-   `_unit_lookup.tsv` and `unit_review` output ([`scripts/units/`](/scripts/units/)), and the free-text extraction
+   `_unit_lookup.tsv` and `unit_review` output ([`kanta.report.unit_review`](/src/kanta/report/README.md)), and the free-text extraction
    (values, units and time points, e.g. which tests got a `-<n>min` name and which free texts still have no value):
    the injection learns from the cleaned units and the extracted values, under the final test names, so a rule change
    means a new dry run first. From the same run, plug back in the
@@ -379,13 +379,13 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | Task | What it produces |
 |---|---|
 | `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log |
-| `abnormality` | Per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`scripts/abnormality/`](/scripts/abnormality/)) |
-| `pos_tables` | Free-text pos/neg and `+` summaries, for `negpos_mapping.tsv` / `kanta_plusplus_abnormality.tsv` ([`scripts/posneg/`](/scripts/posneg/)) |
-| `extract_regions_limits` | Reference limits from text (LIMITS / UNDECIDED / REJECTED, for `ref_text_limits.tsv`; [`scripts/ref_ranges/`](/scripts/ref_ranges/)) and `coding_system_map.tsv` ([`scripts/sote/data/`](/scripts/sote/data/)) |
-| `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`scripts/metabolomics/`](/scripts/metabolomics/)) |
-| `release_counts` | Per-concept counts of this release and an earlier one, and how they changed ([`scripts/counts/`](/scripts/counts/)) |
+| `abnormality` | Per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)) |
+| `pos_tables` | Free-text pos/neg and `+` summaries, for `negpos_mapping.tsv` / `kanta_plusplus_abnormality.tsv` ([`kanta.learn.posneg`](/src/kanta/learn/README.md)) |
+| `extract_regions_limits` | Reference limits from text (LIMITS / UNDECIDED / REJECTED, for `ref_text_limits.tsv`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) and `coding_system_map.tsv` ([`kanta.learn.coding_system_map`](/src/kanta/learn/README.md)) |
+| `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
+| `release_counts` | Per-concept counts of this release and an earlier one, and how they changed ([`kanta.report.counts`](/src/kanta/report/README.md)) |
 | `summaries` | Summary tables per test name × unit, for the OMOP mappings ([`scripts/summaries/`](/scripts/summaries/)) |
-| `unit_review` | `<release>_unit_mapping_review.tsv`: `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) ([`scripts/units/`](/scripts/units/)) |
+| `unit_review` | `<release>_unit_mapping_review.tsv`: `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) ([`kanta.report.unit_review`](/src/kanta/report/README.md)) |
 | `release` | The engine outputs, the count-change plot and the metabolomics tables, named with the release name (`<prefix>_<YYYY_MM_DD>`) |
 
 The reference tables these tasks produce are reviewed and copied into `src/kanta/engine/data/` by hand; the engine

@@ -1,6 +1,7 @@
 import pandas as pd
 
 from kanta import config
+from kanta.engine.data_format import omop_qc_order
 
 
 def test_omop_qc_sorted_by_omop_id_then_threshold():
@@ -11,23 +12,17 @@ def test_omop_qc_sorted_by_omop_id_then_threshold():
 
     Execution itself doesn't depend on this order -- reference_data.get_compiled_omop_qc()
     re-derives its own ordering at load time -- this is purely enforcing legibility on a
-    hand-edited, ever-growing rules file. Re-sort with scripts/qc_checks/sort_omop_qc.py.
+    hand-edited, ever-growing rules file. Re-sort with python -m kanta.engine.data_format.
     """
     df = pd.read_csv(config.OMOP_QC_FILE, sep="\t", dtype=str)
 
-    threshold = pd.to_numeric(df["THRESHOLD"], errors="coerce")
-    key = pd.DataFrame({
-        "is_placeholder": threshold.isna(),
-        "omop_id": pd.to_numeric(df["harmonization_omop::OMOP_ID"], errors="coerce"),
-        "threshold": threshold,
-    })
-    expected_order = key.sort_values(["is_placeholder", "omop_id", "threshold"], kind="stable").index
+    expected_order = omop_qc_order(df)
 
-    out_of_order = key.index[key.index != expected_order]
+    out_of_order = df.index[df.index != expected_order]
     assert len(out_of_order) == 0, (
         f"omop_qc.tsv is not sorted (active rules first by OMOP_ID/THRESHOLD, then all "
         f"placeholder rows by OMOP_ID) -- {len(out_of_order)} row(s) out of place, first "
         f"offender at row {out_of_order[0]} (0-indexed, TSV line {out_of_order[0] + 2}): "
         f"OMOP_ID={df.loc[out_of_order[0], 'harmonization_omop::OMOP_ID']}. "
-        f"Run scripts/qc_checks/sort_omop_qc.py and commit the result."
+        f"Run python -m kanta.engine.data_format and commit the result."
     )

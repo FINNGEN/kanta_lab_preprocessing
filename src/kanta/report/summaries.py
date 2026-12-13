@@ -31,7 +31,7 @@ Each file is rebuilt when missing, older than the input, or with --force; --test
 
 Usage
 -----
-  python3 scripts/summaries/summaries.py [--input <engine_output>.parquet] [--test]
+  python -m kanta.report.summaries [--input <engine_output>.parquet] [--test]
 
 --input defaults to the most recent engine run in /mnt/disks/data/kanta/engine (latest date in the folder name).
 """

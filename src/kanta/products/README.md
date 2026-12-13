@@ -1,13 +1,42 @@
-# Statements
+# products
+
+Datasets derived from a run and delivered next to it.
+
+## metabolomics
+
+Unpacks the Nightingale metabolomics panel, whose results exist only as free text, into two tables (issue #45).
+
+### Main
+
+**`kanta.products.metabolomics`**: handles the biomarker panel and the risk-score tests:
+
+- S-NGMuut (TEST_ID 11282): split into one row per biomarker
+- the 8 risk-score tests (11274–11281): one row per result, with the risk category, risk %, and comparison percentile parsed out
+
+```
+python -m kanta.products.metabolomics [--input <engine_output>.parquet] [--out DIR] [--test]
+```
+
+Outputs:
+
+- `nightingale_results_metabolomics.tsv.gz`: one row per extracted biomarker, with the Finnish name, the English name, the value and the unit
+- `nightingale_results_risks.tsv.gz`: one row per risk-score result
+
+```
+… TEST_NAME  RISK_CATEGORY  RISK_PCT  COMPARISON_PERCENTILE  AGE_GROUP  SEX_GROUP  RAW_TEXT  …
+… (one row per result; values are kept as raw strings, e.g. ">6.5")
+```
+
+## Statements
 
 ROWID → record OID lookup table, a bridge from the lab rows to the statement data ([#67](https://github.com/FINNGEN/kanta_lab_preprocessing/issues/67)).
 
-## Main
+### Main
 
-**`oid_map.py`**: the intake drops the record OIDs (`asiakirjaoid`, `merkintaoid`, `entryoid`) and `load_id` / `file_name` in tidyup. Both the assembled and the tidyup parquet keep `_rowid_source`, the row's position in the assembled file. The script joins the two files on it, so each ROWID gets its OIDs back. The engine doesn't change ROWID, so the table joins on `ROWID` to the tidyup, engine and release outputs alike.
+**`kanta.products.oid_map`**: the intake drops the record OIDs (`asiakirjaoid`, `merkintaoid`, `entryoid`) and `load_id` / `file_name` in tidyup. Both the assembled and the tidyup parquet keep `_rowid_source`, the row's position in the assembled file. The script joins the two files on it, so each ROWID gets its OIDs back. The engine doesn't change ROWID, so the table joins on `ROWID` to the tidyup, engine and release outputs alike.
 
 ```
-python3 oid_map.py --assembled <x>_assembled.parquet --tidyup <x>.parquet [--output out.parquet] [--lookup x.npy] [--batch-size 10000000] [--test]
+python -m kanta.products.oid_map --assembled <x>_assembled.parquet --tidyup <x>.parquet [--output out.parquet] [--lookup x.npy] [--batch-size 10000000] [--test]
 ```
 
 The intake WDL (`wdl/intake.wdl`) runs it at the end of the `tidyup` task and outputs `<prefix>_oid_map.parquet` as `oid_map`.
@@ -23,7 +52,7 @@ ROWID  ROWID_SOURCE  asiakirjaoid  merkintaoid  entryoid  load_id  file_name
 - Rows dropped as duplicates in tidyup have no ROWID, so they are not in the table. Their OIDs, possibly from other documents, are in `<x>_duplicates.parquet`, keyed by `_rowid_source`.
 - The OIDs are pseudonymised record IDs, so the table needs the same handling as the source data.
 
-### How it works
+#### How it works
 
 `_rowid_source` values are unique and cover 1…N with no gaps (they are the assembled row positions), so the join is an array lookup:
 
@@ -32,7 +61,7 @@ ROWID  ROWID_SOURCE  asiakirjaoid  merkintaoid  entryoid  load_id  file_name
 
 Memory is the array plus one batch of OID strings.
 
-### Cached lookup array
+#### Cached lookup array
 
 The array is saved as `<tidyup name>_oid_lookup.npy` next to the output (`--lookup` to change it). A `.json` sidecar holds the pass-1 counts and a fingerprint of the inputs: paths, sizes, modification times, the assembled row count and a format version.
 
@@ -41,7 +70,7 @@ The array is saved as `<tidyup name>_oid_lookup.npy` next to the output (`--look
 - Delete the `.npy` and the `.json` to force a rebuild.
 - The array always covers all assembled rows, so the cache from a `--test` run is reused by the full run.
 
-### Test mode
+#### Test mode
 
 `--test` writes only the first 100k assembled rows, in batches of 25k. Pass 1 still reads the whole tidyup file in big batches, because those 100k source rows are spread across all of it. Pass 1 is the slow part, and only runs when there is no valid cache.
 
@@ -52,7 +81,9 @@ The log prints progress for both passes and a summary:
 - repeated ROWID / ROWID_SOURCE (should be 0)
 - null/`NA` counts per OID column
 
-## Selecting kanta rows by OID
+### Selecting kanta rows by OID
+
+_The OID helpers below (`oid_select.py`, `oid_shapes.py`, `oid_key_check.py`) are not in the repository (kept locally)._
 
 **`oid_select.py`**: the kanta rows whose record OIDs appear in another file, e.g. the statement data (`finngen_R12_kanta_laboratory_reports_internal_1.0.txt.gz`, with `asiakirjaoid_pseudo`, `merkintaoid_pseudo`, `entryoid_pseudo`, ...).
 
@@ -69,7 +100,7 @@ python3 oid_select.py --map <x>_oid_map.parquet --kanta <x>_RELEASE.parquet --st
 - `--test` reads only the first 1k statement rows. The map and kanta passes still read the whole files.
 - Two things show up in the summary: statement keys that aren't in the map (other individuals, documents not in this intake, or a different pseudonymisation), and matched ROWIDs that aren't in the kanta file (filtered by the engine or not released).
 
-## Temporary: `oid_shapes.py`
+### Temporary: `oid_shapes.py`
 
 A diagnostic for when `oid_select.py` finds no match. For each OID column it prints the *shape* of the values in the map and in the statements file (digits → `9`, letters → `a`, first 40 characters, plus the length), and the null/`NA` counts, but never the values themselves. If the map columns are all null, the map build lost the OIDs. If the shapes differ, the formats differ. If the shapes are the same and nothing matches, the files were pseudonymised differently. To be deleted once the link is sorted.
 
@@ -77,7 +108,7 @@ A diagnostic for when `oid_select.py` finds no match. For each OID column it pri
 python3 oid_shapes.py --map <x>_oid_map.parquet --statements <statements>.txt.gz [--map-rows 100000] [--statement-rows 1000]
 ```
 
-## Temporary: `oid_key_check.py`
+### Temporary: `oid_key_check.py`
 
 Checks whether the R12 statements and the R15 lab data share OIDs, on events known to have a statement. It takes the first `--n` (default 100) rows with a statement in the old v2 release (responses + reports, no OID columns), then:
 - finds the same events in the new release by `FINNGENID` + `APPROX_EVENT_DAY` + `TIME`, and gets their R15 OIDs from the map;

@@ -32,7 +32,7 @@ it is the table kanta.engine maps CODING_SYSTEM with (to CODING_SYSTEM_MAP and C
     region_reason
 engine_org is the name the engine output being counted gave (CODING_SYSTEM_MAP), kept for comparison.
 
-    python3 data/coding_system_map.py --input <engine_output>.parquet [--out DIR] [--min-count 5] [--force]
+    python -m kanta.learn.coding_system_map --input <engine_output>.parquet [--out DIR] [--min-count 5] [--force]
 """
 import argparse, csv, gzip, re
 from collections import defaultdict

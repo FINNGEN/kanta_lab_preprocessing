@@ -3456,7 +3456,7 @@ def naming_case(title, cs, orgs, sp, name, region, note, colour):
 
 def naming_figure():
     """How a service provider gets its name and region: three made-up examples side by side (regional organisations
-    only; a private top organisation with regional ones; private only). The rule of scripts/sote/region/sp_names.py."""
+    only; a private top organisation with regional ones; private only). The rule of kanta.sp."""
     cases = [
         naming_case("Regional → named after its organisation",
                     [(("11111118", ""), 0), (("22222226", ""), 1)],
@@ -4396,7 +4396,7 @@ def build_parser():
     p.add_argument("--tables", type=Path, default=None, help="The gated tables, per concept (default: <run dir>/portal_tables)")
     p.add_argument("--out", type=Path, default=None, help="The site folder (default: <run dir>/portal)")
     p.add_argument("--sp-names", type=Path, default=None,
-                   help="kanta_sp_names.tsv from scripts/sote/region/sp_names.py for the SP names (as given to sp_qc.py); "
+                   help="kanta_sp_names.tsv from kanta.sp for the SP names (as given to sp_qc.py); "
                         "default: counted over --input")
     p.add_argument("--population", type=Path,
                    default=Path(__file__).resolve().parents[1] / "sote" / "data" / "maakunta_population.tsv",

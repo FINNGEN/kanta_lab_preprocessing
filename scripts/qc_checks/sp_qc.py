@@ -158,8 +158,7 @@ plt = _Lazy(lambda: _mpl("matplotlib.pyplot"))
 PdfPages = _Lazy(lambda: _mpl("matplotlib.backends.backend_pdf:PdfPages"))
 LinearSegmentedColormap = _Lazy(lambda: _mpl("matplotlib.colors:LinearSegmentedColormap"))
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sote" / "region"))
-import sp_names  # noqa: E402  (the SP naming rule)
+from kanta import sp as sp_names  # noqa: E402  (the SP naming rule)
 from kanta import config
 from kanta.runs import RAM_GB, latest_engine_output
 
@@ -379,7 +378,7 @@ def sex_label(s):
 # Labels
 # ---------------------------------------------------------------------------
 
-# The naming rule lives in scripts/sote/region/sp_names.py (also a standalone script, run by wdl/engine.wdl), so
+# The naming rule lives in kanta.sp (also a standalone script, run by wdl/engine.wdl), so
 # the reports, the portal and the pipeline name the SPs the same way.
 Labels = sp_names.Labels
 
@@ -3083,7 +3082,7 @@ def build_parser():
     p.add_argument("--input", type=Path, default=None,
                    help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(ENGINE_DIR) + (f" (now {latest_engine_output()})" if latest_engine_output() else ""))
     p.add_argument("--sp-names", type=Path, default=None,
-                   help="kanta_sp_names.tsv from scripts/sote/region/sp_names.py (e.g. the pipeline's) for the SP names; "
+                   help="kanta_sp_names.tsv from kanta.sp (e.g. the pipeline's) for the SP names; "
                         "default: count them over --input")
     p.add_argument("--org-map", type=Path, default=ORG_MAP,
                    help="The engine's coding_system_map.tsv: fallback SP names when SERVICE_PROVIDER is a real OID (names come "

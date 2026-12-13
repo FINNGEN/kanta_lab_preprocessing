@@ -43,7 +43,7 @@ def describe_units(units: pd.Series) -> pd.DataFrame:
     """What the unit cleaning makes of each value (as fix_unit receives it: filter_minimal's whitespace and NA
     keywords done), by value: "stripped" after the character strip and lower-casing, "cleaned" after unit_mapping.txt
     and UNIT_REPLACEMENTS, and "how" the step that changed it ("unit_map" / "unit_regex", "" when unchanged).
-    The run's unit lookup (reference_data.get_unit_lookup()) and scripts/units/unit_mapping_review.py both use it."""
+    The run's unit lookup (reference_data.get_unit_lookup()) and kanta.report.unit_review both use it."""
     units = units.astype(object).reset_index(drop=True)
     stripped = _strip_unit_chars(units.copy())
     cleaned, is_mapped = _apply_unit_fixes(stripped)

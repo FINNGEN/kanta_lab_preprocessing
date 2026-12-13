@@ -20,9 +20,9 @@ Privacy: totals of fewer than --min-people people are written as BELOW_THRESHOLD
 are left out of the top lists (n_tests / n_omops still count them). Shares are not secondary-suppressed: the output
 is for review on the data VM, not for publishing.
 
-  python scripts/units/unit_mapping_review.py                      # latest run in /mnt/disks/data/kanta/engine
-  python scripts/units/unit_mapping_review.py --input <run>.parquet --out review.tsv
-  python scripts/units/unit_mapping_review.py --test               # 1 in 30 people, quick check
+  python -m kanta.report.unit_review                      # latest run in /mnt/disks/data/kanta/engine
+  python -m kanta.report.unit_review --input <run>.parquet --out review.tsv
+  python -m kanta.report.unit_review --test               # 1 in 30 people, quick check
 """
 import argparse
 import os

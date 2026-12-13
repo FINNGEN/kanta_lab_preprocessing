@@ -53,7 +53,7 @@ workflow engine {
   }
 
   # Service provider -> name (coding-system organisation, or its region for private / multi-region labs), the naming
-  # the QC reports use (scripts/qc_checks/sp_qc.py --sp-names takes this table)
+  # the QC reports use (python -m kanta.qc_portal ... --sp-names takes this table; region_people reads it too)
   call sp_names {
     input:
     engine_parquet = run_engine.engine_parquet,
@@ -205,7 +205,7 @@ task abnormality {
     set -euxo pipefail
     # Per-OMOP_ID abnormality limits (engine's abnormality_estimation.table.tsv), estimated
     # from TEST_OUTCOME on QC_PASS > 0 rows. DuckDB spills to the working directory.
-    python3 /scripts/abnormality/abnormality.py --parquet_file ~{release_parquet}
+    python3 -m kanta.learn.abnormality --parquet_file ~{release_parquet}
   >>>
 
   output {
@@ -232,7 +232,7 @@ task pos_tables {
     set -euxo pipefail
     # Free-text pos/neg and "+" summaries vs. the engine's negpos_mapping.tsv /
     # kanta_plusplus_abnormality.tsv. Needs the main output: _RELEASE has no free text.
-    python3 /scripts/posneg/extract_pos_counts_parquet.py ~{engine_parquet}
+    python3 -m kanta.learn.posneg ~{engine_parquet}
   >>>
 
   output {
@@ -261,10 +261,10 @@ task extract_regions_limits {
     set -euxo pipefail
     # Rows per test name x reference text, the limits parsed from each text, and the value/sex/age checks.
     # Step 1 is one duckdb pass; its cache and spill files go to ./tmp on the local disk.
-    python3 /scripts/ref_ranges/ref_text_limits.py --input ~{engine_parquet} --out . --tmp tmp
+    python3 -m kanta.learn.ref_text_limits --input ~{engine_parquet} --out . --tmp tmp
     # Coding systems with more than 5 rows -> organisation and maakunta, from THL's sote register (bundled in the
-    # image next to the script): coding_system_counts.tsv (counts) and coding_system_map.tsv (the engine's table)
-    python3 /scripts/sote/data/coding_system_map.py --input ~{engine_parquet} --out .
+    # image, kanta/refs/data): coding_system_counts.tsv (counts) and coding_system_map.tsv (the engine's table)
+    python3 -m kanta.learn.coding_system_map --input ~{engine_parquet} --out .
   >>>
 
   output {
@@ -294,7 +294,7 @@ task sp_names {
   command <<<
     set -euxo pipefail
     # One group-by (SP x organisation x maakunta) over the engine output: few groups, little memory
-    python3 /scripts/sote/region/sp_names.py --input ~{engine_parquet} --out . --memory-limit 12GB
+    python3 -m kanta.report.sp_names --input ~{engine_parquet} --out . --memory-limit 12GB
   >>>
 
   output {
@@ -320,7 +320,7 @@ task metabolomics {
     set -euxo pipefail
     # Nightingale panel (S-NGMuut) and the 8 disease-risk scores, parsed out of free text.
     # Needs the main output: _RELEASE has no free text. Single-threaded, streams in batches.
-    python3 /scripts/metabolomics/unpack_metabolomics.py --input ~{engine_parquet} --out .
+    python3 -m kanta.products.metabolomics --input ~{engine_parquet} --out .
   >>>
 
   output {
@@ -347,9 +347,9 @@ task release_counts {
   command <<<
     set -euxo pipefail
     # Per OMOP_CONCEPT_ID for both releases: non-missing values, failed QC (QC_PASS 0), rows with a lower or upper
-    # reference limit (count_plot.py counts the parquets first, with counts.py); then the change per column (new / old)
+    # reference limit (each parquet is counted first); then the change per column (new / old)
     export MPLCONFIGDIR="$(pwd)/mpl"
-    python3 /scripts/counts/count_plot.py --new ~{release_parquet} --old ~{old_release_parquet}
+    python3 -m kanta.report.counts compare --new ~{release_parquet} --old ~{old_release_parquet}
   >>>
 
   output {
@@ -380,7 +380,7 @@ task summaries {
     set -euxo pipefail
     # Per test name x unit: counts, unit and value sources, value deciles, outcomes, mean reference limits per sex x
     # age (summaryReference, now with the limits filled from text). Needs the main output (post-injection unit).
-    python3 /scripts/summaries/summaries.py --input ~{engine_parquet} --out . --out-cache cache
+    python3 -m kanta.report.summaries --input ~{engine_parquet} --out . --out-cache cache
   >>>
 
   output {
@@ -412,7 +412,7 @@ task unit_review {
     # unit_mapping.txt rule by rule, plus the spellings only the regexes (UNIT_REPLACEMENTS) change: records, people,
     # test names, OMOP IDs and share harmonised per rule in this run (each row's unit as sent, source::MEASUREMENT_UNIT,
     # run through the unit cleaning). Appended spellings of < 5 people are left out, as in _unit_lookup.tsv.
-    python3 /scripts/units/unit_mapping_review.py --input ~{engine_parquet} \
+    python3 -m kanta.report.unit_review --input ~{engine_parquet} \
       --out unit_mapping_review.tsv --tmp cache --drop-below-threshold
   >>>
 

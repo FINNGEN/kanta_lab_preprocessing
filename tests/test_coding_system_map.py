@@ -7,7 +7,7 @@ from kanta import config
 from kanta.engine import reference_data
 from kanta.engine.filters.filter_minimal import coding_system_org_code, get_coding_map
 
-# a few rows in the format scripts/sote/data/coding_system_map.py writes (only the columns the engine reads
+# a few rows in the format kanta.learn.coding_system_map writes (only the columns the engine reads
 # matter; the rest are left empty)
 TABLE_COLS = ["CODING_SYSTEM", "CNT", "engine_org", "code", "how", "sote_id", "org_name", "unit_name", "sector",
               "municipality", "maakunta", "hva", "region_reason"]

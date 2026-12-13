@@ -9,7 +9,7 @@ ordering at load time and doesn't depend on the file's row order for correctness
 
 Usage
 -----
-  python3 scripts/qc_checks/sort_omop_qc.py
+  python -m kanta.engine.data_format
 """
 
 import pandas as pd
@@ -19,18 +19,24 @@ from kanta import config
 _QC_FILE = config.OMOP_QC_FILE
 
 
-def main():
-    # keep_default_na=False so the file's own literal "NA" text round-trips unchanged --
-    # otherwise pandas reads "NA" as a real NaN and writes it back out as an empty string.
-    df = pd.read_csv(_QC_FILE, sep="\t", dtype=str, keep_default_na=False)
-
+def omop_qc_order(df: pd.DataFrame) -> pd.Index:
+    """The row order omop_qc.tsv must have: real thresholds first (OMOP_ID, then THRESHOLD, numeric), then the
+    placeholder rows (THRESHOLD "NA") by OMOP_ID. Used by main() and by tests/test_omop_qc_sorted.py."""
     threshold = pd.to_numeric(df["THRESHOLD"], errors="coerce")
     key = pd.DataFrame({
         "is_placeholder": threshold.isna(),
         "omop_id": pd.to_numeric(df["harmonization_omop::OMOP_ID"], errors="coerce"),
         "threshold": threshold,
     })
-    order = key.sort_values(["is_placeholder", "omop_id", "threshold"], kind="stable").index
+    return key.sort_values(["is_placeholder", "omop_id", "threshold"], kind="stable").index
+
+
+def main():
+    # keep_default_na=False so the file's own literal "NA" text round-trips unchanged --
+    # otherwise pandas reads "NA" as a real NaN and writes it back out as an empty string.
+    df = pd.read_csv(_QC_FILE, sep="\t", dtype=str, keep_default_na=False)
+
+    order = omop_qc_order(df)
 
     if (order == df.index).all():
         print(f"{_QC_FILE} is already sorted -- nothing to do.")

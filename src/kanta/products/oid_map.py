@@ -36,7 +36,7 @@ inputs no longer match the fingerprint; delete both files to force a rebuild.
 
 Usage
 -----
-  python3 scripts/statements/oid_map.py --assembled <x>_assembled.parquet --tidyup <x>.parquet [--test]
+  python -m kanta.products.oid_map --assembled <x>_assembled.parquet --tidyup <x>.parquet [--test]
 
 --test only writes the first 100k rows of the assembled file (_rowid_source <= 100k), in small batches. The lookup
 array is always built in full (the first 100k source rows are spread over the whole tidyup file anyway), so a test

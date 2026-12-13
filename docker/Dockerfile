@@ -18,19 +18,7 @@ ADD src src
 RUN uv sync --python 3.14 --locked --no-cache
 ENV PATH="/opt/kanta-venv/bin:$PATH"
 
-# Scripts engine.wdl and intake.wdl run, folder by folder (scripts/ also holds data files that must not go into the
-# image); reference-table defaults come from kanta.config
-ADD scripts/abnormality scripts/abnormality
-ADD scripts/statements scripts/statements
-ADD scripts/counts scripts/counts
-ADD scripts/posneg scripts/posneg
-ADD scripts/metabolomics scripts/metabolomics
-ADD scripts/ref_ranges scripts/ref_ranges
-ADD scripts/summaries/summaries.py scripts/summaries/summaries.py
-ADD scripts/units scripts/units
-# service-provider / region scripts, with their reference tables in scripts/sote/data (THL's sote register,
-# municipality -> maakunta): code and public reference data only, about 9 MB
-ADD scripts/sote scripts/sote
+# Everything engine.wdl and intake.wdl run is in the kanta package (python -m kanta.<...>): no scripts/ in the image
 
 # python:*-slim defaults to a python prompt; a shell, as with the old bioinformatics base (the WDL tasks give their own command)
 CMD ["bash"]

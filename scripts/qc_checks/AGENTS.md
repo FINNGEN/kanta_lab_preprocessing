@@ -30,7 +30,7 @@ does.
   site never carries them. Nor does it carry data files, except the Service Provider tables (`service_providers.tsv`
   at the top, `lab/*.tsv`); `scan_site` checks them and the HTML. The map
   comes from `scripts/sote/data/maakunta_map.json` via `assets/finland.js`.
-- The Service Provider naming rule lives in `scripts/sote/region/sp_names.py` (`Labels`). Change it there only;
+- The Service Provider naming rule lives in `kanta.sp` (`Labels`). Change it there only;
   sp_qc and the portal import it.
 - Caches are keyed on inputs and versions: bump `VERSION` / `LABS_VERSION` (portal) or `BASE_VERSION` (sp_qc row
   cache) when a cached table's content changes. Write caches atomically (`S.copy_atomic`, `S.parquet_ok`).

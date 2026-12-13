@@ -611,7 +611,7 @@ def get_plus_ab_table(verbose: bool = False) -> pd.Series:
 @lru_cache(maxsize=1)
 def get_ab_limits(verbose: bool = False) -> pd.DataFrame:
     """Per-OMOP_ID abnormality reference range: LOW_LIMIT/HIGH_LIMIT plus LOW_PROBLEM/HIGH_PROBLEM
-    flags, indexed by OMOP_ID. See scripts/abnormality/abnormality.py for how it's built.
+    flags, indexed by OMOP_ID. See kanta.learn.abnormality for how it's built.
 
     OMOP_ID   LOW_LIMIT  HIGH_LIMIT  LOW_PROBLEM  HIGH_PROBLEM
     1002102   -inf       inf         0            0
@@ -635,7 +635,7 @@ def get_ab_limits(verbose: bool = False) -> pd.DataFrame:
     return df
 
 
-# --- Reference limits from text: the curated table's key and verdict, shared with scripts/ref_ranges/ref_text_limits.py
+# --- Reference limits from text: the curated table's key and verdict, shared with kanta.learn.ref_text_limits
 REF_TEXT_OK_STATUSES = ["range", "upper", "lower"]  # statuses that are limits (the others: skip_*, unparsed, bad_order)
 REF_TEXT_VERDICT = ["approved", "reason", "final_lower", "final_upper"]  # the columns approve() adds
 
@@ -684,7 +684,7 @@ def approve(d: pd.DataFrame) -> pd.DataFrame:
 @lru_cache(maxsize=1)
 def get_text_limits(verbose: bool = False) -> pd.DataFrame:
     """Approved pairs of the curated reference-limits table: (test name, cleaned reference text) -> final_lower,
-    final_upper (floats; one of them NaN for a one-sided limit). See scripts/ref_ranges/ref_text_limits.py.
+    final_upper (floats; one of them NaN for a one-sided limit). See kanta.learn.ref_text_limits.
 
     test_name  ref_text   ->  final_lower  final_upper
     b-hkr      0.35-0.46  ->  0.35         0.46

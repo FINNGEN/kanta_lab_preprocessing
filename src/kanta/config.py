@@ -67,7 +67,7 @@ COLUMN_ALIASES = {
 
 # Curated reference-limits table: one row per test name x cleaned reference text (kanta.engine.reference_data.ref_key),
 # with the limits parsed from the text, their checks against the rows and the manual decisions (use, lower_override,
-# upper_override, NOTES). Built and reconciled by scripts/ref_ranges/ref_text_limits.py (its --curated default).
+# upper_override, NOTES). Built and reconciled by kanta.learn.ref_text_limits (its --curated default).
 REF_TEXT_LIMITS_FILE = DATA_DIR / "ref_text_limits.tsv"
 
 # Which columns the engine keeps in its own output, and how the release step selects/
@@ -202,7 +202,7 @@ MEASUREMENT_METHOD_MAP = {
 }
 
 # CODING_SYSTEM OID -> organization name and maakunta, from THL's sote organization register, used to
-# derive CODING_SYSTEM_MAP and CODING_SYSTEM_MAAKUNTA. Written by scripts/sote/data/coding_system_map.py;
+# derive CODING_SYSTEM_MAP and CODING_SYSTEM_MAAKUNTA. Written by kanta.learn.coding_system_map;
 # the engine reads its CODING_SYSTEM, code, org_name and maakunta columns.
 CODING_SYSTEM_MAP_FILE = DATA_DIR / "coding_system_map.tsv"
 
