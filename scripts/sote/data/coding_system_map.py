@@ -37,6 +37,8 @@ engine_org is the name the engine output being counted gave (CODING_SYSTEM_MAP),
 import argparse, csv, gzip, re
 from collections import defaultdict
 from pathlib import Path
+from kanta import config
+from kanta.runs import latest_engine_output
 
 DATA = Path(__file__).resolve().parent  # scripts/sote/data
 SOTE = DATA / 'sote.txt.gz'  # THL sote organisation register (';'-delimited, ISO-8859-1)
@@ -65,15 +67,7 @@ COUNT_COLS = ['CODING_SYSTEM', 'CODING_SYSTEM_MAP', 'CNT']
 OUT_COLS = ['CODING_SYSTEM', 'CNT', 'engine_org', 'code', 'how', 'sote_id', 'org_name', 'unit_name', 'sector',
             'municipality', 'maakunta', 'hva', 'region_reason']
 
-ENGINE_DIR = Path('/mnt/disks/data/kanta/engine')
-
-
-def latest_engine_output(engine_dir=ENGINE_DIR):
-    """Most recent engine output: runs sit in <engine_dir>/<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet; the one
-    with the latest date in its folder name (ties: the newest file), or None if there is none."""
-    runs = [(d.name[-10:], (d / f'{d.name}.parquet').stat().st_mtime, d / f'{d.name}.parquet')
-            for d in engine_dir.glob('*_[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]') if (d / f'{d.name}.parquet').is_file()]
-    return max(runs)[2] if runs else None
+ENGINE_DIR = config.ENGINE_RUNS_DIR
 
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

@@ -52,9 +52,11 @@ from pathlib import Path
 import pandas as pd
 import pyarrow.parquet as pq
 from tqdm import tqdm
+from kanta import config
+from kanta.runs import latest_engine_output
 
-DEFAULT_ENGINE_DIR = Path("/mnt/disks/data/kanta/engine/")
-DEFAULT_OUT_DIR = Path("/mnt/disks/data/kanta/metabolomics/results/")
+DEFAULT_ENGINE_DIR = config.ENGINE_RUNS_DIR
+DEFAULT_OUT_DIR = config.DATA_ROOT / "metabolomics" / "results"
 
 NGMUUT_TEST_ID = "11282"
 RISK_TEST_IDS = ["11274", "11275", "11276", "11277", "11278", "11279", "11280", "11281"]
@@ -307,17 +309,11 @@ def unpack_risk_batch(batch: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def resolve_kanta_input() -> Path:
-    """Default to the main engine output (<prefix>.parquet) of the most recent engine run in
-    the engine dir, since the dated prefix changes with every run. Found via its
-    <prefix>_RELEASE.parquet sibling, so the run's other companion files (_errors, _abbr,
-    _unit) and unrelated parquets in the same dir are never picked up."""
-    releases = sorted(DEFAULT_ENGINE_DIR.glob("*_RELEASE.parquet"), key=lambda p: p.stat().st_mtime)
-    candidates = [p.with_name(p.name.removesuffix("_RELEASE.parquet") + ".parquet") for p in releases]
-    candidates = [p for p in candidates if p.exists()]
-    if not candidates:
-        raise SystemExit(f"no main engine output (<prefix>.parquet next to <prefix>_RELEASE.parquet) "
-                         f"found under {DEFAULT_ENGINE_DIR} -- pass --input")
-    return candidates[-1]
+    """Default to the main engine output (<prefix>.parquet) of the most recent engine run (kanta.runs)."""
+    found = latest_engine_output(DEFAULT_ENGINE_DIR)
+    if found is None:
+        raise SystemExit(f"no engine run found under {DEFAULT_ENGINE_DIR} -- pass --input")
+    return found
 
 
 def add_test_name_en(unpacked: pd.DataFrame) -> pd.DataFrame:

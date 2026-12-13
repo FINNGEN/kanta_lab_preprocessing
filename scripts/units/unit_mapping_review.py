@@ -34,22 +34,11 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine.filters.fix_unit import describe_units
+from kanta.runs import RAM_GB, latest_engine_output
 
-ENGINE_DIR = Path("/mnt/disks/data/kanta/engine")
-REPO = Path(__file__).resolve().parents[2]
-DATA = REPO / "src/kanta/engine/data"
+ENGINE_DIR = config.ENGINE_RUNS_DIR
 OMOP = "harmonization_omop::OMOP_ID"
 SOURCE_UNIT = "source::MEASUREMENT_UNIT"
-try:
-    RAM_GB = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024 ** 3
-except (ValueError, OSError):
-    RAM_GB = 16
-
-
-def latest_engine_output(engine_dir=ENGINE_DIR):
-    runs = [(d.name[-10:], (d / f"{d.name}.parquet").stat().st_mtime, d / f"{d.name}.parquet")
-            for d in engine_dir.glob("*_[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]") if (d / f"{d.name}.parquet").is_file()]
-    return max(runs)[2] if runs else None
 
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -59,7 +48,7 @@ ap.add_argument("--input", type=Path, default=latest_engine_output(),
 ap.add_argument("--unit-mapping", type=Path, default=config.UNIT_MAP_FILE,
                 help="unit_mapping.txt to clean the units with and list (default: the installed kanta's, %(default)s; "
                      "use the run's)")
-ap.add_argument("--harmonisation-table", type=Path, default=DATA / "harmonisationTable.tsv",
+ap.add_argument("--harmonisation-table", type=Path, default=config.HARMONISATION_TABLE_FILE,
                 help="For the OMOP concept names (default: the repo's snapshot)")
 ap.add_argument("--out", type=Path, default=None,
                 help="Output TSV (default: <run folder>/<prefix>_unit_mapping_review[_test].tsv)")
@@ -67,7 +56,7 @@ ap.add_argument("--top", type=int, default=5, help="Tests / OMOP IDs listed per 
 ap.add_argument("--min-people", type=int, default=5, help="Fewest people shown in any count or list entry (default: 5)")
 ap.add_argument("--memory-limit", default=f"{int(RAM_GB * 0.5)}GB", help="duckdb memory limit (default: 50%% of RAM)")
 ap.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads (default: min(8, cores))")
-ap.add_argument("--tmp", type=Path, default=Path("/mnt/disks/data/kanta/tmp/unit_mapping_review"),
+ap.add_argument("--tmp", type=Path, default=config.TMP_ROOT / "unit_mapping_review",
                 help="duckdb spill folder (default: %(default)s)")
 ap.add_argument("--drop-below-threshold", action="store_true",
                 help="Leave out the appended spellings (UNIT_REPLACEMENTS / not in the mapping) of 1 to --min-people - 1 "

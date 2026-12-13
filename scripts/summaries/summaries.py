@@ -38,6 +38,8 @@ Usage
 import argparse, os, time
 from pathlib import Path
 import duckdb
+from kanta import config
+from kanta.runs import RAM_GB, latest_engine_output
 
 # short name -> (engine output column, release column)
 COLUMNS = {
@@ -52,25 +54,16 @@ COLUMNS = {
     'ref_high': ('REFERENCE_RANGE_UPPER_VALUE', 'REFERENCE_RANGE_HIGH_VALUE'),
 }
 TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'Reference')
-ENGINE_DIR = Path('/mnt/disks/data/kanta/engine')
+ENGINE_DIR = config.ENGINE_RUNS_DIR
 
 
-def latest_engine_output(engine_dir=ENGINE_DIR):
-    """Most recent engine output: runs sit in <engine_dir>/<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet; the one
-    with the latest date in its folder name (ties: the newest file), or None if there is none."""
-    runs = [(d.name[-10:], (d / f'{d.name}.parquet').stat().st_mtime, d / f'{d.name}.parquet')
-            for d in engine_dir.glob('*_[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]') if (d / f'{d.name}.parquet').is_file()]
-    return max(runs)[2] if runs else None
-
-
-RAM_GB = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 ap.add_argument('--input', type=Path, default=latest_engine_output(),
                 help="Engine output parquet (needs the post-injection unit) "
                      f"(default: the most recent run in {ENGINE_DIR}, now %(default)s)")
-ap.add_argument('--out', type=Path, default=Path('/mnt/disks/data/kanta/javier_counts'),
+ap.add_argument('--out', type=Path, default=config.DATA_ROOT / 'javier_counts',
                 help="Exportable summary tables (default: /mnt/disks/data/kanta/javier_counts)")
-ap.add_argument('--out-cache', type=Path, default=Path('/mnt/disks/data/kanta/tmp/summaries'),
+ap.add_argument('--out-cache', type=Path, default=config.TMP_ROOT / 'summaries',
                 help="Row-level and intermediate files, not for export; duckdb spills to <out-cache>/duckdb "
                      "(default: /mnt/disks/data/kanta/tmp/summaries)")
 ap.add_argument('--min-subjects', type=int, default=5, help="Keep only rows with more than this many people (default: 5)")

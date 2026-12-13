@@ -41,9 +41,11 @@ from pathlib import Path
 
 import duckdb
 import pandas as pd
+from kanta import config
+from kanta.runs import latest_engine_output
 
-ENGINE_DIR = Path("/mnt/disks/data/kanta/engine")
-ORG_MAP = Path(__file__).resolve().parents[3] / "src/kanta/engine/data/coding_system_map.tsv"
+ENGINE_DIR = config.ENGINE_RUNS_DIR
+ORG_MAP = config.CODING_SYSTEM_MAP_FILE
 ORG_CODE = re.compile(r"^1\.2\.246\.(?:537\.)?10\.(\d+)\.")
 # engine output column names first, then the release's
 SP_COLS = ("SERVICE_PROVIDER", "SERVICE_PROVIDER_ID")
@@ -193,19 +195,13 @@ def write_tsv(df, path):
     tmp.replace(path)
 
 
-def latest_engine_output(engine_dir=ENGINE_DIR):
-    runs = [(d.name[-10:], (d / f"{d.name}.parquet").stat().st_mtime, d / f"{d.name}.parquet")
-            for d in engine_dir.glob("*_[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]") if (d / f"{d.name}.parquet").is_file()]
-    return max(runs)[2] if runs else None
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
                                  formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     ap.add_argument("--input", type=Path, default=latest_engine_output(),
                     help="Engine output (or release) parquet with SERVICE_PROVIDER, CODING_SYSTEM_MAP and "
                          "CODING_SYSTEM_MAAKUNTA")
-    ap.add_argument("--out", type=Path, default=Path("/mnt/disks/data/kanta/service-provider/region"),
+    ap.add_argument("--out", type=Path, default=config.DATA_ROOT / "service-provider" / "region",
                     help="Output directory (kanta_sp_names.tsv)")
     ap.add_argument("--org-map", type=Path, default=ORG_MAP,
                     help="coding_system_map.tsv, to name real OIDs by their organisation code (skipped if missing)")

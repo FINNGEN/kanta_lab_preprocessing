@@ -24,9 +24,10 @@ from pathlib import Path
 
 import pandas as pd
 from tqdm import tqdm
+from kanta import config
 
-DEFAULT_INPUT = Path("/mnt/disks/data/kanta/hospital/finngen_R14_detailed_longitudinal_2.0.txt.gz")
-DEFAULT_OUT_DIR = Path("/mnt/disks/data/kanta/hospital/results/")
+DEFAULT_INPUT = config.DATA_ROOT / "hospital" / "finngen_R14_detailed_longitudinal_2.0.txt.gz"
+DEFAULT_OUT_DIR = config.DATA_ROOT / "hospital" / "results"
 
 USECOLS = ["FINNGENID", "SOURCE", "EVENT_AGE", "CODE4", "INDEX"]
 DTYPES = {

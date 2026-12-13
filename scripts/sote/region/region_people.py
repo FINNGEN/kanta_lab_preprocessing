@@ -26,6 +26,8 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pandas as pd
+from kanta import config
+from kanta.runs import latest_engine_output
 
 # regionofbirthname uses English names for some maakunta: translate to the Finnish names used in kanta_sp_names.tsv
 BIRTH_TO_MAAKUNTA = {
@@ -44,22 +46,14 @@ MAAKUNTA_LAT = {
     'Keski-Pohjanmaa': 63.8, 'Kainuu': 64.2, 'Pohjois-Pohjanmaa': 65.0, 'Lappi': 66.5,
 }
 
-ENGINE_DIR = Path('/mnt/disks/data/kanta/engine')
-
-
-def latest_engine_output(engine_dir=ENGINE_DIR):
-    """Most recent engine output: runs sit in <engine_dir>/<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet; the one
-    with the latest date in its folder name (ties: the newest file), or None if there is none."""
-    runs = [(d.name[-10:], (d / f'{d.name}.parquet').stat().st_mtime, d / f'{d.name}.parquet')
-            for d in engine_dir.glob('*_[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]') if (d / f'{d.name}.parquet').is_file()]
-    return max(runs)[2] if runs else None
+ENGINE_DIR = config.ENGINE_RUNS_DIR
 
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 ap.add_argument('--input', type=Path, default=latest_engine_output(),
                 help="Engine output parquet (needs FINNGENID, SERVICE_PROVIDER) "
                      f"(default: the most recent run in {ENGINE_DIR}, now %(default)s)")
-ap.add_argument('--out', type=Path, default=Path('/mnt/disks/data/kanta/service-provider/region'), help="Output directory; writes person_maakunta_t<threshold>.tsv and the other t<threshold>-tagged outputs there")
+ap.add_argument('--out', type=Path, default=config.DATA_ROOT / 'service-provider' / 'region', help="Output directory; writes person_maakunta_t<threshold>.tsv and the other t<threshold>-tagged outputs there")
 ap.add_argument('--sp-names', type=Path, default=None,
                 help="kanta_sp_names.tsv of the same engine run (the pipeline's sp_names step; default: next to --input)")
 ap.add_argument('--sp-min-pct', type=float, default=0, help="Only use SPs whose own maakunta purity (pct_maakunta) is at least this (default: 0, all SPs with a maakunta)")

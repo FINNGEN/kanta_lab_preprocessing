@@ -160,14 +160,16 @@ LinearSegmentedColormap = _Lazy(lambda: _mpl("matplotlib.colors:LinearSegmentedC
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sote" / "region"))
 import sp_names  # noqa: E402  (the SP naming rule)
+from kanta import config
+from kanta.runs import RAM_GB, latest_engine_output
 
-ENGINE_DIR = Path("/mnt/disks/data/kanta/engine")
-ORG_MAP = Path(__file__).resolve().parents[2] / "src/kanta/engine/data/coding_system_map.tsv"
+ENGINE_DIR = config.ENGINE_RUNS_DIR
+ORG_MAP = config.CODING_SYSTEM_MAP_FILE
 # the engine's local snapshot of the harmonisation table (each engine run refreshes it); --harmonisation-table overrides
-HARMONISATION_TABLE = Path(__file__).resolve().parents[2] / "src/kanta/engine/data/harmonisationTable.tsv"
+HARMONISATION_TABLE = config.HARMONISATION_TABLE_FILE
 ORG_CODE = sp_names.ORG_CODE
 # every output of one input in one folder: QC_ROOT/<input file name>/ (--run-dir), never mixed with another run's
-QC_ROOT = Path("/mnt/disks/data/kanta/qc")
+QC_ROOT = config.QC_ROOT
 RUN_PARTS = {"sp": "sp", "audit": "omop", "cache": "cache", "tables": "portal_tables", "site": "portal"}
 THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "43054903", "3020460", "3019550"]
 BIN = 0.01  # log10 width of the residual and baseline bins
@@ -178,7 +180,6 @@ CACHE_VERSION = "v11"  # v11: harmonized limits rounded to 6 significant digits 
 SENTINEL = "({x} >= 999 and abs({x} + 1 - power(10, round(log10({x} + 1)))) < 1e-6)"
 SP_ORGS = "sp_orgs_mk.parquet"  # SP x organisation x maakunta counts over the whole input (names)
 BASE_VERSION = "r4"  # r4: + src_unit (the unit before injection, for omop_ref_audit.py)
-RAM_GB = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
 # base column -> (engine output column, release column); the release has no pre-injection unit
 COLUMNS = {
     "omop": ("harmonization_omop::OMOP_ID", "OMOP_CONCEPT_ID"), "sp": ("SERVICE_PROVIDER", "SERVICE_PROVIDER_ID"),
@@ -469,14 +470,6 @@ def add_run_dir_arg(p):
     p.add_argument("--run-dir", type=Path, default=None,
                    help=f"Folder for every output of this input (reports, caches, portal); default {QC_ROOT}/<input file "
                         f"name>. It belongs to one input file: another file (or the same one rewritten) stops the run")
-
-
-def latest_engine_output(engine_dir=ENGINE_DIR):
-    """Most recent engine output: runs sit in <engine_dir>/<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet; the one
-    with the latest date in its folder name (ties: the newest file), or None if there is none."""
-    runs = [(d.name[-10:], (d / f"{d.name}.parquet").stat().st_mtime, d / f"{d.name}.parquet")
-            for d in engine_dir.glob("*_[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]") if (d / f"{d.name}.parquet").is_file()]
-    return max(runs)[2] if runs else None
 
 
 def sql_str(x):

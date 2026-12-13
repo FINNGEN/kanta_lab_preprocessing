@@ -115,10 +115,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sp_qc as S  # noqa: E402  (row cache, people sketches, publish_tsv)
+from kanta import config
 
 plt = S.plt  # matplotlib, imported on first use (not at all with --no-pdf)
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "src" / "kanta" / "engine" / "data"
+DATA_DIR = config.DATA_DIR
 
 BIN = 0.01  # log10 width of the value bins in the cached groups
 HBIN = 0.05  # log10 width of the offset histograms

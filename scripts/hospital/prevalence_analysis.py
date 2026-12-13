@@ -42,10 +42,12 @@ from scipy.stats import norm
 from tqdm import tqdm
 
 from kanta.engine import reference_data
+from kanta import config
+from kanta.runs import latest_engine_output
 
-DEFAULT_ENGINE_DIR = Path("/mnt/disks/data/kanta/engine/")
-DEFAULT_INTERVALS_INPUT = Path("/mnt/disks/data/kanta/hospital/results/hospitalization_intervals_inpat.tsv")
-DEFAULT_OUT_DIR = Path("/mnt/disks/data/kanta/hospital/results/")
+DEFAULT_ENGINE_DIR = config.ENGINE_RUNS_DIR
+DEFAULT_INTERVALS_INPUT = config.DATA_ROOT / "hospital" / "results" / "hospitalization_intervals_inpat.tsv"
+DEFAULT_OUT_DIR = config.DATA_ROOT / "hospital" / "results"
 DEFAULT_COLUMNS = ["TEST_NAME", "OMOP_CONCEPT_ID", "CODING_SYSTEM_ORG","SERVICE_PROVIDER_ID"]
 DEFAULT_CHUNKSIZE = 2_000_000
 
@@ -62,12 +64,11 @@ def load_provider_orgs(path: Path) -> dict[str, str]:
 
 
 def resolve_kanta_input() -> Path:
-    """Default to the most recently modified *_RELEASE.parquet in the engine dir,
-    since the dated filename changes with every new engine run."""
-    candidates = sorted(DEFAULT_ENGINE_DIR.glob("*_RELEASE.parquet"), key=lambda p: p.stat().st_mtime)
-    if not candidates:
-        raise SystemExit(f"no *_RELEASE.parquet found under {DEFAULT_ENGINE_DIR} -- pass --kanta-input")
-    return candidates[-1]
+    """Default to the release file of the most recent engine run (kanta.runs)."""
+    found = latest_engine_output(DEFAULT_ENGINE_DIR, suffix="_RELEASE")
+    if found is None:
+        raise SystemExit(f"no engine run with a _RELEASE.parquet found under {DEFAULT_ENGINE_DIR} -- pass --kanta-input")
+    return found
 
 
 def load_intervals(intervals_path: Path) -> pd.DataFrame:

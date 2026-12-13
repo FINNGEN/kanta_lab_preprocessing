@@ -96,6 +96,7 @@ import numpy as np
 import pandas as pd
 
 from kanta import config
+from kanta.runs import RAM_GB
 from kanta.engine.reference_data import REF_TEXT_OK_STATUSES as OK, REF_TEXT_VERDICT as VERDICT, approve as approve_pairs, ref_key
 
 NUM = r'(?:\d+(?:\.\d+)?|\.\d+)'  # also .5
@@ -464,9 +465,8 @@ def reconcile(df, curated, log):
 
 
 if __name__ == '__main__':
-    D = Path('/mnt/disks/data/kanta/ref/limits')
+    D = config.DATA_ROOT / 'ref' / 'limits'
     CURATED = config.REF_TEXT_LIMITS_FILE  # the engine's copy
-    RAM_GB = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--input', required=True, type=Path, help="Engine output (or release) parquet")
     ap.add_argument('--out', type=Path, default=D, help=f"Output directory for the table, LIMITS, UNDECIDED and REJECTED files (default: {D})")
@@ -482,8 +482,8 @@ if __name__ == '__main__':
     ap.add_argument('--age-min-pct', type=float, default=50, help="age_ok when at least this %% of rows, and the median age, are in the text's ages (default: 50)")
     ap.add_argument('--sex-min-pct', type=float, default=90, help="sex_ok when at least this %% of rows are of the text's sex (default: 90)")
     ap.add_argument('--show', type=int, default=30, help="Unparsed texts and failed checks shown (default: 30)")
-    ap.add_argument('--tmp', type=Path, default=Path('/mnt/disks/data/kanta/tmp/ref_text'),
-                    help="Step 1 cache and duckdb spill folder (default: /mnt/disks/data/kanta/tmp/ref_text)")
+    ap.add_argument('--tmp', type=Path, default=config.TMP_ROOT / 'ref_text',
+                    help=f"Step 1 cache and duckdb spill folder (default: {config.TMP_ROOT / 'ref_text'})")
     ap.add_argument('--memory-limit', default=f"{int(RAM_GB * 0.5)}GB",
                     help=f"duckdb memory limit; it spills to --tmp beyond it (default: 50%% of RAM, here {int(RAM_GB * 0.5)}GB)")
     ap.add_argument('--threads', type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads; fewer threads lower peak memory (default: min(8, cores))")

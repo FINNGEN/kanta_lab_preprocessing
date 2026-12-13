@@ -1,9 +1,17 @@
-# Shared config across the project.
+# Shared config across the project: every path the package and the scripts use is defined here.
 
+import os
 from pathlib import Path
 
 # Directory for static reference/mapping data files used by the engine's filters.
 DATA_DIR = Path(__file__).parent / "engine" / "data"
+
+# The data environment: engine runs, QC runs and work folders (override with KANTA_DATA_ROOT). Each engine run is a
+# folder <prefix>_<YYYY_MM_DD>/ under ENGINE_RUNS_DIR (kanta.runs.latest_engine_output finds the latest).
+DATA_ROOT = Path(os.environ.get("KANTA_DATA_ROOT", "/mnt/disks/data/kanta"))
+ENGINE_RUNS_DIR = DATA_ROOT / "engine"
+QC_ROOT = DATA_ROOT / "qc"
+TMP_ROOT = DATA_ROOT / "tmp"
 
 # Unit-injection results released by FINNGEN/kanta_lab_injection (data/injection_results.tsv).
 # Refreshed from INJECTION_REPO_URL_TEMPLATE on load, overwriting the committed snapshot below,
