@@ -835,10 +835,10 @@ def lab_tables(args, con):
         with_org = base - n_none
         named_pct = 100 * n_named / with_org if n_named and with_org else None
         no_org = 100 * n_none / base if base else None
-        # the region as in scripts/sote's sp_region.tsv: reported when its rows are >= REGION_MIN of the rows with an
-        # organisation (shares of rows; no counts are published for service providers)
+        # the SP's region by the naming rule (Labels.region_name): shares of rows, no counts are published for
+        # service providers
         reg = labels.region.get(sp)
-        region = reg[0] if reg and reg[2] >= S.Labels.REGION_MIN else None
+        region = labels.region_name(sp)
         top4 = [o for o in shown["org"] if o != NONE_ORG][:4]
         pers = pc_by.get(sp)
         firsts, lasts = [], []

@@ -2,13 +2,13 @@
 """Name each SERVICE_PROVIDER (SP) by the coding systems its rows carry, as the QC reports do.
 
 SERVICE_PROVIDER is a pseudonym, so an SP is named after the organisation most of its rows' coding systems belong to
-(CODING_SYSTEM_MAP in the engine output, from src/kanta/engine/data/coding_system_map.tsv; top_csm in sp_region.tsv),
+(CODING_SYSTEM_MAP in the engine output, from src/kanta/engine/data/coding_system_map.tsv),
 e.g. HUS-yhtymä, HELSINGIN KAUPUNKI. Except: when that organisation has no maakunta of its own (a private company such
 as Fimlab, a lab serving several regions such as NordLab) and the SP has a region, the SP is named after the region
 instead, e.g. "Pirkanmaa" for an SP whose rows carry Fimlab's and Pirkanmaa's coding systems. A real OID
 (1.2.246[.537].10.<code>...) is named from coding_system_map.tsv by its organisation code first.
 
-The SP's region, as in sp_region.tsv (sp_region_cs.py): among its rows whose organisation has a maakunta
+The SP's region: among its rows whose organisation has a maakunta
 (CODING_SYSTEM_MAAKUNTA), the top maakunta (pct_maakunta: its share of those rows); the SP has a region when those
 regional rows are at least --region-min of its rows with an organisation (pct_regional), so a nationwide private
 chain with a few stray municipal rows has none.
@@ -88,7 +88,7 @@ class Labels:
     """SP -> name (see the module docstring). Fed with (k_sp, org, n[, mk]) counts through add_orgs (the whole input's
     first, then a per-OMOP table only fills gaps), or loaded from kanta_sp_names.tsv with from_tsv.
     self.region: SP -> (top maakunta, pct_maakunta, pct_regional) as fractions; REGION_MIN: the regional share under
-    which the SP has no region (region_people.py's --sp-min-region-pct)."""
+    which the SP has no region (region_people.py reads the result, kanta_sp_names.tsv)."""
     REGION_MIN = 0.05
 
     def __init__(self, org_map=ORG_MAP):

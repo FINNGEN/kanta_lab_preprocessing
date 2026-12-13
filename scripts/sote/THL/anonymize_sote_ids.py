@@ -70,7 +70,7 @@ def read_register(path: Path) -> list[dict]:
         return list(csv.DictReader(fin, delimiter=";"))
 
 
-# --- Y-tunnus of an OID, the same rule as sp_region_cs.py / kanta.engine.filters.filter_minimal
+# --- Y-tunnus of an OID, the same rule as kanta.engine.filters.filter_minimal
 def ytunnus_check_digit(body):
     """Check digit of a 7-digit Y-tunnus body (weights 7,9,10,5,8,4,2, mod 11); None if no valid one exists."""
     remainder = sum(int(d) * w for d, w in zip(body, (7, 9, 10, 5, 8, 4, 2))) % 11

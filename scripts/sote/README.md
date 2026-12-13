@@ -2,33 +2,25 @@
 
 Service-provider (SP) analyses: assigning a region to providers and people, and organisation OIDs to maakunnat. The value QC per provider is in `scripts/qc_checks/sp_qc.py`.
 
-The scripts that read the engine output (`region/sp_region_cs.py`, `region/region_people.py`, `region/sp_names.py`, `data/coding_system_map.py`) default `--input` to the most recent run in `/mnt/disks/data/kanta/engine/`. Runs are stored as `<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet`, and the latest date wins. Each script prints the file it uses.
+The scripts that read the engine output (`region/region_people.py`, `region/sp_names.py`, `data/coding_system_map.py`) default `--input` to the most recent run in `/mnt/disks/data/kanta/engine/`. Runs are stored as `<prefix>_<YYYY_MM_DD>/<prefix>_<YYYY_MM_DD>.parquet`, and the latest date wins. Each script prints the file it uses.
 
 ## region/
 
-### Main (run in order)
+### Main
 
-1. **`sp_region_cs.py`**: links each SP to a maakunta.
-   - **Input:** each row's coding-system maakunta, `CODING_SYSTEM_MAAKUNTA` in the engine output. The engine looks it up in `src/kanta/engine/data/coding_system_map.tsv`, which `data/coding_system_map.py` builds. Only about a third of rows have one.
-   - **Vote:** per SP, the rows with a maakunta vote. The SP gets the top maakunta, and `region_people.py` uses it for all of that SP's rows.
+1. **`region_people.py`**: assigns each person their most likely maakunta from their SPs. It then validates the assignment against region of birth, cohort, the vitamin D seasonal cycle and THL disease references.
    ```
-   python3 region/sp_region_cs.py [--input <engine_output>.parquet] [--out DIR]
+   python3 region/region_people.py [--input <engine_output>.parquet] [--sp-names kanta_sp_names.tsv] [--threshold 50] [--pheno PATH]
    ```
-   Main output: `sp_region.tsv` (the top maakunta per SP, with its purity). It also writes `sp_x_codingsystem.tsv` (SP × coding system counts), for diagnostics.
+   Each SP's maakunta comes from `kanta_sp_names.tsv` of the same engine run (`sp_names.py` below, the pipeline's `sp_names` step; default: next to `--input`), so the regions are the ones the QC reports show. An SP whose regional rows are under 5% of its rows with an organisation has none there: in the full run, nationwide private chains (Terveystalo, Mehiläinen, …) with a few stray municipal rows. `--sp-min-pct` also drops SPs whose maakunta is too mixed.
 
-2. **`region_people.py`**: assigns each person their most likely maakunta from their SPs. It then validates the assignment against region of birth, cohort, the vitamin D seasonal cycle and THL disease references.
-   ```
-   python3 region/region_people.py [--input <engine_output>.parquet] [--threshold 50] [--sp-min-region-pct 5] [--pheno PATH]
-   ```
-   `--sp-min-region-pct` (default 5) skips SPs whose maakunta rests on less than that % of their own rows (`pct_region_of_total` in `sp_region.tsv`). In the full run checked so far, these were nationwide private chains (Terveystalo, Mehiläinen, …) assigned a maakunta from a few stray rows.
-
-   Main output: `person_maakunta_t50_reg5.tsv` (row-level, stays on the data side). The aggregates are `vitd_*_t50_reg5.tsv`, `disease_vs_thl_*.tsv` and the figures. The settings are in every output's name, so a run with other settings doesn't reuse the cached files:
+   Main output: `person_maakunta_t50.tsv` (row-level, stays on the data side). The aggregates are `vitd_*_t50.tsv`, `disease_vs_thl_*.tsv` and the figures; person counts under `--min-cell` are `BELOW_THRESHOLD`. The settings are in every output's name, so a run with other settings doesn't reuse the cached files:
    ```
    disease_vs_thl:  maakunta         ...  n_people  n_cases  finngen_index  thl_index
                     Pohjois-Karjala  ...  21000     2400     112            115
    ```
 
-3. **`sp_names.py`**: names each SP the way the QC reports do (`scripts/qc_checks/sp_qc.py` and `qc_portal.py` import its `Labels`, so the names agree everywhere). An SP is named after its top coding-system organisation (`CODING_SYSTEM_MAP`). If that organisation has no maakunta of its own (a private company such as Fimlab, a lab serving several regions such as NordLab) and the SP has a region, the SP is named after the region instead (e.g. `Pirkanmaa`). The region is worked out as in `sp_region.tsv`: the top maakunta among the regional rows, which must be at least `--region-min` (5%) of the SP's rows with an organisation. The script writes `kanta_sp_names.tsv`, one row per SP with an organisation: `name`, `label` (the name as the reports print it, plus the pseudonym's last 6 characters), `named_after` (organisation / region / oid), `top_org` and its share, `maakunta`, `pct_maakunta`, `pct_regional`, and `n_org_rows`. The file holds pseudonyms and row counts, so it stays on the data side. It is one group-by over the engine output, and `wdl/engine.wdl` runs it (task `sp_names`, output `service_provider_names`). To use the pipeline's table in the reports instead of counting again, pass `sp_qc.py --sp-names kanta_sp_names.tsv` (and the same to `qc_portal.py`).
+2. **`sp_names.py`**: names each SP the way the QC reports do (`scripts/qc_checks/sp_qc.py` and `qc_portal.py` import its `Labels`, so the names agree everywhere). An SP is named after its top coding-system organisation (`CODING_SYSTEM_MAP`). If that organisation has no maakunta of its own (a private company such as Fimlab, a lab serving several regions such as NordLab) and the SP has a region, the SP is named after the region instead (e.g. `Pirkanmaa`). The region is the top maakunta among the regional rows, which must be at least `--region-min` (5%) of the SP's rows with an organisation. The script writes `kanta_sp_names.tsv`, one row per SP with an organisation: `name`, `label` (the name as the reports print it, plus the pseudonym's last 6 characters), `named_after` (organisation / region / oid), `top_org` and its share, `maakunta`, `pct_maakunta`, `pct_regional`, and `n_org_rows`. The file holds pseudonyms and row counts, so it stays on the data side. It is one group-by over the engine output, and `wdl/engine.wdl` runs it (task `sp_names`, output `service_provider_names`). To use the pipeline's table in the reports instead of counting again, pass `sp_qc.py --sp-names kanta_sp_names.tsv` (and the same to `qc_portal.py`).
    ```
    python3 region/sp_names.py [--input <engine_output>.parquet] [--out DIR]
    ```

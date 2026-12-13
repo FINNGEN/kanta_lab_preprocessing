@@ -7,8 +7,7 @@ pipeline, and what their unit should have been.
 
 Idea: every row carries three independent witnesses of its scale -- its value v, its reference range (lo-hi), and its
 declared unit -- plus, once harmonized, the factor harmonization actually applied, f = HARM_VALUE / MEASUREMENT_VALUE.
-The range is on the scale of the source value even when the declared unit is wrong (the same assumption as
-ref_ranges/ref_units.py). Harmonizing the range with the row's own f puts every test of the concept on one axis, so one
+The range is on the scale of the source value even when the declared unit is wrong. Harmonizing the range with the row's own f puts every test of the concept on one axis, so one
 canonical range per concept can be learned and every row's range compared to it -- across tests, not per test x OMOP.
 
 Per row, three log10 offsets (unit-free):

@@ -1,8 +1,9 @@
 """Most likely maakunta per individual, from the maakunta of the service providers (SP) of their lab events.
 
-Each event's SERVICE_PROVIDER is mapped to a maakunta via sp_region.tsv (written by sp_region_cs.py: run that
-first, on the same engine output). SPs whose maakunta rests on too few of their own rows (--sp-min-region-pct) or
-is too mixed (--sp-min-pct) count as having none. Events whose SP has no maakunta are dropped, so everything below is computed
+Each event's SERVICE_PROVIDER is mapped to a maakunta via kanta_sp_names.tsv, the SP table of the same engine run
+(the pipeline's sp_names step), so the regions are the ones the QC reports show: an SP whose regional rows are under
+5% of its rows with an organisation (a nationwide private chain) has none there. SPs whose maakunta is too mixed
+(--sp-min-pct) count as having none too. Events whose SP has no maakunta are dropped, so everything below is computed
 over each person's regional events only. Per person, the most prevalent maakunta is returned, plus a `maakunta`
 column holding it only if its share of the person's regional events is above --threshold, and last a JSON dict
 of the person's top 3 maakunta with their shares.
@@ -26,7 +27,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-# regionofbirthname uses English names for some maakunta: translate to the Finnish names used in sp_region.tsv
+# regionofbirthname uses English names for some maakunta: translate to the Finnish names used in kanta_sp_names.tsv
 BIRTH_TO_MAAKUNTA = {
     'North_Ostrobothnia': 'Pohjois-Pohjanmaa', 'Central_Finland': 'Keski-Suomi', 'North_Karelia': 'Pohjois-Karjala',
     'Lapland': 'Lappi', 'South_Ostrobothnia': 'Etelä-Pohjanmaa', 'Ostrobothnia': 'Pohjanmaa',
@@ -59,12 +60,9 @@ ap.add_argument('--input', type=Path, default=latest_engine_output(),
                 help="Engine output parquet (needs FINNGENID, SERVICE_PROVIDER) "
                      f"(default: the most recent run in {ENGINE_DIR}, now %(default)s)")
 ap.add_argument('--out', type=Path, default=Path('/mnt/disks/data/kanta/service-provider/region'), help="Output directory; writes person_maakunta_t<threshold>.tsv and the other t<threshold>-tagged outputs there")
-ap.add_argument('--sp-region', type=Path, default=None, help="sp_region.tsv from sp_region_cs.py (default: <out>/sp_region.tsv)")
+ap.add_argument('--sp-names', type=Path, default=None,
+                help="kanta_sp_names.tsv of the same engine run (the pipeline's sp_names step; default: next to --input)")
 ap.add_argument('--sp-min-pct', type=float, default=0, help="Only use SPs whose own maakunta purity (pct_maakunta) is at least this (default: 0, all SPs with a maakunta)")
-ap.add_argument('--sp-min-region-pct', type=float, default=5,
-                help="Only use SPs whose maakunta rests on at least this %% of their own rows (pct_region_of_total: rows "
-                     "with a coding system maakunta, the votes). Leaves out SPs assigned from a few stray rows, e.g. "
-                     "nationwide private chains (default: 5; 0 keeps all)")
 ap.add_argument('--threshold', type=float, default=50,
                 help="%% threshold: the person's top maakunta goes in column `maakunta` only if its share of their "
                      "regional events is > this (default: 50, i.e. a strict majority)")
@@ -83,7 +81,7 @@ ap.add_argument('--thl-ttr', type=Path, default=Path(__file__).resolve().parents
                 help="Infectious disease incidence per hyvinvointialue from fetch_thl_reference.py (default: scripts/sote/data/thl_ttr_incidence_2015_2024.tsv)")
 ap.add_argument('--disease-min-people', type=int, default=100, help="Leave out maakunta with fewer people with endpoint data than this (default: 100)")
 ap.add_argument('--min-cell', type=int, default=5,
-                help="Shareable tables show person counts from 1 to this minus 1 as '<N' and blank the values derived from "
+                help="Shareable tables show person counts from 1 to this minus 1 as BELOW_THRESHOLD and blank the values derived from "
                      "them (default: 5, i.e. no counts under 5)")
 ap.add_argument('--force', action='store_true', help="Recompute and overwrite every output, ignoring existing files")
 args = ap.parse_args()
@@ -93,15 +91,15 @@ print(f"Input: {args.input}")
 pheno = args.pheno.expanduser()
 if not pheno.exists():
     raise SystemExit(f"{pheno} not found (--pheno)")
-sp_region = args.sp_region or args.out / 'sp_region.tsv'
-if not sp_region.exists():
-    raise SystemExit(f"{sp_region} not found: run sp_region_cs.py on the same engine output first")
+sp_names = args.sp_names or args.input.parent / 'kanta_sp_names.tsv'
+if not sp_names.exists():
+    raise SystemExit(f"{sp_names} not found: pass --sp-names, or build it from the same engine output with the "
+                     f"pipeline's sp_names step")
 args.out.mkdir(parents=True, exist_ok=True)
 # every output below depends on --threshold (person_maakunta via its `maakunta` column, the rest by using only
 # people above it), so its value goes into each file name, e.g. person_maakunta_t50_reg5.tsv
-# --sp-min-pct and --sp-min-region-pct change every output too
-TAG = (f"t{args.threshold:g}" + (f"_sp{args.sp_min_pct:g}" if args.sp_min_pct else "")
-       + (f"_reg{args.sp_min_region_pct:g}" if args.sp_min_region_pct else ""))
+# --sp-min-pct changes every output too
+TAG = f"t{args.threshold:g}" + (f"_sp{args.sp_min_pct:g}" if args.sp_min_pct else "")
 THRESHOLD_DESC = f"people whose top maakunta has > {args.threshold:g}% of their regional events"
 out_file = args.out / f'person_maakunta_{TAG}.tsv'
 
@@ -117,7 +115,7 @@ def is_small(values):
 
 
 def mask_small(df, count_cols, derived_cols=(), also_flag=None):
-    """Copy of df for sharing: person counts from 1 to --min-cell - 1 in count_cols become '<N', and on any row with
+    """Copy of df for sharing: person counts from 1 to --min-cell - 1 in count_cols become BELOW_THRESHOLD, and on any row with
     such a count, or flagged in also_flag (e.g. a small complement such as non-cases), the derived_cols (percentages,
     indices, intervals) are blanked, since they would give the small count back."""
     out = df.copy()
@@ -125,7 +123,7 @@ def mask_small(df, count_cols, derived_cols=(), also_flag=None):
     for c in count_cols:
         small = is_small(out[c])
         flagged |= small
-        out[c] = out[c].astype(object).where(~small, f"<{args.min_cell}")
+        out[c] = out[c].astype(object).where(~small, "BELOW_THRESHOLD")
     for c in derived_cols:
         out[c] = out[c].astype(object).where(~flagged, None)
     return out
@@ -157,11 +155,11 @@ if not person_fresh:
           f"{k:,} with top maakunta > {args.threshold:g}% of their regional events")
 else:
     # SP -> maakunta, only SPs that have one
-    con.sql(f"""create table sp as select s, maakunta from read_csv('{sp_region}', delim='\t', header=true, all_varchar=true, quote='', escape='')
-                where maakunta is not null and pct_maakunta::double >= {args.sp_min_pct}
-                  and pct_region_of_total::double >= {args.sp_min_region_pct}""")
-    print(f"{con.sql('select count(*) from sp').fetchone()[0]:,} SPs mapped to a maakunta (pct_maakunta >= {args.sp_min_pct}, "
-          f"pct_region_of_total >= {args.sp_min_region_pct})")
+    con.sql(f"""create table sp as select SERVICE_PROVIDER s, maakunta
+                from read_csv('{sp_names}', delim='\t', header=true, all_varchar=true, quote='', escape='')
+                where nullif(maakunta, '') is not null and pct_maakunta::double >= {args.sp_min_pct}""")
+    print(f"{con.sql('select count(*) from sp').fetchone()[0]:,} SPs mapped to a maakunta ({sp_names.name}"
+          f"{f', pct_maakunta >= {args.sp_min_pct:g}' if args.sp_min_pct else ''})")
 
     # events per (person, SP), then per (person, maakunta), dropping events whose SP has no maakunta
     con.sql(f"create table fs as select FINNGENID f, SERVICE_PROVIDER s, count(*)::bigint n from {P} group by all")
