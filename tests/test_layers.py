@@ -69,8 +69,30 @@ def tracked(root: Path) -> list[Path]:
         out = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z", "--", str(root.relative_to(REPO))],
                              capture_output=True, text=True, check=True).stdout
         return sorted(REPO / f for f in out.split("\0") if f.endswith(".py"))
-    except (OSError, subprocess.CalledProcessError):  # no git (e.g. a source tarball): every file
-        return sorted(root.rglob("*.py"))
+    except (OSError, subprocess.CalledProcessError):  # no git (a synced copy without .git, a source tarball)
+        return sorted(f for f in root.rglob("*.py") if not ignored_folder(f.relative_to(REPO)))
+
+
+def ignored_folder(rel: Path) -> bool:
+    """Whether rel is inside a folder .gitignore excludes: `dir/`, `/dir/` and `/a/**/name/` patterns (enough for this
+    repo's; what git would say when it's there)."""
+    parts = rel.parts
+    for line in (REPO / ".gitignore").read_text(encoding="utf-8").splitlines():
+        pat = line.strip()
+        if not pat.endswith("/") or pat.startswith(("#", "!")):
+            continue
+        pat = pat.strip("/")
+        if "**/" in pat:
+            prefix, name = pat.split("**/", 1)
+            pre = tuple(Path(prefix).parts)
+            if parts[:len(pre)] == pre and name in parts[len(pre):-1]:
+                return True
+        elif "/" not in pat and "*" not in pat:  # a bare name: that folder anywhere
+            if pat in parts[:-1]:
+                return True
+        elif parts[:len(Path(pat).parts)] == Path(pat).parts:
+            return True
+    return False
 
 
 def src_files():
