@@ -23,7 +23,7 @@ from pathlib import Path
 
 from kanta import config
 from kanta.refs import lock as L
-from kanta.refs.sources import PATHS, SOURCES
+from kanta.refs.sources import SOURCES
 
 
 def _source_url(name, entry, opts):

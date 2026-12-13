@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-qc_portal.py
+portal.py
 A static QC portal for OMOP lab concepts: a folder of HTML pages, inline SVG charts and the reports of sp_qc.py and
-omop_ref_audit.py, to put on a shared server (no server code, no external libraries: it works offline).
+audit.py, to put on a shared server (no server code, no external libraries: it works offline).
 
-It only collects: the concepts are those you ran sp_qc.py and / or omop_ref_audit.py for (their reports in --sp-dir /
+It only collects: the concepts are those you ran sp_qc.py and / or audit.py for (their reports in --sp-dir /
 --audit-dir), with >= --min-rows rows and >= 5 people (fixed, not an option). Two stages (--stage, default both):
 
   tables  per concept, from sp_qc.py's cached rows (--cache/rows_<input name>/omop=<id>/) and the two scripts' TSVs,
@@ -44,7 +44,7 @@ Privacy (a hard condition, as in sp_qc.py): every published number covers >= 5 p
 
 Usage
 -----
-  python3 qc_portal.py [--min-rows N] [--omop ID ...] [--stage tables|site|all] [--out DIR]
+  python3 portal.py [--min-rows N] [--omop ID ...] [--stage tables|site|all] [--out DIR]
 """
 import argparse
 import html
@@ -60,13 +60,13 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sp_qc as S  # noqa: E402  (row cache, people sketches, publish_tsv)
-import omop_ref_audit as A  # noqa: E402  (concept info, verdicts)
+from kanta import privacy as P  # people sketches, gating, publish_tsv
+from kanta.qc_portal import common as C  # row cache, run folders, names
+from kanta.qc_portal import verdicts as V  # the audit's verdicts and concept info
 
 MIN_N = 5  # fixed: every published number covers >= 5 people
-BELOW = S.BELOW
-S.MIN_N = MIN_N
+BELOW = P.BELOW
+P.MIN_N = MIN_N
 VERSION = "p26"  # p26: reference limits rounded to significant digits (tiny harmonized ones were 0); p25: composition cells pooled in a fixed order (shared with the LOINC group pages); p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram; p22: heaped bars sized to their position; p23: small end clusters noted, not drawn; p24: names without the kanta package
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
@@ -116,11 +116,11 @@ class Progress:
 
 
 def npeople(sketches):
-    return len(S.pset(sketches))
+    return len(P.pset(sketches))
 
 
 # ---------------------------------------------------------------------------
-# Which concepts: whatever sp_qc.py / omop_ref_audit.py were run for
+# Which concepts: whatever sp_qc.py / audit.py were run for
 # ---------------------------------------------------------------------------
 
 def report_files(omop, args):
@@ -162,12 +162,12 @@ def safe_median_bin(d):
     if d.empty:
         return None
     med = wmedian(d["b"], d["n"])
-    safe = S.safe_bins(d[["b", "p"]])
+    safe = P.safe_bins(d[["b", "p"]])
     return med if safe is not None and safe[0] <= med <= safe[1] else None
 
 
 def fmt_lim(lo, hi):
-    f = A.fmt
+    f = V.fmt
     if pd.notna(lo) and pd.notna(hi):
         return f"{f(lo)}–{f(hi)}"
     return f"<{f(hi)}" if pd.notna(hi) else (f">{f(lo)}" if pd.notna(lo) else "")
@@ -175,7 +175,7 @@ def fmt_lim(lo, hi):
 
 def share(k, pk, c, pc):
     """k / (k + c) in %, when the part and the rest are each none or >= MIN_N people; else None."""
-    if k + c == 0 or not S.share_ok(k, pk, c, pc):
+    if k + c == 0 or not P.share_ok(k, pk, c, pc):
         return None
     return 100.0 * k / (k + c)
 
@@ -189,8 +189,8 @@ def audit_info(omop, files):
     if g is not None:
         d = pd.read_csv(g, sep="\t", dtype=str, keep_default_na=False)
         d["n"] = pd.to_numeric(d["n"], errors="coerce")
-        d = d[d["n"].notna() & (d["verdict"] != A.NO_VALUE)]
-        d["fl"] = d["verdict"].isin(A.FLAGGED)
+        d = d[d["n"].notna() & (d["verdict"] != V.NO_VALUE)]
+        d["fl"] = d["verdict"].isin(V.FLAGGED)
         for k, x in d.groupby(CELL):
             cell[k] = 100 * x.loc[x["fl"], "n"].sum() / x["n"].sum()
         if d["n"].sum():
@@ -224,17 +224,17 @@ Q_COLS = [f"q{int(round(x * 100)):02d}" for x in QS]
 
 
 def gated_quantiles(d, qs=QS):
-    """Quantiles of binned values d (b in S.BIN log10 units, n, p sketches) as harmonized values, each kept between the
-    lowest and highest bins with >= MIN_N people beyond them (S.safe_bins, as the labs' boxes); None when d covers
+    """Quantiles of binned values d (b in C.BIN log10 units, n, p sketches) as harmonized values, each kept between the
+    lowest and highest bins with >= MIN_N people beyond them (P.safe_bins, as the labs' boxes); None when d covers
     fewer than MIN_N people. A dict q05 ... q95."""
     if d is None or d.empty:
         return None
-    sb = S.safe_bins(d[["b", "n", "p"]])
+    sb = P.safe_bins(d[["b", "n", "p"]])
     if sb is None:
         return None
-    lo, hi = 10 ** (sb[0] * S.BIN), 10 ** (sb[1] * S.BIN)
-    b = d["b"].to_numpy() * S.BIN
-    return {f"q{int(round(x * 100)):02d}": min(max(10 ** S.wq_hist(b, d["n"], x), lo), hi) for x in qs}
+    lo, hi = 10 ** (sb[0] * C.BIN), 10 ** (sb[1] * C.BIN)
+    b = d["b"].to_numpy() * C.BIN
+    return {f"q{int(round(x * 100)):02d}": min(max(10 ** C.wq_hist(b, d["n"], x), lo), hi) for x in qs}
 
 
 HIST_BIN = 0.0005  # log10 width of the value histogram's counting bins (~0.1%: fine enough for narrow concepts, e.g. MCH)
@@ -269,32 +269,32 @@ def hist_clusters(mid, base=HIST_BIN):
 
 def value_hist(vb, n_bins=60, base=HIST_BIN):
     """The concept's histogram of harmonized values (vb: counting bins b of `base` log10 width, n, p sketches; extra key
-    columns summed over), within the bins with >= MIN_N people beyond (S.safe_bins) and the middle 99.8% of the rows
+    columns summed over), within the bins with >= MIN_N people beyond (P.safe_bins) and the middle 99.8% of the rows
     (a few gross errors pile into the edge bars). Bars of equal width, about sqrt(rows) of them (at most n_bins) over
     the value clusters (hist_clusters: a distant one, e.g. ratio values labelled %, gets bars of its own where it is):
     equal widths on the log scale, or, where the values are heaped (whole %, whole mmol/l), whole steps on the linear
     scale centred on the reported values, so every bar holds the same number of them and no comb of full and empty bars
-    appears. Then pooled with their neighbours until each bar covers >= MIN_N people (S.pool_adjacent, clip). lo / hi
+    appears. Then pooled with their neighbours until each bar covers >= MIN_N people (P.pool_adjacent, clip). lo / hi
     (harmonized values) and share (% of the rows). Shares only. Empty when too few people."""
     cols = ["lo", "hi", "share"]
     if vb.empty:
         return pd.DataFrame(columns=cols)
     c = vb.groupby("b", as_index=False)["n"].sum().sort_values("b", ignore_index=True)
-    c["p"] = S.merge_sketch(vb, ["b"]).reindex(c["b"]).to_numpy()
-    sb = S.safe_bins(c)
+    c["p"] = P.merge_sketch(vb, ["b"]).reindex(c["b"]).to_numpy()
+    sb = P.safe_bins(c)
     if sb is None:
         return pd.DataFrame(columns=cols)
-    b_lo = max(sb[0], int(S.wq_hist(c["b"], c["n"], 0.001)))  # the middle 99.8%, within the safe bins
-    b_hi = min(sb[1], int(S.wq_hist(c["b"], c["n"], 0.999)))
+    b_lo = max(sb[0], int(C.wq_hist(c["b"], c["n"], 0.001)))  # the middle 99.8%, within the safe bins
+    b_hi = min(sb[1], int(C.wq_hist(c["b"], c["n"], 0.999)))
     if b_hi < b_lo:
         b_lo, b_hi = sb
     c = c.assign(b=c["b"].clip(b_lo, b_hi))  # the tails into the edge bars
-    c = c.groupby("b", as_index=False).agg(n=("n", "sum"), p=("p", lambda s: sorted({int(x) for v in s if S.has_ids(v)
-                                                                                       for x in v})[:S.SKETCH]))
+    c = c.groupby("b", as_index=False).agg(n=("n", "sum"), p=("p", lambda s: sorted({int(x) for v in s if P.has_ids(v)
+                                                                                       for x in v})[:P.SKETCH]))
     clusters = hist_clusters(c, base)
     # log10 width covered by values: the clusters' spans within the middle 99% of the rows (what the chart draws: a
     # thin tail or a small distant cluster is noted, not drawn, so it must not make the drawn bars coarse)
-    q_lo, q_hi = S.wq_hist(c["b"], c["n"], 0.005), S.wq_hist(c["b"], c["n"], 0.995)
+    q_lo, q_hi = C.wq_hist(c["b"], c["n"], 0.005), C.wq_hist(c["b"], c["n"], 0.995)
     span = sum(max(0, min(cb[-1] + 1, q_hi) - max(cb[0], q_lo)) for cb, _ in clusters) * base
     if span <= 0:
         span = sum((cb[-1] - cb[0] + 1) for cb, _ in clusters) * base
@@ -332,12 +332,12 @@ def value_hist(vb, n_bins=60, base=HIST_BIN):
     for i, (cb, _) in enumerate(clusters):
         c.loc[(c["b"] >= cb[0]) & (c["b"] <= cb[-1]), "cl"] = i
     cells = c.groupby(["cl", "rb"], as_index=False)["n"].sum()
-    cells["p"] = S.merge_sketch(c, ["cl", "rb"]).reindex(pd.MultiIndex.from_frame(cells[["cl", "rb"]])).to_numpy()
+    cells["p"] = P.merge_sketch(c, ["cl", "rb"]).reindex(pd.MultiIndex.from_frame(cells[["cl", "rb"]])).to_numpy()
     # pooled within each cluster, so no bar spans the gap between two; a cluster of fewer than MIN_N people is counted in
     # the nearest cluster's edge bar without widening it (as pool_adjacent's clip does with the extreme tails)
     parts, orphan = [], []
     for i in sorted(cells["cl"].unique()):
-        pools = S.pool_adjacent(cells[cells["cl"] == i], "rb", clip=True)
+        pools = P.pool_adjacent(cells[cells["cl"] == i], "rb", clip=True)
         if pools.empty:
             orphan.append((i, int(cells.loc[cells["cl"] == i, "n"].sum())))
         else:
@@ -357,7 +357,7 @@ def value_hist(vb, n_bins=60, base=HIST_BIN):
 
 def age_hist(ag, width=5):
     """Age at test (ag: 1-year bins b, n, p sketches) in `width`-year bins, pooled with their neighbours until each covers
-    >= MIN_N people; the outer edges move in to where >= MIN_N people lie beyond (S.pool_adjacent, clip), so the
+    >= MIN_N people; the outer edges move in to where >= MIN_N people lie beyond (P.pool_adjacent, clip), so the
     youngest and oldest bars hold the tails. age_from / age_to (years, inclusive) and share (% of the rows). Shares
     only; empty when too few people."""
     cols = ["age_from", "age_to", "share"]
@@ -365,8 +365,8 @@ def age_hist(ag, width=5):
         return pd.DataFrame(columns=cols)
     a = ag.assign(b5=(ag["b"].clip(lower=0) // width).astype(int))
     cells = a.groupby("b5", as_index=False)["n"].sum()
-    cells["p"] = S.merge_sketch(a, ["b5"]).reindex(cells["b5"]).to_numpy()
-    pools = S.pool_adjacent(cells, "b5", clip=True)
+    cells["p"] = P.merge_sketch(a, ["b5"]).reindex(cells["b5"]).to_numpy()
+    pools = P.pool_adjacent(cells, "b5", clip=True)
     if pools.empty:
         return pd.DataFrame(columns=cols)
     return pd.DataFrame({"age_from": (pools["lo"] * width).astype(int), "age_to": (pools["hi"] * width + width - 1).astype(int),
@@ -401,7 +401,7 @@ def pool_years(yr):
     undated rows on their own when they are a big enough group, else in the largest pool (so the years always add up
     to the total)."""
     dated, undated = yr[yr["year"].notna()], yr[yr["year"].isna()]
-    pools = S.pool_adjacent(dated, "year")
+    pools = P.pool_adjacent(dated, "year")
     if pools.empty:
         pools = pd.DataFrame([{"lo": dated["year"].min(), "hi": dated["year"].max(), "n": int(dated["n"].sum())}])
     pools["note"] = ""
@@ -442,15 +442,15 @@ def outcome_tables(omop, args, files, ids):
         if "outcome_values" in out:  # shares only (the totals could be set against the locations table)
             out["outcome_values"] = out["outcome_values"].drop(columns="rows")
         if "test_locations" in out:
-            out["test_locations"] = A.test_locations_wide(out["test_locations"])
+            out["test_locations"] = V.test_locations_wide(out["test_locations"])
         if "test_outcomes" in out:  # TEST_OUTCOME: shares only, hidden ones as BELOW_THRESHOLD
-            out["test_outcomes"] = A.outcomes_wide(out["test_outcomes"])
+            out["test_outcomes"] = V.outcomes_wide(out["test_outcomes"])
         if "outcome_classes" in out:
             oc = out["outcome_classes"]
             out["outcome_classes"] = pd.DataFrame({"outcome": oc["cls"], "pct": [
                 round(float(x), 2) if ok else BELOW for x, ok in zip(oc["pct"], oc["ok"])]})
         if "location_outcomes" in out:
-            out["location_outcomes"] = A.outcomes_wide(out["location_outcomes"], "loc").rename(columns={"loc": "location"})
+            out["location_outcomes"] = V.outcomes_wide(out["location_outcomes"], "loc").rename(columns={"loc": "location"})
     spl = next((p for k, p in files if k == "sp" and p.name == f"sp_qc_{omop}_locations.tsv"), None)
     if spl is not None:
         out["sp_locations"] = add_lab_share(omop, args, relabel(pd.read_csv(spl, sep="\t", dtype=str,
@@ -463,7 +463,7 @@ def add_lab_share(omop, args, spl, ids):
     from sp_qc's cached outcomes_sp_year.parquet: a lab's rows over its years with >= MIN_N people, as % of the same
     over the labs listed (the labs sp_qc publishes, >= MIN_N people). A share, no counts."""
     root = args.cache / f"rows_{Path(args.input).stem}"
-    path = root / S.OUTCOMES_SP
+    path = root / C.OUTCOMES_SP
     spl = spl.copy()
     spl["pct_of_concept"] = ""
     if not path.exists() or ids is None or not len(ids):
@@ -473,11 +473,11 @@ def add_lab_share(omop, args, spl, ids):
     if d.empty:
         return spl
     ly = d.groupby(["k_sp", "year"], as_index=False)["n"].sum()
-    ly["p"] = S.merge_sketch(d, ["k_sp", "year"]).reindex(pd.MultiIndex.from_frame(ly[["k_sp", "year"]])).to_numpy()
+    ly["p"] = P.merge_sketch(d, ["k_sp", "year"]).reindex(pd.MultiIndex.from_frame(ly[["k_sp", "year"]])).to_numpy()
     ly = ly[[npeople([x]) >= MIN_N for x in ly["p"]]]  # the lab-years sp_qc publishes
     label_of = dict(zip(ids["k_sp"], ids["label"]))
     per = ly.groupby("k_sp")["n"].sum()
-    per.index = [label_of.get(k, S.Labels().sp(k)) for k in per.index]
+    per.index = [label_of.get(k, C.Labels().sp(k)) for k in per.index]
     listed = spl[(spl["year"].astype(str) == "all") & (spl["sp"] != "all labs")]["sp"]
     per = per[per.index.isin(set(listed))]
     if per.sum() > 0:
@@ -509,19 +509,19 @@ def outcome_only_tables(omop, args, files, ids, everyone, con):
         return None
     root = args.cache / f"rows_{Path(args.input).stem}"
     years = pd.DataFrame(columns=["year_from", "year_to", "rows", "note"])
-    ys = root / S.OUTCOMES_SP
+    ys = root / C.OUTCOMES_SP
     if ys.exists():
-        d = S.location_data(omop, ys, con)
+        d = C.location_data(omop, ys, con)
         if len(d):
             yr = d.groupby("year", as_index=False, dropna=False)["n"].sum()
-            yr["p"] = S.merge_sketch(d.assign(year=d["year"].fillna(-1)), ["year"]).reindex(
+            yr["p"] = P.merge_sketch(d.assign(year=d["year"].fillna(-1)), ["year"]).reindex(
                 yr["year"].fillna(-1)).to_numpy()
             years = pool_years(yr)
     tl = out.get("test_locations", pd.DataFrame(columns=["test"]))
     comp = pd.DataFrame({"test": tl["test"], "unit": "", "h_unit": "", "only": "outcomes"})
     spl = out.get("sp_locations")
     labs = int(((spl["year"] == "all") & (spl["sp"] != "all labs")).sum()) if spl is not None else 0
-    name, quantity, target = A.concept_info(omop, args.harmonisation_table)
+    name, quantity, target = V.concept_info(omop, args.harmonisation_table)
     kinds = sp_info(omop, files)
     dated = years[years["year_from"].notna()]
     summary = pd.DataFrame([{
@@ -545,17 +545,17 @@ def gate_cells_comp(cells):
     cells = cells.fillna({"people": 0}).sort_values(["n", "test", "unit", "h_unit"], ascending=[False, True, True, True],
                                                     kind="mergesort", ignore_index=True)
     ok = np.array(cells["people"] >= MIN_N, dtype=bool)
-    cells["shown"] = S.suppress_group(cells[["n", "p"]], ok)
+    cells["shown"] = P.suppress_group(cells[["n", "p"]], ok)
     return cells
 
 
 def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
     """The gated tables of one concept, or None when it covers fewer than MIN_N people / --min-rows rows (every row:
     with a value or not). everyone: (rows, people) over every row (sp_qc's omop_people.parquet), or None."""
-    R = f"read_parquet({S.sql_str(str(part / '*.parquet'))})"
+    R = f"read_parquet({C.sql_str(str(part / '*.parquet'))})"
     X = "coalesce(test, 'NA') test, coalesce(unit, 'NA') unit, coalesce(h_unit, 'NA') h_unit"
     q = lambda sql: con.sql(sql).df()  # noqa: E731
-    sk = lambda keys, src: q(S.sketch_sql(keys, src))  # noqa: E731
+    sk = lambda keys, src: q(P.sketch_sql(keys, src))  # noqa: E731
     pp = q(f"select n, count(*) people from (select f, count(*) n from {R} where f is not null group by f) "
            f"group by n order by n")
     people = int(pp["people"].sum())
@@ -571,17 +571,17 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
            f"group by all")
     cells = gate_cells_comp(cells.merge(cp, on=CELL, how="left"))
     ref = sk(CELL + ["has_ref"], f"(select {X}, (ref_low is not null or ref_high is not null) has_ref, f from {R})")
-    rmode = sk(CELL + ["lo", "hi"], f"(select {X}, {S.sig_round('ref_low', 4)} lo, {S.sig_round('ref_high', 4)} hi, f from {R} "
+    rmode = sk(CELL + ["lo", "hi"], f"(select {X}, {P.sig_round('ref_low', 4)} lo, {P.sig_round('ref_high', 4)} hi, f from {R} "
                                     f"where ref_low is not null or ref_high is not null)")
-    ab = ", ".join(S.sql_str(x) for x in ABNORMAL)
+    ab = ", ".join(C.sql_str(x) for x in ABNORMAL)
     oc = sk(CELL + ["ab"], f"(select {X}, upper(outcome) in ({ab}) ab, f from {R} where outcome is not null)")
     vb = sk(CELL + ["b"], f"(select {X}, round(log10(v) / 0.01)::int b, f from {R} where v > 0)")
     # values by TEST_OUTCOME class (H / L / N / A with HH / LL / AA merged in, other, NA: none), log bins with sketches
-    vo = sk(["oc", "b"], f"(select {OC_SQL} oc, round(log10(v) / {S.BIN})::int b, f from {R} where v > 0)")
+    vo = sk(["oc", "b"], f"(select {OC_SQL} oc, round(log10(v) / {C.BIN})::int b, f from {R} where v > 0)")
     # the concept's histogram: finer bins than vb (narrow concepts span only a few 0.01-log10 bins)
     vf = sk(["b"], f"(select round(log10(v) / {HIST_BIN})::int b, f from {R} where v > 0)")
     # the concept's most common reference range on the harmonized scale (each limit x the row's harmonization factor)
-    hr = sk(["lo", "hi"], f"(select {S.sig_round('ref_low * v / v_raw', 4)} lo, {S.sig_round('ref_high * v / v_raw', 4)} hi, f from "
+    hr = sk(["lo", "hi"], f"(select {P.sig_round('ref_low * v / v_raw', 4)} lo, {P.sig_round('ref_high * v / v_raw', 4)} hi, f from "
                           f"{R} where v > 0 and v_raw > 0 and (ref_low is not null or ref_high is not null))")
     a_cell, a_tests, a_flagged = audit_info(omop, files)
     out = []
@@ -597,7 +597,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
         y, n_ = o[o["ab"]], o[~o["ab"]]
         hl = share(y["n"].sum(), npeople(y["p"]), n_["n"].sum(), npeople(n_["p"])) if len(o) else None
         mb = safe_median_bin(sel(vb))
-        cq = gated_quantiles(sel(vb)) or {}  # vb bins are 0.01 log10 = S.BIN
+        cq = gated_quantiles(sel(vb)) or {}  # vb bins are 0.01 log10 = C.BIN
         d = a_tests.get(c.test)
         out.append({"test": c.test, "unit": c.unit, "h_unit": c.h_unit, "people": int(c.people), "rows": int(c.n),
                     "pct_rows": 100 * c.n / rows, "median": 10 ** (mb * 0.01) if mb is not None else None,
@@ -615,7 +615,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
 
     # --- the concept's value distribution: its bins over all cells (the histogram and its quantiles)
     vbc = vb.groupby("b", as_index=False)["n"].sum()
-    vbc["p"] = S.merge_sketch(vb, ["b"]).reindex(vbc["b"]).to_numpy()
+    vbc["p"] = P.merge_sketch(vb, ["b"]).reindex(vbc["b"]).to_numpy()
 
     # --- years: adjacent years pooled until each covers >= MIN_N people (pool_years)
     years = pool_years(sk(["year"], f"(select year, f from {R})"))
@@ -639,7 +639,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
                  f"null group by all) group by sp having count(*) >= {MIN_N})")["n"].iloc[0])
     shown_c = comp[comp["people"].notna()]
     hu = shown_c.groupby("h_unit")["rows"].sum()
-    name, quantity, target = A.concept_info(omop, args.harmonisation_table)
+    name, quantity, target = V.concept_info(omop, args.harmonisation_table)
     kinds = sp_info(omop, files)
     dated_years = years[years["year_from"].notna()]
     summary = pd.DataFrame([{
@@ -719,13 +719,13 @@ def gate_cells(c):
 
 def org_cells(d):
     c = d.groupby("org", as_index=False)["n"].sum()
-    c["p"] = S.merge_sketch(d, ["org"]).reindex(c["org"]).to_numpy()
+    c["p"] = P.merge_sketch(d, ["org"]).reindex(c["org"]).to_numpy()
     return c
 
 
 def region_table(con, root, labels, labs, sps, pop_file):
     """Per maakunta: the summed share of all results of the service providers whose region it is, and its population
-    (Statistics Finland, scripts/sote/data/maakunta_population.tsv). Percentages and official numbers only."""
+    (Statistics Finland, data/maakunta_population.tsv). Percentages and official numbers only."""
     cols = ["region", "results_pct", "population", "pop_year"]
     reg = labs[labs["region"].astype(str) != ""]
     if reg.empty:
@@ -748,10 +748,10 @@ def lab_tables(args, con):
     No row counts: shares and people only, so nothing can be summed against sp_qc's lab-year rows. Returns the private
     id table (k_sp, lab_id, label, n), kept in labs/ids.parquet and never published."""
     rargs = argparse.Namespace(input=args.input, cache=args.cache, force=False, extract_batch=40)
-    oy, pp = S.sp_composition(rargs, con)
+    oy, pp = C.sp_composition(rargs, con)
     root = args.cache / f"rows_{Path(args.input).stem}"
     ldir = args.tables / "labs"
-    srcs = [root / "sp_org_year.parquet", root / "sp_people.parquet", root / S.SP_ORGS]
+    srcs = [root / "sp_org_year.parquet", root / "sp_people.parquet", root / C.SP_ORGS]
     if args.sp_names:
         srcs.append(args.sp_names)
     srcs.append(args.population)
@@ -761,7 +761,7 @@ def lab_tables(args, con):
             json.loads(meta_p.read_text()).get("want") == want:
         log(f"Labs: cached ({ldir})")
         return pd.read_parquet(ldir / "ids.parquet")
-    labels = S.load_labels(argparse.Namespace(sp_names=args.sp_names, org_map=S.ORG_MAP), root)
+    labels = C.load_labels(argparse.Namespace(sp_names=args.sp_names, org_map=C.ORG_MAP), root)
     oy = oy[oy["k_sp"].notna()].copy()
     oy["org"] = oy["org"].fillna(NONE_ORG).astype(str).str.replace("_", " ")
     people = pp.set_index("k_sp")["people"]
@@ -828,7 +828,7 @@ def lab_tables(args, con):
         orgs += [{"lab_id": lid, "org": r.org, "pct": 100 * r.n / base} for r in shown.itertuples()]
         if other:
             orgs.append({"lab_id": lid, "org": OTHER_ORG, "pct": 100 * other / base})
-        code = S.ORG_CODE.match(str(sp))
+        code = C.ORG_CODE.match(str(sp))
         named = (labels.code.get(code.group(1)) if code else None) or labels.org.get(sp)
         n_named = int(shown.loc[shown["org"] == named, "n"].sum()) if named else 0
         n_none = int(shown.loc[shown["org"] == NONE_ORG, "n"].sum())
@@ -871,13 +871,13 @@ def lab_tables(args, con):
                      "regional_pct": round(100 * reg[2], 1) if region else None})
         ids.append({"k_sp": sp, "lab_id": lid, "label": label, "n": n, "region": labels.region_name(sp) or ""})
     ldir.mkdir(parents=True, exist_ok=True)
-    S.publish_tsv(pd.DataFrame(labs), ldir / "labs.tsv", count_cols=COUNTS)
-    S.publish_tsv(pd.DataFrame(orgs, columns=["lab_id", "org", "pct"]), ldir / "lab_orgs.tsv", count_cols=COUNTS)
-    S.publish_tsv(pd.DataFrame(years, columns=["lab_id", "year_from", "year_to", "org", "share", "pct_of_lab"]),
+    P.publish_tsv(pd.DataFrame(labs), ldir / "labs.tsv", count_cols=COUNTS)
+    P.publish_tsv(pd.DataFrame(orgs, columns=["lab_id", "org", "pct"]), ldir / "lab_orgs.tsv", count_cols=COUNTS)
+    P.publish_tsv(pd.DataFrame(years, columns=["lab_id", "year_from", "year_to", "org", "share", "pct_of_lab"]),
                   ldir / "lab_years.tsv", count_cols=COUNTS)
     ids = pd.DataFrame(ids, columns=["k_sp", "lab_id", "label", "n", "region"])
     ids.to_parquet(ldir / "ids.parquet", index=False)
-    S.publish_tsv(region_table(con, root, labels, pd.DataFrame(labs), list(n_sp.index), args.population),
+    P.publish_tsv(region_table(con, root, labels, pd.DataFrame(labs), list(n_sp.index), args.population),
                   ldir / "regions.tsv", count_cols=COUNTS)
     meta_p.write_text(json.dumps({"want": want}, indent=1) + "\n")
     log(f"Labs: {len(labs)} lab(s) of >= {MIN_N} people -> {ldir}")
@@ -962,18 +962,18 @@ def lab_values(omop, args, ids, labels, min_rows=100):
             continue
         v = pd.read_parquet(p)
         nat = v.groupby("b", as_index=False)["n"].sum()
-        med = 10 ** S.wq_hist(nat["b"].to_numpy() * S.BIN, nat["n"], 0.5)
+        med = 10 ** C.wq_hist(nat["b"].to_numpy() * C.BIN, nat["n"], 0.5)
         out.append({"run": run, "label": "national", "median": med})
         by = dict(tuple(v.groupby("k_sp")))
         for lab in labels:
             d = by.get(k_of.get(lab))
             if d is None or d["n"].sum() < min_rows:
                 continue
-            sb = S.safe_bins(d)
+            sb = P.safe_bins(d)
             if sb is None:
                 continue
-            lo, hi = 10 ** (sb[0] * S.BIN), 10 ** (sb[1] * S.BIN)
-            q = {f"q{int(round(x * 100)):02d}": min(max(10 ** S.wq_hist(d["b"].to_numpy() * S.BIN, d["n"], x), lo), hi)
+            lo, hi = 10 ** (sb[0] * C.BIN), 10 ** (sb[1] * C.BIN)
+            q = {f"q{int(round(x * 100)):02d}": min(max(10 ** C.wq_hist(d["b"].to_numpy() * C.BIN, d["n"], x), lo), hi)
                  / med for x in (0.05, 0.25, 0.5, 0.75, 0.95)}
             out.append({"run": run, "label": lab, **q})
     return pd.DataFrame(out, columns=["run", "label", "median", "q05", "q25", "q50", "q75", "q95"])
@@ -994,11 +994,11 @@ def lab_limits(omop, args, ids, labels):
         d = r[r[col].notna()]
         if d.empty:
             continue
-        nat = S.group_mode_p(d, ["sx"], col)
+        nat = C.group_mode_p(d, ["sx"], col)
         nat = nat[nat["P_mode"] >= MIN_N]
         out += [{"label": "national", "year": None, "sex": "F" if str(x.sx) == "0" else "M", "limit": lim,
                  "value": x.mode, "share": x.mode_share} for x in nat.itertuples()]
-        m = S.group_mode_p(d[d["k_sp"].isin(lab_of)], ["k_sp", "year", "sx"], col)
+        m = C.group_mode_p(d[d["k_sp"].isin(lab_of)], ["k_sp", "year", "sx"], col)
         m = m[m["P_mode"] >= MIN_N]
         out += [{"label": lab_of[x.k_sp], "year": int(x.year), "sex": "F" if str(x.sx) == "0" else "M", "limit": lim,
                  "value": x.mode, "share": x.mode_share} for x in m.itertuples()]
@@ -1035,16 +1035,16 @@ def _table_job(omop):
     only = not part.is_dir()  # no rows with a value: the where-the-results-are part only (e.g. a pos / neg test)
     if only and not (args.cache / "audit" / f"omop={omop}" / "outcomes.json").exists() and not any(
             p.name == f"sp_qc_{omop}_locations.tsv" for _, p in files):
-        return omop, f"no cached rows in {root} (run sp_qc.py or omop_ref_audit.py with --omop {omop})"
+        return omop, f"no cached rows in {root} (run sp_qc.py or audit.py with --omop {omop})"
     tdir = args.tables / f"omop_{omop}"
-    want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": None if only else S.part_mtime(part),
+    want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": None if only else C.part_mtime(part),
             "everyone": everyone.get(omop),
             "input": str(Path(args.input).resolve()), "labs_mtime": labs_mtime,
             "harmonisation_table": (lambda t: [str(t.resolve()), t.stat().st_mtime] if t.exists() else str(t))(
-                Path(args.harmonisation_table or S.HARMONISATION_TABLE)),
+                Path(args.harmonisation_table or C.HARMONISATION_TABLE)),
             "aux": {str(p): p.stat().st_mtime for p in [args.cache / "audit" / f"omop={omop}" / "tables.json",
                                                          args.cache / "audit" / f"omop={omop}" / "outcomes.json",
-                                                         root / S.OUTCOMES_SP] +
+                                                         root / C.OUTCOMES_SP] +
                     [args.cache / f"omop={omop}{x}" / "vals.parquet" for x in ("", "_uln", "_lln")] +
                     [args.cache / f"omop={omop}" / "rng.parquet"] if p.exists()},
             "files": {str(p): p.stat().st_mtime for _, p in files}}
@@ -1065,7 +1065,7 @@ def _table_job(omop):
         if isinstance(df, dict):  # figure parameters (no counts)
             (tdir / f"{name}.json").write_text(json.dumps(df, default=float) + "\n")
         else:
-            S.publish_tsv(df, tdir / f"{name}.tsv", count_cols=COUNTS)
+            P.publish_tsv(df, tdir / f"{name}.tsv", count_cols=COUNTS)
     meta_p.write_text(json.dumps({"want": want, "files": [[k, str(p)] for k, p in files],
                                   "release": Path(args.input).stem,
                                   "built": time.strftime("%Y-%m-%d %H:%M")}, indent=1) + "\n")
@@ -1080,13 +1080,13 @@ def stage_tables(args):
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
     con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{S.spill_dir(args.cache, 'portal')}'")
+    con.sql(f"set temp_directory = '{C.spill_dir(args.cache, 'portal')}'")
     con.sql("set preserve_insertion_order = false")
     root = args.cache / f"rows_{Path(args.input).stem}"
     ids = lab_tables(args, con)
     labs_mtime = (args.tables / "labs" / "meta.json").stat().st_mtime
     kept, dropped = [], {}
-    pp_p = root / S.OMOP_PEOPLE  # rows and exact people per OMOP over every row (private: never published as such)
+    pp_p = root / C.OMOP_PEOPLE  # rows and exact people per OMOP over every row (private: never published as such)
     everyone = ({str(r.omop): (int(r.rows), int(r.people)) for r in pd.read_parquet(pp_p).itertuples()}
                 if pp_p.exists() else {})
     # the concepts, --table-workers at a time (forked processes, each with its own duckdb connection and 1 / N of the
@@ -1150,7 +1150,7 @@ def pool_members(cells, key):
         cur = cur or {"keys": [], "ids": {}, "n": {}}
         cur["keys"].append(k)
         for o, n, p in by[k]:
-            cur["ids"].setdefault(o, set()).update(S.pset([p]))
+            cur["ids"].setdefault(o, set()).update(P.pset([p]))
             cur["n"][o] = cur["n"].get(o, 0) + n
         if ok(cur):
             pools.append(cur)
@@ -1210,11 +1210,11 @@ def group_tables(gid, gname, members, nested, con, args, root):
       value_hist   each member's histogram of values (value_hist on its rows: the bars and shares of its own page)
     The members table also carries each member's where-the-results-are and outcome-class shares (member_outcomes:
     the audit's gated tables, as on its own page)."""
-    R = "(" + " union all ".join(f"select '{o}' o, * from read_parquet({S.sql_str(str(root / f'omop={o}' / '*.parquet'))})"
+    R = "(" + " union all ".join(f"select '{o}' o, * from read_parquet({C.sql_str(str(root / f'omop={o}' / '*.parquet'))})"
                                  for o in members) + ")"
     X = "coalesce(test, 'NA') test, coalesce(unit, 'NA') unit, coalesce(h_unit, 'NA') h_unit"
     q = lambda sql: con.sql(sql).df()  # noqa: E731
-    sk = lambda keys, src: q(S.sketch_sql(keys, src))  # noqa: E731
+    sk = lambda keys, src: q(P.sketch_sql(keys, src))  # noqa: E731
     # people: one row per person with the members they're in (a bit each), then people per combination
     bit = "case o " + " ".join(f"when '{o}' then {1 << i}" for i, o in enumerate(members)) + " end"
     mk = q(f"select mask, count(*) people from (select f, bit_or(m) mask from (select f, ({bit})::bigint m from {R} "
@@ -1248,7 +1248,7 @@ def group_tables(gid, gname, members, nested, con, args, root):
 
     # members: rows, shares of the group's rows, value quantiles (the same bins and gating as the concept pages)
     mrows = sk(["o"], f"(select o, f from {R})").set_index("o")
-    vb = sk(["o", "b"], f"(select o, round(log10(v) / {S.BIN})::int b, f from {R} where v > 0)")
+    vb = sk(["o", "b"], f"(select o, round(log10(v) / {C.BIN})::int b, f from {R} where v > 0)")
     total = int(mrows["n"].sum())
     mem = []
     for o in members:
@@ -1290,13 +1290,13 @@ def group_tables(gid, gname, members, nested, con, args, root):
 
 
 def group_stage(args, con, root):
-    """The concepts' LOINC groups (S.omop_groups: from the run's rows) into --tables/groups/: group_map.tsv (published
+    """The concepts' LOINC groups (C.omop_groups: from the run's rows) into --tables/groups/: group_map.tsv (published
     concept -> group id, name), groups.tsv (each group's published members; paged: with a page) and a folder of
     tables per group of >= 2 published concepts with rows (cached on its members' rows and this code's VERSION)."""
     gdir = args.tables / GROUPS
     gdir.mkdir(parents=True, exist_ok=True)
     pub = published_concepts(args)
-    gm = S.omop_groups(args, con)
+    gm = C.omop_groups(args, con)
     gm = gm.assign(omop=gm["omop"].astype(str))
     gm = gm[gm["omop"].isin(pub)].sort_values(["grp", "n"], ascending=[True, False])
     gm[["omop", "grp", "grp_name"]].to_csv(gdir / "group_map.tsv", sep="\t", index=False)  # ids and names only
@@ -1313,7 +1313,7 @@ def group_stage(args, con, root):
                   if g2 != g and set(m2) < set(m)]  # published groups inside this one (equal sets publish equal numbers)
         tdir = gdir / g
         want = {"version": VERSION, "group_version": GROUP_VERSION, "members": m, "nested": sorted(nested), "name": names.get(g),
-                "rows": {o: S.part_mtime(root / f"omop={o}") for o in m},
+                "rows": {o: C.part_mtime(root / f"omop={o}") for o in m},
                 "input": str(Path(args.input).resolve())}
         meta_p = tdir / "meta.json"
         if meta_p.exists() and not args.force and json.loads(meta_p.read_text()).get("want") == want:
@@ -1325,7 +1325,7 @@ def group_stage(args, con, root):
         for p in tdir.glob("*.tsv"):
             p.unlink()
         for n, df in t.items():
-            S.publish_tsv(df, tdir / f"{n}.tsv", count_cols=COUNTS)
+            P.publish_tsv(df, tdir / f"{n}.tsv", count_cols=COUNTS)
         paged.append(g)
         meta_p.write_text(json.dumps({"want": want, "paged": True,
                                       "built": time.strftime("%Y-%m-%d %H:%M")}, indent=1) + "\n")
@@ -2544,11 +2544,11 @@ def location_outcome_bars(loc, lco):
     without a number are in no location's share). From the audit's gated tables."""
     # a pooled pattern "other (with a number)" is all numbers; "other (no number)" can be any of the rest: left out
     loc = loc.assign(cls=loc["pattern"].map(lambda p: "number" if str(p) == "other (with a number)" else
-                                            None if str(p) == "other (no number)" else S.loc_class(p)))
+                                            None if str(p) == "other (no number)" else C.loc_class(p)))
     size = loc.groupby("cls")["rows"].sum() / loc["rows"].sum() * 100
     by = {str(r["location"]): r for r in lco.to_dict("records")}
     trs = []
-    for cls in S.LOC_CLASSES:
+    for cls in C.LOC_CLASSES:
         if cls not in by or size.get(cls, 0) <= 0:
             continue
         k = cls.replace("/", "")
@@ -2966,17 +2966,17 @@ def concept_page(s, comp, years, files, verdicts, clabs=None, paged=frozenset(),
         if verdicts is not None and len(verdicts):
             v = verdicts.assign(pct=pd.to_numeric(verdicts["rows"]) / pd.to_numeric(verdicts["rows"]).sum() * 100)
             bar = ('<div class="stack" role="img" aria-label="Verdict shares">' + "".join(
-                f'<span style="width:{r.pct:.2f}%;background:{A.VCOLOR.get(r.verdict, "#a8a69c")}" '
+                f'<span style="width:{r.pct:.2f}%;background:{V.VCOLOR.get(r.verdict, "#a8a69c")}" '
                 f'title="{E(r.verdict)}: {r.pct:.1f}%"></span>' for r in v.itertuples() if r.pct > 0.05) + "</div>"
                 '<div class="keyrow">' + "".join(
-                f'<span><i style="background:{A.VCOLOR.get(r.verdict, "#a8a69c")}"></i>{E(r.verdict)} '
+                f'<span><i style="background:{V.VCOLOR.get(r.verdict, "#a8a69c")}"></i>{E(r.verdict)} '
                 f'{r.pct:.{2 if r.pct < 1 else 1}f}%</span>' for r in v.itertuples() if r.pct > 0.05) + "</div>")
         audit = (f'<div class="card" id="audit"><h3>Units and reference ranges {sev_chip(s["audit_flagged_pct"])}</h3>'
                  f'<p>Does each row\'s value agree with its unit and its own reference range? Rows flagged by the audit, '
                  f'and the unit they probably should have had (the charts are under Units and reference ranges).</p>{bar}</div>')
     else:
         audit = (f'<div class="card" id="audit"><h3>Units and reference ranges</h3><p>The audit has not been run for this '
-                 f'concept. Run <code>omop_ref_audit.py --omop {o}</code> and rebuild the portal.</p></div>')
+                 f'concept. Run <code>audit.py --omop {o}</code> and rebuild the portal.</p></div>')
     if sp:
         kinds = [x.rsplit(" ", 1) for x in str(s["sp_flag_kinds"] or "").split(", ") if x]
         nf = int(s["sp_flags"]) if num(s["sp_flags"]) else 0
@@ -3503,7 +3503,7 @@ def labs_panel(labs, lab_conc, paged=frozenset(), regions=None):
   <p class="lead" style="margin-top:0">The service providers in this release with at least {MIN_N} people. A service provider's
   name is its top coding-system organisation, as in the Service Provider reports; when that organisation has no region of
   its own (a private company such as Fimlab, a lab serving several regions such as NordLab), its region instead, when it
-  has one. Region, as in scripts/sote: the maakunta of its organisations that have one, with that maakunta's share of
+  has one. Region, by the SP rule (kanta.sp): the maakunta of its organisations that have one, with that maakunta's share of
   them in brackets when under 100%, shown when those regional rows are at least 5% of its results with an organisation
   (Regional rows).</p>
   <div class="controls" style="margin-top:12px"><input class="search" type="search" placeholder="Search service providers, organisations…" aria-label="Search service providers" data-search="labs"><span class="count" data-count="labs"></span></div>
@@ -3658,7 +3658,7 @@ def svg_map(m, meta):
     smax = m["share"].max()
     for r in m.sort_values("share", ascending=False).itertuples():
         rad = 2 + 16 * np.sqrt(r.share / smax)
-        g.append(f'<circle cx="{X(r.bx):.1f}" cy="{Y(r.by):.1f}" r="{rad:.1f}" fill="{A.VCOLOR.get(r.verdict, "#a8a69c")}" '
+        g.append(f'<circle cx="{X(r.bx):.1f}" cy="{Y(r.by):.1f}" r="{rad:.1f}" fill="{V.VCOLOR.get(r.verdict, "#a8a69c")}" '
                  f'fill-opacity="0.85" stroke="var(--surface)" stroke-width="1"><title>{E(r.verdict)}: value '
                  f'{10 ** r.bx:.3g}× the concept median, range {10 ** r.by:.3g}× the canonical; {100 * r.share:.1f}% of '
                  f'these rows</title></circle>')
@@ -3668,8 +3668,8 @@ def svg_map(m, meta):
     g.append(f'<text x="{(X(-xl) + X(xl)) / 2:.1f}" y="{S_ - 6}" text-anchor="middle" font-size="10.5">value / concept median</text>'
              f'<text transform="translate(12,{(Y(xl) + Y(-xl)) / 2:.1f}) rotate(-90)" text-anchor="middle" font-size="10.5">'
              f'range / canonical range</text>')
-    seen = [v for v, _, _ in A.VERDICTS if v in set(m["verdict"])]
-    lg = "".join(f'<span><i style="background:{A.VCOLOR[v]};height:9px;width:9px;border-radius:50%"></i>{E(v)}</span>' for v in seen)
+    seen = [v for v, _, _ in V.VERDICTS if v in set(m["verdict"])]
+    lg = "".join(f'<span><i style="background:{V.VCOLOR[v]};height:9px;width:9px;border-radius:50%"></i>{E(v)}</span>' for v in seen)
     return (f'<svg viewBox="0 0 {S_} {S_}" role="img" aria-label="Decision map" style="max-width:560px">{"".join(g)}</svg>'
             f'<div class="lg">{lg}</div>')
 
@@ -3752,18 +3752,18 @@ def audit_section(o, d, files):
     if len(vb):
         keep = [t for t in meta.get("keep", []) if t in set(vb["test"])] + (["other"] if (vb["test"] == "other").any() else [])
         rows = [(t, dict(zip(vb.loc[vb["test"] == t, "verdict"], pd.to_numeric(vb.loc[vb["test"] == t, "rows"])))) for t in keep]
-        vcols = [v for v, _, _ in A.VERDICTS]
+        vcols = [v for v, _, _ in V.VERDICTS]
         row.append(f'<div class="chart"><h3>Verdicts per test name</h3>'
                    f'{how("The share of each test name&#39;s rows per verdict (green: fine; red, orange, yellow, purple: "
                           "flagged). A test that is mostly flagged has a systematic problem; compare with its KS D above.")}'
-                   f'{svg_stacked(rows, vcols, A.VCOLOR)}</div>')
+                   f'{svg_stacked(rows, vcols, V.VCOLOR)}</div>')
     if len(st):
         rows = [(v, dict(zip(st.loc[st["verdict"] == v, "stage"], pd.to_numeric(st.loc[st["verdict"] == v, "rows"]))))
-                for v in A.FLAGGED if (st["verdict"] == v).any()]
+                for v in V.FLAGGED if (st["verdict"] == v).any()]
         row.append(f'<div class="chart"><h3>Flagged rows: where the unit came from</h3>'
                    f'{how("For the flagged rows, the stage their unit comes from: the service provider (kept as sent), injected by "
                           "the engine (missing before), rewritten by injection, or no unit at all. Rows, shown groups only.")}'
-                   f'{svg_stacked(rows, [k for k, _ in A.STAGES], dict(A.STAGES), share=False)}</div>')
+                   f'{svg_stacked(rows, [k for k, _ in V.STAGES], dict(V.STAGES), share=False)}</div>')
     if row:
         parts.append(f'<div class="charts">{"".join(row)}</div>')
     if len(fl):
@@ -3771,7 +3771,7 @@ def audit_section(o, d, files):
         th = "".join(f'<th{" class=num" if c in ("rows", "% rows") else ""}>{E(c)}</th>' for c in cols)
         trs = "".join("<tr>" + "".join(
             (count_td(pd.to_numeric(r[c], errors="coerce")) if c == "rows" else
-             f'<td><span class="chip" style="background:{A.VCOLOR.get(r[c], "#ccc")}33">{E(r[c])}</span></td>' if c == "verdict"
+             f'<td><span class="chip" style="background:{V.VCOLOR.get(r[c], "#ccc")}33">{E(r[c])}</span></td>' if c == "verdict"
              else f'<td class="{"num" if c == "% rows" else ""}">{E(str(r[c]))}</td>') for c in cols) + "</tr>"
             for _, r in fl.iterrows())
         parts.append(f'<div><h3 class="sub">The largest flagged groups</h3>'
@@ -4107,12 +4107,12 @@ def lab_report_section(o, d, files, paged, ids_by_label, h_unit):
         f = f.sort_values("sc", ascending=False)
         trs = "".join(
             f'<tr data-text="{E((r.kind + " " + r.sp + " " + r.detail + " " + r.cause).lower())}">'
-            f'<td><span class="chip" style="background:{S.KIND_COLOR.get(r.kind, "#ccc")}33">{E(r.kind.replace("_", " "))}</span></td>'
+            f'<td><span class="chip" style="background:{C.KIND_COLOR.get(r.kind, "#ccc")}33">{E(r.kind.replace("_", " "))}</span></td>'
             f'<td>{lab_link(ids_by_label.get(r.sp, ""), r.sp, paged, "../")}</td><td class="num">{E(r.period)}</td>'
             f'<td>{E(r.values)}</td>{count_td(pd.to_numeric(r.rows, errors="coerce"))}<td class="num" data-sort="{r.sc}">{E(r.effect_x)}</td>'
             f'<td class="wrap">{E(sp_words(r.detail))}</td><td class="wrap muted">{E(sp_words(r.cause))}</td></tr>'
             for r in f.itertuples())
-        kinds = "".join(f"<li><b>{E(k.replace('_', ' '))}</b>: {E(sp_words(t))}</li>" for k, t in S.KIND_TEXT.items())
+        kinds = "".join(f"<li><b>{E(k.replace('_', ' '))}</b>: {E(sp_words(t))}</li>" for k, t in C.KIND_TEXT.items())
         parts.append(f'<div><h3 class="sub">Flags</h3>'
                      f'{how("Each flag is a service provider and a period that deviates from the national picture, most important "
                             "first, with what is seen in plain words and the likely cause (the test, unit, decimals, QC "
@@ -4145,7 +4145,7 @@ def _scan_one(p):
         if p.stat().st_size == 0:  # an empty table (no rows, no header): nothing to check
             return []
         d = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
-        return [f"{p.name}: {b}" for b in S.small_counts(d, COUNTS)]
+        return [f"{p.name}: {b}" for b in P.small_counts(d, COUNTS)]
     return [f"{p.name}: data-n={n}" for n in _DATA_N.findall(p.read_text()) if 1 <= int(n) < MIN_N]
 
 
@@ -4202,7 +4202,7 @@ def _concept_job(d):
     rep = {}  # the reports' TSVs: read for the page (never copied to the site), checked again on the way
     for k, p in files:
         rep[p.name] = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
-        if bad := S.small_counts(rep[p.name], COUNTS):
+        if bad := P.small_counts(rep[p.name], COUNTS):
             raise SystemExit(f"{p}: counts under {MIN_N}: {'; '.join(bad[:5])}")
     clabs = read_tsv(d / "labs.tsv") if (d / "labs.tsv").exists() else pd.DataFrame()
     if len(clabs) and "rows" not in clabs.columns and ids_priv is not None:  # tables from before the rows column
@@ -4243,7 +4243,7 @@ def stage_site(args, omops):
         tdirs = [d for d in tdirs if d.name.split("_")[1] in want]
     if not tdirs:
         raise SystemExit(f"No concept tables in {args.tables}: build them first (--stage tables, or the default "
-                         f"--stage all), from sp_qc.py / omop_ref_audit.py reports in {args.sp_dir} / {args.audit_dir}")
+                         f"--stage all), from sp_qc.py / audit.py reports in {args.sp_dir} / {args.audit_dir}")
     out, part = args.out, args.out.with_name(args.out.name + ".part")
     shutil.rmtree(part, ignore_errors=True)
     (part / "assets").mkdir(parents=True)
@@ -4254,7 +4254,7 @@ def stage_site(args, omops):
     fmap = json.loads(args.map.read_text()) if args.map and args.map.exists() else {}
     (part / "assets" / "finland.js").write_text("window.FINLAND_MAP = " + json.dumps(fmap, ensure_ascii=False) + ";\n")
     if not fmap:
-        log(f"Site: no maakunta map at {args.map} (scripts/sote/data/fetch_maakunta_map.py makes it): regions without a map")
+        log(f"Site: no maakunta map at {args.map} (src/kanta/qc_portal/data/fetch_maakunta_map.py makes it): regions without a map")
     sums, release, built = [], "", time.strftime("%Y-%m-%d")
     ldir = args.tables / "labs"
     labs = read_tsv(ldir / "labs.tsv") if (ldir / "labs.tsv").exists() else pd.DataFrame()
@@ -4388,21 +4388,21 @@ def build_parser():
     p.add_argument("--omop", nargs="+", default=[], help="Only these OMOP ids (space- or comma-separated)")
     p.add_argument("--min-rows", type=int, default=0, help="Concepts with at least this many rows")
     p.add_argument("--input", type=Path, default=None,
-                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(S.ENGINE_DIR) + (f" (now {S.latest_engine_output()})" if S.latest_engine_output() else ""))
-    S.add_run_dir_arg(p)
+                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(C.ENGINE_DIR) + (f" (now {C.latest_engine_output()})" if C.latest_engine_output() else ""))
+    C.add_run_dir_arg(p)
     p.add_argument("--cache", type=Path, default=None, help="sp_qc.py's cache (the rows of each OMOP; default: <run dir>/cache)")
     p.add_argument("--sp-dir", type=Path, default=None, help="sp_qc.py's reports (default: <run dir>/sp)")
-    p.add_argument("--audit-dir", type=Path, default=None, help="omop_ref_audit.py's reports (default: <run dir>/omop)")
+    p.add_argument("--audit-dir", type=Path, default=None, help="audit.py's reports (default: <run dir>/omop)")
     p.add_argument("--tables", type=Path, default=None, help="The gated tables, per concept (default: <run dir>/portal_tables)")
     p.add_argument("--out", type=Path, default=None, help="The site folder (default: <run dir>/portal)")
     p.add_argument("--sp-names", type=Path, default=None,
                    help="kanta_sp_names.tsv from kanta.sp for the SP names (as given to sp_qc.py); "
                         "default: counted over --input")
     p.add_argument("--population", type=Path,
-                   default=Path(__file__).resolve().parents[1] / "sote" / "data" / "maakunta_population.tsv",
-                   help="Population by maakunta (scripts/sote/data/fetch_maakunta_population.py), for the coverage")
-    p.add_argument("--map", type=Path, default=Path(__file__).resolve().parents[1] / "sote" / "data" / "maakunta_map.json",
-                   help="Simplified maakunta boundaries for the region maps (scripts/sote/data/fetch_maakunta_map.py)")
+                   default=Path(__file__).resolve().parent / "data" / "maakunta_population.tsv",
+                   help="Population by maakunta (src/kanta/qc_portal/data/fetch_maakunta_population.py), for the coverage")
+    p.add_argument("--map", type=Path, default=Path(__file__).resolve().parent / "data" / "maakunta_map.json",
+                   help="Simplified maakunta boundaries for the region maps (src/kanta/qc_portal/data/fetch_maakunta_map.py)")
     p.add_argument("--top-labs", type=int, default=20,
                    help="Service providers (largest by share of results) that get a page; 0: all. All are in the table")
     p.add_argument("--force", action="store_true", help="Rebuild every concept's tables")
@@ -4416,7 +4416,7 @@ def build_parser():
     p.add_argument("--harmonisation-table", type=Path, default=None,
                    help="harmonisationTable.tsv: concept names, quantity and harmonized unit (default: the engine's local "
                         "snapshot, refreshed by each engine run); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities: the harmonized unit then comes from the data")
-    p.add_argument("--memory-limit", default=f"{int(S.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
+    p.add_argument("--memory-limit", default=f"{int(C.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 1,
                    help="duckdb threads, shared by the table workers (default: the CPUs)")
     return p
@@ -4439,19 +4439,19 @@ def auto_table_workers():
 
 def main():
     args = build_parser().parse_args()
-    S.resolve_run_dir(args, {"cache": "cache", "sp_dir": "sp", "audit_dir": "audit", "tables": "tables", "out": "site"})
+    C.resolve_run_dir(args, {"cache": "cache", "sp_dir": "sp", "audit_dir": "audit", "tables": "tables", "out": "site"})
     if args.table_workers is None:
         args.table_workers = auto_table_workers()
         if args.stage in ("tables", "all"):
             log(f"Tables: {args.table_workers} worker(s) at once ({os.cpu_count()} CPUs, memory available now; "
                 f"--table-workers to set)")
     if args.input is None and args.stage != "site":
-        raise SystemExit(f"No engine output found in {S.ENGINE_DIR}: pass --input <engine_output>.parquet")
+        raise SystemExit(f"No engine output found in {C.ENGINE_DIR}: pass --input <engine_output>.parquet")
     if args.input is not None:
         log(f"input: {Path(args.input).resolve()}")
     omops = None
     if args.stage in ("tables", "all"):
-        A.concept_info(0, args.harmonisation_table)  # table read (and logged) once here; the forked workers inherit it
+        V.concept_info(0, args.harmonisation_table)  # table read (and logged) once here; the forked workers inherit it
         omops = stage_tables(args)
     if args.stage in ("site", "all"):
         stage_site(args, omops)

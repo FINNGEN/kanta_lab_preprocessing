@@ -10,7 +10,7 @@ Service-provider (SP) and time QC for OMOP concepts: which labs, and when, devia
              extracted, decimals, QC pass, TEST_OUTCOME, numeric reference limits, range source). The OMOPs not cached
              yet are extracted together, in one pass over the input (duckdb, a partitioned write: no sort); the cache
              is dropped when the input file changes (size or mtime) or with --force-rows. Units and harmonization are
-             omop_ref_audit.py's job; here they only show up as cause hints.
+             audit.py's job; here they only show up as cause hints.
 
 Per OMOP (cached under --cache/omop=<id>/, rebuilt when its rows change or the parameters do):
   1 baseline   per sex x 10-year age band: median and Tukey fences (--fence-k) of log10 harmonized value, and the share
@@ -56,7 +56,7 @@ the flags of all runs); TSVs per run (_uln, _lln for the scaled ones).
 so labs on different assays compare; rows without that limit are left out; outputs and caches get _uln / _lln.
 
 --omop defaults to the QC-thread concepts (creatinine, ALT, ferritin, HDL, TPO-Ab, TSH, holo-TC, CRP, sodium); --all runs
-every OMOP in the input with >= --min-rows rows, every row counted (with a value or not, as omop_ref_audit.py; then
+every OMOP in the input with >= --min-rows rows, every row counted (with a value or not, as audit.py; then
 extracted --extract-batch OMOPs per pass over the input; one run at a time per cache, a lock file guards it). Writes
 into --out:
   sp_qc_<omop>_<name>.pdf      (1) the --top-sp SPs by rows, (2) the next --top-sp most deviating SPs (largest yearly
@@ -106,104 +106,39 @@ Privacy (a hard condition): every published number covers >= --min-n (5) people,
 """
 import argparse
 import copy
-import csv
 import textwrap
 import json
 import math
 import os
 import re
-import shutil
-import sys
 import time
-_T_START = time.perf_counter()  # the imports below (duckdb, pandas; matplotlib only when drawing) are timed
 import traceback
 from pathlib import Path
 
 import duckdb
 import numpy as np
 import pandas as pd
-
-
-class _Lazy:
-    """A module (or class) imported on first use: matplotlib takes ~1 s to import, and a --no-pdf job (most of
-    run_qc_all.sh's) draws nothing."""
-
-    def __init__(self, load):
-        self._load, self._obj = load, None
-
-    def __getattr__(self, name):
-        if self._obj is None:
-            self._obj = self._load()
-        return getattr(self._obj, name)
-
-    def __call__(self, *a, **k):
-        if self._obj is None:
-            self._obj = self._load()
-        return self._obj(*a, **k)
-
-
-def _mpl(what):
-    import importlib
-
-    import matplotlib as m
-    m.use("Agg")
-    importlib.import_module("matplotlib.ticker")
-    mod, _, attr = what.partition(":")
-    obj = importlib.import_module(mod)
-    return getattr(obj, attr) if attr else obj
+from kanta import privacy
+from kanta.privacy import (  # noqa: F401
+    BELOW, MIN_N, SKETCH, _explode, cross_suppress, has_ids, merge_sketch, pool_adjacent, pset, pub, publish_tsv, safe_bins, share_cells, share_ok, sig_round, sketch_sql, small_counts, suppress_group,
+)
+from kanta.qc_portal.common import (  # noqa: F401
+    BASE_VERSION, BIN, COLUMNS, ENGINE_DIR, HARMONISATION_TABLE, KIND_COLOR, KIND_TEXT, LEGACY_MAPPING_COLUMNS, LOC_CLASSES, Labels, OC_CLASSES, OMOP_GROUPS, OMOP_PEOPLE, ORG_CODE, ORG_MAP, OUTCOMES, OUTCOMES_SP, QC_ROOT, REQUIRED, RUN_PARTS, SP_ORGS, STAGES, Stages, _Lazy, _TABLES, _TABLE_COLUMNS, _T_START, _mpl, add_run_dir_arg, cache_lock, copy_atomic, done_marker, end_profile, ensure_rows, extract_query, group_mode_p, harmonisation_table, load_labels, loc_class, location_data, log, mark_done, omop_groups, outcome_counts, parquet_ok, part_mtime, plt, resolve_run_dir, sp_composition, spill_dir, sql_str, start_profile, up_to_date, wq_hist,
+)
 
 
 matplotlib = _Lazy(lambda: _mpl("matplotlib"))
-plt = _Lazy(lambda: _mpl("matplotlib.pyplot"))
 PdfPages = _Lazy(lambda: _mpl("matplotlib.backends.backend_pdf:PdfPages"))
 LinearSegmentedColormap = _Lazy(lambda: _mpl("matplotlib.colors:LinearSegmentedColormap"))
 
-from kanta import sp as sp_names  # noqa: E402  (the SP naming rule)
-from kanta import config
 from kanta.runs import RAM_GB, latest_engine_output
 
-ENGINE_DIR = config.ENGINE_RUNS_DIR
-ORG_MAP = config.CODING_SYSTEM_MAP_FILE
-# the engine's local snapshot of the harmonisation table (each engine run refreshes it); --harmonisation-table overrides
-HARMONISATION_TABLE = config.HARMONISATION_TABLE_FILE
-ORG_CODE = sp_names.ORG_CODE
-# every output of one input in one folder: QC_ROOT/<input file name>/ (--run-dir), never mixed with another run's
-QC_ROOT = config.QC_ROOT
-RUN_PARTS = {"sp": "sp", "audit": "omop", "cache": "cache", "tables": "portal_tables", "site": "portal"}
 THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "43054903", "3020460", "3019550"]
-BIN = 0.01  # log10 width of the residual and baseline bins
 RCLIP = 2.0  # residuals clipped to +- this (log10) before binning
 MAX_GAP = 2  # missing months allowed inside a run of an SP's monthly series
 CACHE_VERSION = "v11"  # v11: harmonized limits rounded to 6 significant digits (were 6 decimals: tiny ones became 0); v10: + rows with an outcome / an abnormal outcome (n_ocf, n_oca)
 # an upper limit of 999, 9999, 99999, ...: "no upper limit" (some labs send it for one-sided ranges, e.g. HDL)
 SENTINEL = "({x} >= 999 and abs({x} + 1 - power(10, round(log10({x} + 1)))) < 1e-6)"
-SP_ORGS = "sp_orgs_mk.parquet"  # SP x organisation x maakunta counts over the whole input (names)
-BASE_VERSION = "r4"  # r4: + src_unit (the unit before injection, for omop_ref_audit.py)
-# base column -> (engine output column, release column); the release has no pre-injection unit
-COLUMNS = {
-    "omop": ("harmonization_omop::OMOP_ID", "OMOP_CONCEPT_ID"), "sp": ("SERVICE_PROVIDER", "SERVICE_PROVIDER_ID"),
-    "test": ("TEST_NAME_ABBREVIATION", "TEST_NAME"), "f": ("FINNGENID", "FINNGENID"),
-    "dt": ("APPROX_EVENT_DATETIME", "APPROX_EVENT_DATETIME"), "sex": ("SEX", "SEX"), "age": ("EVENT_AGE", "EVENT_AGE"),
-    "v": ("harmonization_omop::MEASUREMENT_VALUE", "MEASUREMENT_VALUE_HARMONIZED"),
-    "v_raw": ("MEASUREMENT_VALUE", "MEASUREMENT_VALUE_CLEANED"), "unit": ("MEASUREMENT_UNIT", "MEASUREMENT_UNIT_CLEANED"),
-    "unit_pre_inj": ("cleaned-pre-inj::MEASUREMENT_UNIT", None),
-    "extracted": ("IS_VALUE_EXTRACTED", "IS_VALUE_EXTRACTED"), "qc_pass": ("QC_PASS", "QC_PASS"),
-    "note": ("QC_NOTES", "QC_NOTES"), "outcome": ("TEST_OUTCOME", "TEST_OUTCOME"),
-    "ref_low": ("REFERENCE_RANGE_LOWER_VALUE", "REFERENCE_RANGE_LOW_VALUE"),
-    "ref_high": ("REFERENCE_RANGE_UPPER_VALUE", "REFERENCE_RANGE_HIGH_VALUE"),
-    "ref_src": ("REFERENCE_RANGE_SOURCE", "REFERENCE_RANGE_SOURCE"),
-    "org": ("CODING_SYSTEM_MAP", "CODING_SYSTEM_ORG"),  # organisation of the row's coding system: names the SP
-    "mk": ("CODING_SYSTEM_MAAKUNTA", None),  # that organisation's maakunta (NA: private, or serving several regions)
-    "h_unit": ("harmonization_omop::MEASUREMENT_UNIT", "MEASUREMENT_UNIT_HARMONIZED"),
-    # results outside the value columns (outcome_counts only, not in the row cache): a '<x' / '>x' text, pos / neg
-    "out_text": ("extracted::TEST_OUTCOME_TEXT", "TEST_OUTCOME_TEXT_EXTRACTED"),
-    "is_pos": ("extracted::IS_POS", "OUTCOME_POS_EXTRACTED"),
-    # the concept's LOINC group(s), ";"-joined (omop_groups only, not in the row cache)
-    "grp": ("harmonization_omop::GROUP_CONCEPT_ID", "GROUP_CONCEPT_ID"),
-    "grp_name": ("harmonization_omop::GROUP_CONCEPT_NAME", "GROUP_CONCEPT_NAME"),
-}
-REQUIRED = {"omop", "sp", "f", "dt", "sex", "age", "v", "v_raw"}  # the rest is left null when the input lacks it
-BELOW = "BELOW_THRESHOLD"
 DIMS = {  # cause dimension -> SQL expression (as text)
     "test": "cast(k_test as varchar)", "unit": "cast(k_unit as varchar)", "note": "cast(k_note as varchar)",
     "unit_missing": "cast(unit_missing as varchar)", "extracted": "cast(extracted as varchar)",
@@ -213,117 +148,20 @@ DIMS = {  # cause dimension -> SQL expression (as text)
 }
 DIM_LABEL = {"test": "test name", "unit": "unit", "note": "QC note", "unit_missing": "unit missing before injection",
              "extracted": "value extracted from text", "decimals": "decimals", "ref_src": "range source", "time": "time of day"}
-KIND_TEXT = {  # one line per kind, for the report
-    "step": "a lasting change in the lab's monthly median; 'limit changed too' points to a method change, "
-            "'unchanged' to drift or a data problem",
-    "episode": "a run of odd months that then returns to the lab's usual level",
-    "shift": "the lab's level is off national (same sex and age) for years: often its patients, or its method",
-    "outliers": "values outside the national fences (3 IQR on a log scale, same sex and age): normally very rare",
-    "person_jump": "values far from the same person's other values of the test: wrong scale, wrong test, wrong person",
-    "qc_fail": "rows failing the engine's own QC (QC_PASS = 0); the reason is in QC_NOTES",
-    "outcome": "TEST_OUTCOME (H/L/N) disagrees with the row's own reference limits",
-    "range": "the lab's typical adult limits differ from national by >= the range margin",
-    "range_change": "the lab's typical limit changed from one year to the next",
-    "location_shift": "the lab moved its results between numbers and outcome texts / pos-neg from one year to the next "
-                      "(e.g. '<3' instead of a value): its numeric series changes for a reporting reason",
-    "pos_rate": "the lab's share of positive results (extracted::IS_POS) differs from national by >= --pos-x",
-    "outcome_shift": "the lab started or stopped sending TEST_OUTCOME (often only N, normal) from one year to the next: "
-                     "its share of rows with an outcome changes for a reporting reason",
-}
 KINDS = ["step", "episode", "shift", "range", "outliers", "person_jump", "qc_fail", "outcome", "range_change",
          "location_shift", "pos_rate", "outcome_shift"]
 
 INK, MUTED, LINE, SURFACE = "#0b0b0b", "#52514e", "#d6d4cc", "#fcfcfb"
 NEG, POS = "#2a78d6", "#eb6834"  # diverging poles (below / above national)
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
-KIND_COLOR = {"step": "#d03b3b", "episode": "#ec835a", "shift": "#fab219", "range": "#6250d6", "outliers": "#e87ba4",
-              "person_jump": "#8f8e86", "qc_fail": "#52514e", "outcome": "#1baf7a", "range_change": "#86b6ef",
-              "location_shift": "#eb6834", "pos_rate": "#008300", "outcome_shift": "#9085e9"}
 
 
-class Stages:
-    """Wall time per stage of a run (always on: a few perf_counter calls), reported at the end; with --profile also a
-    cProfile of the whole run. `with STAGES("detect raw"): ...` adds the block's time to that stage."""
-
-    def __init__(self):
-        self.t, self.n = {}, {}
-
-    def add(self, name, sec):
-        self.t[name] = self.t.get(name, 0.0) + sec
-        self.n[name] = self.n.get(name, 0) + 1
-
-    def __call__(self, name):
-        stages = self
-
-        class _Block:
-            def __enter__(self):
-                self.s = time.perf_counter()
-
-            def __exit__(self, *exc):
-                stages.add(name, time.perf_counter() - self.s)
-        return _Block()
-
-    def report(self, what):
-        tot = time.perf_counter() - _T_START
-        lines = [f"Time per stage ({what}; {tot:.1f}s in all, from the start of the imports):"]
-        for k, v in sorted(self.t.items(), key=lambda kv: -kv[1]):
-            lines.append(f"  {k:<34} {v:8.1f}s {100 * v / tot:5.1f}%" + (f"  ({self.n[k]}x)" if self.n[k] > 1 else ""))
-        print("\n".join(lines), flush=True)
-
-
-STAGES = Stages()
-
-
-def start_profile(args):
-    """--profile: a cProfile of the whole run (stopped and reported by end_profile)."""
-    if not getattr(args, "profile", False):
-        return None
-    import cProfile
-    pr = cProfile.Profile()
-    pr.enable()
-    return pr
-
-
-def end_profile(pr, args, name):
-    """The stage table; with --profile the 25 functions with the most own time and the 25 with the most cumulative
-    time, and the raw profile in --cache/profile/<name>_<time>.prof (snakeviz / pstats)."""
-    STAGES.report(name)
-    if pr is None:
-        return
-    import io
-    import pstats
-    pr.disable()
-    d = Path(args.cache) / "profile"
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{name}_{time.strftime('%Y%m%d_%H%M%S')}.prof"
-    pr.dump_stats(f)
-    for key in ("tottime", "cumulative"):
-        out = io.StringIO()
-        pstats.Stats(pr, stream=out).strip_dirs().sort_stats(key).print_stats(25)
-        print(f"\nProfile, by {key} (top 25):\n" + "\n".join(out.getvalue().splitlines()[6:]), flush=True)
-    print(f"\nProfile saved: {f}", flush=True)
-
-
-t0 = time.time()
 STAGES.add("imports", time.perf_counter() - _T_START)
-
-
-def log(msg):
-    print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)
 
 
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
-
-def wq_hist(bins, n, q):
-    """Weighted quantile of binned values."""
-    bins, n = np.asarray(bins, float), np.asarray(n, float)
-    if n.sum() <= 0:
-        return np.nan
-    o = np.argsort(bins)
-    cw = np.cumsum(n[o])
-    return bins[o][min(np.searchsorted(cw, q * cw[-1]), len(bins) - 1)]
 
 
 def group_median(df, keys, val, w="n"):
@@ -378,240 +216,10 @@ def sex_label(s):
 # Labels
 # ---------------------------------------------------------------------------
 
-# The naming rule lives in kanta.sp (also a standalone script, run by wdl/engine.wdl), so
-# the reports, the portal and the pipeline name the SPs the same way.
-Labels = sp_names.Labels
-
-
-def up_to_date(path, rows_dir):
-    """--skip-done: the output exists and was written after the OMOP's rows were cached (a new input re-extracts the
-    rows, so its outputs count as not done). Parameters and code changes are not checked: run without the flag then."""
-    p = Path(path)
-    if not p.exists():
-        return False
-    return not Path(rows_dir).exists() or p.stat().st_mtime >= Path(rows_dir).stat().st_mtime
-
-
-def done_marker(cache, script, omop, sfx=""):
-    """An OMOP's "done" stamp, written when a script finished it (with or without the PDF): --skip-done reads it
-    (or the PDF, from runs before the stamps). In the cache, out of the folders the portal reads."""
-    return Path(cache) / "done" / f"{script}_{omop}{sfx}"
-
-
-def mark_done(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch()
-
-
-def load_labels(args, rows):
-    """The SP names: from --sp-names (sp_names.py's kanta_sp_names.tsv, e.g. the pipeline's) when given, else counted over
-    the whole input into the row cache (SP_ORGS); per-OMOP organisations later only fill gaps."""
-    if getattr(args, "sp_names", None):
-        log(f"Names: service providers named from {args.sp_names}")
-        return Labels.from_tsv(args.sp_names, args.org_map)
-    labels = Labels(args.org_map)
-    if (rows / SP_ORGS).exists():
-        labels.add_orgs(pd.read_parquet(rows / SP_ORGS))
-    return labels
-
 
 # ---------------------------------------------------------------------------
 # 0 Rows per OMOP (duckdb, from the engine output, cached until it changes)
 # ---------------------------------------------------------------------------
-
-def resolve_run_dir(args, parts):
-    """The run folder of --input (--run-dir, default QC_ROOT/<input file name without .parquet>) and the folders inside it
-    for the options in `parts` ({attribute: RUN_PARTS key}) left unset. The folder belongs to one input file: its
-    input.json records the file (path, size, modification time) on first use, and a run whose --input is another file,
-    or the same file rewritten since, stops (outputs of two runs never mix, whatever the caches think). Options given
-    explicitly are used as they are. No --input: the one recorded in --run-dir, else the latest engine run. Returns the
-    run folder (None when every part was given)."""
-    if args.input is None:
-        rec = Path(args.run_dir) / "input.json" if args.run_dir is not None else None
-        args.input = (Path(json.loads(rec.read_text())["input"]) if rec is not None and rec.exists()
-                      else latest_engine_output())
-    if all(getattr(args, a) is not None for a in parts) and args.run_dir is None:
-        return None
-    if args.input is None:
-        if args.run_dir is None:
-            raise SystemExit(f"No engine output found in {ENGINE_DIR}: pass --input <engine_output>.parquet (or --run-dir)")
-        want = None
-    else:
-        inp = Path(args.input).resolve()
-        if not inp.is_file():
-            raise SystemExit(f"{inp}: no such input file")
-        st = inp.stat()
-        want = {"input": str(inp), "size": st.st_size, "mtime": st.st_mtime}
-    run = Path(args.run_dir) if args.run_dir is not None else QC_ROOT / Path(args.input).stem
-    meta_p = run / "input.json"
-    if meta_p.exists() and want is not None:
-        have = json.loads(meta_p.read_text())
-        if {k: have.get(k) for k in want} != want:
-            same = have.get("input") == want["input"]
-            raise SystemExit(
-                f"{run} holds the QC of {have.get('input')} ({have.get('size')} bytes, modified "
-                f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(have.get('mtime') or 0))})"
-                + ("; that file has been rewritten since" if same else f", not of {want['input']}")
-                + f". Pass --run-dir <another folder> for this input, or delete {run} to start it over.")
-    elif want is not None:
-        run.mkdir(parents=True, exist_ok=True)
-        meta_p.write_text(json.dumps(want, indent=1) + "\n")
-    elif not meta_p.exists():
-        raise SystemExit(f"{run}: not a QC run folder (no input.json); pass --input")
-    for a, k in parts.items():
-        if getattr(args, a) is None:
-            setattr(args, a, run / RUN_PARTS[k])
-    log(f"run folder: {run}")
-    return run
-
-
-def add_run_dir_arg(p):
-    p.add_argument("--run-dir", type=Path, default=None,
-                   help=f"Folder for every output of this input (reports, caches, portal); default {QC_ROOT}/<input file "
-                        f"name>. It belongs to one input file: another file (or the same one rewritten) stops the run")
-
-
-def sql_str(x):
-    """A duckdb string literal (quotes doubled)."""
-    return "'" + str(x).replace("'", "''") + "'"
-
-
-def extract_query(inp, types, omops):
-    """Engine (or release) columns -> the slim row columns: "NA" / '' -> null, numbers parsed whatever the input type,
-    the person hashed; rows of the given OMOPs (None: every mapped one) with a value."""
-    col = {k: next((c for c in cols if c and c in types), None) for k, cols in COLUMNS.items()}
-    missing = sorted(k for k in REQUIRED if col[k] is None)
-    if missing:
-        raise SystemExit(f"{inp}: missing columns " + ", ".join(f"{COLUMNS[k][0]} / {COLUMNS[k][1]}" for k in missing))
-
-    def s(k):  # cleaned string, or null
-        if col[k] is None:
-            return "cast(null as varchar)"
-        return f"""nullif(nullif(trim(cast("{col[k]}" as varchar)), ''), 'NA')"""
-
-    def num(k):
-        return f"try_cast(replace({s(k)}, ',', '.') as double)"
-
-    x = f"replace({s('v_raw')}, ',', '.')"
-    if types[col["v_raw"]] in ("DOUBLE", "FLOAT"):  # a float prints as 7.2 / 100.0: drop the trailing zeros
-        x = f"(case when strpos({x}, '.') > 0 then rtrim(rtrim({x}, '0'), '.') else {x} end)"
-    flag = lambda k: (f"(case when lower({s(k)}) in ('1', 'true') then 1 when lower({s(k)}) in ('0', 'false') "  # noqa: E731
-                      f"then 0 end)::utinyint")
-    omop = f"try_cast({s('omop')} as bigint)"
-    where = f"{omop} > 0" if omops is None else f"{omop} in ({', '.join(str(int(o)) for o in omops)})"
-    return f"""
-select {omop} omop, {s('sp')} sp, {s('test')} test,
-       case when {s('f')} is not null then hash({s('f')}) end f,
-       try_cast(substr({s('dt')}, 1, 4) as smallint) "year", try_cast(substr({s('dt')}, 6, 2) as tinyint) "month",
-       (try_cast(substr({s('dt')}, 12, 2) as smallint) * 60 + try_cast(substr({s('dt')}, 15, 2) as smallint)) hm,
-       isodow(try_cast(substr({s('dt')}, 1, 10) as date))::tinyint dow,
-       (case lower({s('sex')}) when 'male' then 1 when 'm' then 1 when 'female' then 0 when 'f' then 0 end)::tinyint sex,
-       try_cast({num('age')} as float) age, {num('v')} v, {num('v_raw')} v_raw, {s('unit')} unit,
-       {"null::utinyint" if col["unit_pre_inj"] is None else f"({s('unit_pre_inj')} is null)::utinyint"} unit_missing,
-       {s('unit_pre_inj')} src_unit,
-       {flag('extracted')} extracted,
-       (case when try_cast({x} as double) is null then null when strpos({x}, '.') > 0
-             then length({x}) - strpos({x}, '.') else 0 end)::tinyint decimals,
-       try_cast({s('qc_pass')} as tinyint) qc_pass, {s('note')} note, {s('outcome')} outcome,
-       {num('ref_low')} ref_low, {num('ref_high')} ref_high, {s('ref_src')} ref_src, {s('org')} org,
-       {s('h_unit')} h_unit
-from read_parquet({sql_str(inp)})
-where {where} and ({num('v')} is not null or {num('v_raw')} is not null)"""
-
-
-def ensure_rows(omops, args, con):
-    """The rows of `omops` (None: every OMOP) from --input, cached per OMOP under --cache/rows_<input name>/omop=<id>/.
-    The OMOPs not cached yet are extracted together in one pass over the input (a partitioned write, no sort); the
-    cache is dropped and rebuilt when the input file changes (size or mtime) or with --force-rows (once). Returns the folder."""
-    inp = Path(args.input).resolve()
-    if not inp.is_file():
-        raise SystemExit(f"{inp}: no such input file")
-    root = args.cache / f"rows_{inp.stem}"
-    meta_p = root / "input.json"
-    st = inp.stat()
-    want = {"version": BASE_VERSION, "input": str(inp), "input_size": st.st_size, "input_mtime": st.st_mtime}
-    meta = json.loads(meta_p.read_text()) if meta_p.exists() else {}
-    drop = bool(getattr(args, "force_rows", False))
-    if drop:
-        args.force_rows = False  # at most once per run (ensure_rows is called again, e.g. by the outcome caches)
-    if drop or {k: meta.get(k) for k in want} != want:
-        if root.exists():
-            log(f"Rows: {'--force-rows' if drop else 'the input changed'}: dropping the cached rows in {root}")
-            shutil.rmtree(root)
-        meta = dict(want, empty=[], all=False)
-    root.mkdir(parents=True, exist_ok=True)
-    names_p = root / SP_ORGS
-    if not parquet_ok(names_p):
-        # SP -> coding-system organisation (and its maakunta) counts over the whole input (only some rows of an SP carry
-        # an organisation, and for a given OMOP maybe none: naming from one OMOP's rows leaves e.g. HUS unnamed)
-        types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
-        q = sp_names.org_counts_sql(inp, types)
-        if q:
-            log(f"Rows: service provider names (SP x coding-system organisation x maakunta) from {inp.name} ...")
-            copy_atomic(con, q, names_p)
-    have = {p.name.split("=", 1)[1] for p in root.glob("omop=*")}
-    if omops is None:
-        todo = None if not meta["all"] else []
-    else:
-        todo = [o for o in omops if o not in have and o not in meta["empty"] and not meta["all"]]
-    if todo == []:
-        if not meta_p.exists():  # a new cache with nothing extracted yet (omop_counts): record its input
-            meta_p.write_text(json.dumps(meta, indent=1) + "\n")
-        log(f"Rows: cached ({root})")
-        return root
-    types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
-    part = root / ".part"
-    got = []
-    # one pass per batch of --extract-batch OMOPs: a partitioned write with thousands of partitions at once (--all)
-    # made duckdb lose its own files
-    batches = [None] if todo is None else [todo[i:i + args.extract_batch] for i in range(0, len(todo), args.extract_batch)]
-    with cache_lock(root):
-        for bi, batch in enumerate(batches):
-            shutil.rmtree(part, ignore_errors=True)
-            log(f"Rows: pass {bi + 1} of {len(batches)} over {inp.name} for " +
-                ("every OMOP" if batch is None else f"{len(batch)} OMOP(s): {', '.join(batch[:12])}"
-                 + (" ..." if len(batch) > 12 else "")))
-            con.sql(f"copy ({extract_query(inp, types, batch)}) to {sql_str(part)} (format parquet, "
-                    f"partition_by (omop), compression zstd)")
-            for d in sorted(part.glob("omop=*")):
-                o = d.name.split("=", 1)[1]
-                shutil.rmtree(root / d.name, ignore_errors=True)
-                os.replace(d, root / d.name)
-                got.append(o)
-            shutil.rmtree(part, ignore_errors=True)
-    if todo is None:
-        meta["all"] = True
-    else:
-        meta["empty"] = sorted(set(meta["empty"]) | (set(todo) - set(got)))
-    meta_p.write_text(json.dumps(meta, indent=1) + "\n")
-    log(f"Rows: {len(got)} OMOP(s) cached in {root}" + (f"; no rows for {', '.join(sorted(set(todo) - set(got)))}"
-                                                         if todo and set(todo) - set(got) else ""))
-    return root
-
-
-class cache_lock:
-    """One run at a time per row cache: a second run would wipe the first one's half-written files. A lock file with
-    the process id; a stale one (that process is gone) is taken over."""
-
-    def __init__(self, root):
-        self.p = Path(root) / ".lock"
-
-    def __enter__(self):
-        if self.p.exists():
-            try:
-                pid = int(self.p.read_text().strip() or 0)
-                os.kill(pid, 0)
-                raise SystemExit(f"{self.p}: another sp_qc.py run (pid {pid}) is extracting into this cache; wait for "
-                                 f"it to finish")
-            except (ValueError, ProcessLookupError):
-                pass  # stale
-            except PermissionError:
-                raise SystemExit(f"{self.p}: locked by another user's run")
-        self.p.write_text(str(os.getpid()))
-        return self
-
-    def __exit__(self, *exc):
-        self.p.unlink(missing_ok=True)
 
 
 def omop_counts(args, con):
@@ -627,176 +235,11 @@ def omop_counts(args, con):
     return pd.read_parquet(p)
 
 
-OMOP_GROUPS = "omop_groups.parquet"  # OMOP x LOINC group (id, name) as the run's rows carry them (qc_portal.py)
-
-
-def omop_groups(args, con):
-    """Each OMOP's LOINC group(s), from the run's GROUP_CONCEPT_ID / GROUP_CONCEPT_NAME (";"-joined when several; only
-    APPROVED rows carry one), split into one row per OMOP x group id with its name and rows n (private, for ordering:
-    never published). One plain group-by over three columns of --input, cached next to the rows (rebuilt with them).
-    An input without the columns (a run before the harmonisation table) gives an empty table."""
-    root = ensure_rows([], args, con)  # checks the cache against the input (drops it when the input changed)
-    p = root / OMOP_GROUPS
-    if not parquet_ok(p):
-        inp = Path(args.input).resolve()
-        types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
-        col = {k: next((c for c in COLUMNS[k] if c and c in types), None) for k in ("omop", "grp", "grp_name")}
-        if col["grp"] is None:
-            log(f"Rows: {inp.name} has no {COLUMNS['grp'][0]} / {COLUMNS['grp'][1]} column: no LOINC groups")
-            q = "select 0::bigint omop, ''::varchar grp, ''::varchar grp_name, 0::bigint n where false"
-        else:
-            s = lambda k: (f"""nullif(nullif(trim(cast("{col[k]}" as varchar)), ''), 'NA')""" if col[k]  # noqa: E731
-                           else "cast(null as varchar)")
-            log(f"Rows: LOINC groups per OMOP from {inp.name} ...")
-            # per distinct (OMOP, ids, names) first (a handful per OMOP), then split the ";"-joined lists in step
-            q = f"""
-with c as (select try_cast({s('omop')} as bigint) omop, {s('grp')} g_ids, {s('grp_name')} g_names, count(*) n
-           from read_parquet({sql_str(inp)}) where {s('grp')} is not null group by all),
-     u as (select omop, n, unnest(string_split(g_ids, ';')) grp,
-                  unnest(string_split(coalesce(g_names, ''), ';')) grp_name from c where omop > 0)
-select omop, trim(grp) grp, any_value(nullif(trim(grp_name), '')) grp_name, sum(n)::bigint n
-from u where trim(grp) not in ('', 'NA') group by 1, 2"""
-        copy_atomic(con, q, p)
-    return pd.read_parquet(p)
-
-
-OUTCOMES = "outcomes_test.parquet"  # per OMOP x test name (omop_ref_audit.py, qc_portal.py)
-OMOP_PEOPLE = "omop_people.parquet"  # rows and exact people per OMOP over every row (qc_portal.py)
-OUTCOMES_SP = "outcomes_sp_year.parquet"  # per OMOP x SP x year (this script's "where the results are, by lab")
-
-
-def outcome_counts(args, con, by_sp=False):
-    """Where each OMOP's results are found, over every row of --input (the row cache keeps only rows with a value):
-    per OMOP x test name (x SP x year with by_sp, not by test) x outcome class x location pattern x outcome text x
-    pos/neg, rows n and
-    a people sketch p; without by_sp also OMOP_PEOPLE: rows and exact people per OMOP (two-stage, no distinct state). A
-    row's pattern combines "number" (a harmonized value) or "raw number" (a raw value only), "text"
-    (extracted::TEST_OUTCOME_TEXT, e.g. '<3') and "pos/neg" (extracted::IS_POS 0 / 1), e.g. "number + text"; "nothing"
-    when it has none. The outcome class oc is TEST_OUTCOME with HH / LL / AA merged into H / L / A: H, L, N, A, other
-    (any other code), NA (none); a cache from before it is rebuilt. One pass over the input in two plain group-bys (per person first, then the sketch: no distinct
-    state), sorted by OMOP (so that one OMOP's slice is read alone), cached next to the rows and rebuilt when the input
-    changes (as the rows are). Returns the whole table, or with by_sp its path (read it per OMOP: location_data)."""
-    root = ensure_rows([], args, con)  # checks the cache against the input (drops it when the input changed)
-    p = root / (OUTCOMES_SP if by_sp else OUTCOMES)
-    if parquet_ok(p):
-        import pyarrow.parquet as pq
-        if "oc" not in pq.read_schema(p).names:
-            log(f"Rows: {p.name} has no outcome class (oc): rebuilding it")
-            p.unlink()
-    if not parquet_ok(p):
-        inp = Path(args.input).resolve()
-        types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
-        col = {k: next((c for c in cols if c and c in types), None) for k, cols in COLUMNS.items()}
-
-        def s(k):
-            return (f"""nullif(nullif(trim(cast("{col[k]}" as varchar)), ''), 'NA')""" if col[k]
-                    else "cast(null as varchar)")
-        num = lambda k: f"try_cast(replace({s(k)}, ',', '.') as double)"  # noqa: E731
-        omop = f"try_cast({s('omop')} as bigint)"
-        keys = ", k_sp, \"year\", oc" if by_sp else ", test, oc"
-        oc_cls = (f"case when {s('outcome')} is null then 'NA' when upper({s('outcome')}) in ('H', 'HH') then 'H' "
-                  f"when upper({s('outcome')}) in ('L', 'LL') then 'L' when upper({s('outcome')}) = 'N' then 'N' "
-                  f"when upper({s('outcome')}) in ('A', 'AA') then 'A' else 'other' end")
-        sp_cols = (f", {s('sp')} k_sp, try_cast(substr({s('dt')}, 1, 4) as smallint) \"year\", {oc_cls} oc" if by_sp
-                   else f", coalesce({s('test')}, 'NA') test, {oc_cls} oc")
-        log(f"Rows: where the results are (value, raw value, outcome text, pos/neg) per OMOP"
-            f"{' x lab x year' if by_sp else ''} in {inp.name} ...")
-        con.sql("set enable_progress_bar = true")
-        copy_atomic(con, f"""
-with r as (select {omop} omop{sp_cols}, case when {s('f')} is not null then hash({s('f')}) end f,
-                  {num('v')} is not null hv, {num('v_raw')} is not null hr, lower({s('out_text')}) t,
-                  try_cast({s('is_pos')} as tinyint) pos
-           from read_parquet({sql_str(inp)}) where {omop} > 0),
-d as (select omop{keys}, concat_ws(' + ', case when hv then 'number' when hr then 'raw number' end,
-                             case when t is not null then 'text' end,
-                             case when pos in (0, 1) then 'pos/neg' end) pattern,
-             t, case when pos in (0, 1) then pos end pos, f, count(*) n
-      from r group by all)
-select omop{keys}, coalesce(nullif(pattern, ''), 'nothing') pattern, t, pos, f, n from d""", p.with_suffix(".tmp.parquet"))
-        tmp = f"read_parquet({sql_str(str(p.with_suffix('.tmp.parquet')))})"
-        if not by_sp:  # rows and exact people per OMOP, from the per-person stage (no distinct state)
-            copy_atomic(con, f"""select omop, sum(r)::bigint "rows", count(f)::bigint people
-                                 from (select omop, f, sum(n) r from {tmp} group by all) group by omop""",
-                        root / OMOP_PEOPLE)
-        copy_atomic(con, f"""select omop{keys}, pattern, t, pos, sum(n)::bigint n,
-                                    min(f, {SKETCH}) filter (where f is not null) p
-                             from {tmp} group by all order by omop""", p)
-        p.with_suffix(".tmp.parquet").unlink()
-        log(f"Rows: where the results are -> {p}")
-    return p if by_sp else pd.read_parquet(p)
-
-
-def location_data(omop, path, con):
-    """One OMOP's slice of outcomes_sp_year.parquet (sorted by OMOP: the other row groups are skipped)."""
-    return con.sql(f"select * from read_parquet({sql_str(str(path))}) where omop = {int(omop)}").df()
-
-
-def sp_composition(args, con):
-    """The results of every OMOP in the row cache (with --all: every OMOP with >= --min-rows rows, nearly all results),
-    per SP x coding-system organisation x year: rows n and a people sketch p; and the exact people per SP. For the QC
-    portal's lab pages: what the SP names are made of, and how it changed. Read from the cached rows (parsed, hashed,
-    a few columns), not the engine output: one pass to SP x org x year x person, and both tables from that; cached next
-    to the rows, rebuilt when the cached OMOPs change."""
-    root = ensure_rows([], args, con)
-    p_oy, p_pp, meta_p = root / "sp_org_year.parquet", root / "sp_people.parquet", root / "sp_composition.json"
-    parts = sorted(root.glob("omop=*"))
-    want = {"omops": len(parts), "mtime": max((part_mtime(p) or 0 for p in parts), default=0)}
-    fresh = parquet_ok(p_oy) and parquet_ok(p_pp) and meta_p.exists() and json.loads(meta_p.read_text()) == want
-    if not fresh and parts:
-        src = f"read_parquet({sql_str(str(root / 'omop=*' / '*.parquet'))})"
-        tmp = root / "sp_person.parquet"
-        log(f"Rows: labs x coding-system organisation x year over the {len(parts)} cached OMOP(s) ...")
-        con.sql("set enable_progress_bar = true")
-        copy_atomic(con, f"select sp k_sp, org, year, f, count(*) n from {src} group by all", tmp)
-        t = f"read_parquet({sql_str(str(tmp))})"
-        copy_atomic(con, f"select k_sp, org, year, sum(n)::bigint n, min(f, {SKETCH}) filter (where f is not null) p "
-                         f"from {t} group by all", p_oy)
-        copy_atomic(con, f"select k_sp, count(*) people from (select k_sp, f from {t} where f is not null group by all) "
-                         f"group by k_sp", p_pp)
-        tmp.unlink()
-        meta_p.write_text(json.dumps(want) + "\n")
-        log(f"Rows: labs x organisation x year -> {p_oy}")
-    if not parts:
-        return (pd.DataFrame(columns=["k_sp", "org", "year", "n", "p"]), pd.DataFrame(columns=["k_sp", "people"]))
-    return pd.read_parquet(p_oy), pd.read_parquet(p_pp)
-
-
-def parquet_ok(p):
-    """A finished parquet file: there, not empty, with a readable footer (an interrupted run can leave a 0-byte or
-    cut-off file)."""
-    if not p.exists() or p.stat().st_size == 0:
-        return False
-    try:
-        import pyarrow.parquet as pq
-        pq.read_metadata(p)
-        return True
-    except Exception:
-        return False
-
-
-def copy_atomic(con, sql, p):
-    """duckdb `copy (sql) to p`, through p.part and a rename: an interrupted run leaves no half-written p."""
-    tmp = Path(str(p) + ".part")
-    tmp.unlink(missing_ok=True)
-    con.sql(f"copy ({sql}) to {sql_str(tmp)} (format parquet)")
-    os.replace(tmp, p)
-
-
-def part_mtime(folder):
-    files = list(Path(folder).glob("*.parquet"))
-    return max(p.stat().st_mtime for p in files) if files else None
-
-
 # ---------------------------------------------------------------------------
 # 1-2 Build (duckdb, cached per OMOP)
 # ---------------------------------------------------------------------------
 
 TABLES = ["strata", "jump", "cells", "res", "rng", "dims", "orgs", "vals", "tod", "todres"]
-# Every aggregate that reaches an output carries a people sketch: the (up to) MIN_N smallest distinct person hashes of
-# its rows (`p`, or `p_<kind>` in cells). Sketches merge exactly for the "at least MIN_N people" test (the MIN_N
-# smallest of a union are among the MIN_N smallest of its parts), so any period, year or lab total can be checked
-# without going back to the rows. Rows without a person count as nobody (they never make a cell publishable).
-SKETCH = 5  # sketch size: the largest --min-n that can be checked
 # cells: event kind -> SQL condition over x (rj + observed / expected outcome). Every published count share has the
 # rows with a value as its base (one denominator everywhere, so that no two shown totals differ by a small group), and
 # needs both the kind and its complement within that base (the next one) to be empty or >= MIN_N people. xhi / xlo:
@@ -816,45 +259,6 @@ CELL_KINDS = {
 }
 # hour of the day: SQL over hm (minute of the day, null without a time; exactly 00:00 on its own)
 HOUR_CAT = "case when hm is null then 'none' when hm = 0 then '00:00' else lpad(cast(hm // 60 as varchar), 2, '0') end"
-
-
-def spill_dir(cache, tag):
-    """A duckdb temp_directory of this process's own: <cache>/duckdb/<tag>_<pid>/, removed when the process exits.
-    duckdb names its spill files the same in every process (duckdb_temp_storage_DEFAULT-0.tmp, ...), so parallel jobs
-    sharing one folder overwrite each other's spills (segmentation faults, or wrong results). Folders left by jobs
-    that were killed (their process gone) are removed here."""
-    import atexit
-    root = Path(cache) / "duckdb"
-    root.mkdir(parents=True, exist_ok=True)
-    for d in root.iterdir():
-        m = re.fullmatch(r".+_(\d+)", d.name)
-        if d.is_dir() and m and int(m.group(1)) != os.getpid():
-            try:
-                os.kill(int(m.group(1)), 0)
-            except ProcessLookupError:
-                shutil.rmtree(d, ignore_errors=True)
-            except (PermissionError, OverflowError):
-                pass
-    d = root / f"{tag}_{os.getpid()}"
-    d.mkdir(exist_ok=True)
-    atexit.register(shutil.rmtree, d, True)
-    return d
-
-
-def sig_round(x, digits=6):
-    """SQL: x rounded to `digits` significant digits (0 and null as they are, negatives by their size). A fixed number of
-    decimals turns the limits of a concept with tiny harmonized values (e.g. pmol/l as mmol/L, x 1e-9) into 0, and then
-    a value over its limit into inf."""
-    return (f"(case when {x} is null or {x} = 0 then {x} "
-            f"else round({x}, ({digits} - floor(log10(abs({x}))))::int) end)")
-
-
-def sketch_sql(keys, src, where="true", extra=""):
-    """Counts and a people sketch per `keys` from `src`, in two stages (one row per key x person first, a plain
-    group-by that spills; then the bottom-SKETCH distinct persons): no per-group distinct state."""
-    k = ", ".join(keys)
-    return f"""with d as (select {k}, f, count(*) n {extra} from {src} where {where} group by all)
-               select {k}, sum(n)::bigint n, min(f, {SKETCH}) filter (where f is not null) p from d group by all"""
 
 
 SUBSET_LIMIT = {"uln": "hi_h", "lln": "lo_h"}  # a scaled run keeps the rows with its limit > 0 (see build)
@@ -1072,10 +476,6 @@ def build(omop, args, con, rows):
 # People gates: every published number covers >= MIN_N people
 # ---------------------------------------------------------------------------
 
-def _explode(df, keys, col):
-    e = df[keys + [col]].explode(col)
-    return e[e[col].notna()].drop_duplicates()
-
 
 def people(df, keys, col):
     """Distinct people per `keys` from the sketches in `col`, capped at SKETCH (exact for the >= MIN_N test). A Series
@@ -1111,95 +511,6 @@ def add_people(target, src, keys, cols, prefix="P_"):
     return target
 
 
-def merge_sketch(df, keys, col="p"):
-    """One merged sketch per `keys`: the SKETCH smallest distinct persons (vectorised: no Python call per group)."""
-    e = _explode(df, keys, col).sort_values(col, kind="stable")
-    e = e[e.groupby(keys, sort=False).cumcount() < SKETCH]
-    return e.groupby(keys)[col].agg(list)
-
-
-def has_ids(s):
-    """True for a sketch with persons in it: a list or array (a missing one is None, NaN or pd.NA, depending on how
-    parquet and pandas read it)."""
-    return s is not None and not (pd.api.types.is_scalar(s) and pd.isna(s))
-
-
-def pset(sketches):
-    """The persons of some sketches (an iterable of arrays / lists / None), as a set."""
-    out = set()
-    for s in sketches:
-        if has_ids(s):
-            out.update(int(x) for x in s)
-    return out
-
-
-def pub(people_n):
-    """A count (or statistic) is publishable when it covers >= MIN_N people."""
-    return np.asarray(people_n) >= MIN_N
-
-
-def share_ok(k, pk, c, pc):
-    """A share k / (k + c) is publishable when both the part and the rest are empty or cover >= MIN_N people (so
-    neither can be worked out as a small group). k, c: rows; pk, pc: people. Works on arrays."""
-    k, pk, c, pc = (np.asarray(x, float) for x in (k, pk, c, pc))
-    return ((k == 0) | (pk >= MIN_N)) & ((c == 0) | (pc >= MIN_N))
-
-
-def pool_adjacent(cells, key, clip=False):
-    """Adjacent cells (sorted by `key`; columns `key`, n and a sketch p) pooled until each pool covers >= MIN_N
-    people; a short tail joins the last pool. A DataFrame lo, hi (the first and last key of each pool), n; empty when
-    all cells together cover fewer than MIN_N people. For plots (histogram bins, years): every bar covers >= MIN_N
-    people and no row is left out, so there is no remainder to work out. clip (value bins): the outer edges move in
-    to the first / last cell with >= MIN_N people at or beyond it, so no drawn edge shows where a few people's
-    extreme values lie (their rows pile into the edge pool)."""
-    out, cur, ids = [], None, set()
-    d = cells.sort_values(key)
-    if clip:  # the innermost cells from each end at which MIN_N people are reached
-        edge = []
-        for part in (d, d.iloc[::-1]):
-            seen, hit = set(), None
-            for k, p in zip(part[key], part["p"]):
-                if has_ids(p):
-                    seen.update(int(x) for x in p)
-                if len(seen) >= MIN_N:
-                    hit = k
-                    break
-            edge.append(hit)
-    for k, n, p in zip(d[key], d["n"], d["p"]):
-        if cur is None:
-            cur, ids = [k, k, 0], set()
-        cur[1] = k
-        cur[2] += int(n)
-        if has_ids(p):
-            ids.update(int(x) for x in p)
-        if len(ids) >= MIN_N:
-            out.append(cur)
-            cur = None
-    if cur is not None and out:
-        out[-1][1] = cur[1]
-        out[-1][2] += cur[2]
-    if clip and out and edge[0] is not None:
-        lo_s, hi_s = edge
-        out[0][0] = max(out[0][0], min(lo_s, out[0][1]))
-        out[-1][1] = min(out[-1][1], max(hi_s, out[-1][0]))
-    return pd.DataFrame(out, columns=["lo", "hi", "n"])
-
-
-def suppress_group(cells, ok):
-    """Secondary suppression within one set of shares that add up (e.g. a lab's hours): when the hidden cells together
-    cover 1..MIN_N-1 people (so their total could be worked out from the shown ones), hide the next smallest cells
-    until they cover >= MIN_N people. `cells`: DataFrame with n and p; `ok`: bool array; returns the new ok."""
-    ok = np.asarray(ok, bool).copy()
-    order = np.argsort(cells["n"].to_numpy(), kind="stable")
-    while True:
-        hid = cells[~ok]
-        k = len(pset(hid["p"])) if len(hid) else 0
-        if (hid["n"].sum() == 0 if len(hid) else True) or k >= MIN_N or ok.sum() == 0:
-            return ok
-        nxt = next(i for i in order if ok[i])
-        ok[nxt] = False
-
-
 # ---------------------------------------------------------------------------
 # 3-4 Flags
 # ---------------------------------------------------------------------------
@@ -1208,9 +519,6 @@ def add_t(df):
     df = df[df["year"].notna() & df["month"].notna()].copy()
     df["t"] = df["year"].astype(int) * 12 + df["month"].astype(int) - 1
     return df
-
-
-MIN_N = 5  # every published number covers >= MIN_N people; set from --min-n in main()
 
 
 def scale_sfx(args):
@@ -1271,29 +579,6 @@ def merge_years(rows, key_cols):
                        "start": int(first["year"]) * 12, "end": int(last["year"]) * 12 + 11,
                        "period": str(int(first["year"])) if len(run) == 1 else f"{int(first['year'])}..{int(last['year'])}"})
     return merged
-
-
-def group_mode_p(df, keys, val):
-    """Most common `val` per `keys` (rows weighted by n), with its share of the rows, and the people of the group
-    (P_rows), at the mode (P_mode) and not at the mode (P_rest), from the sketches in `p`."""
-    cols = keys + ["mode", "mode_n", "mode_share", "rows", "P_rows", "P_mode", "P_rest"]
-    if df.empty:
-        return pd.DataFrame(columns=cols)
-    g = df.groupby(keys + [val], as_index=False)["n"].sum()
-    g["rows"] = g.groupby(keys)["n"].transform("sum")
-    top = g.sort_values("n", ascending=False).drop_duplicates(keys)
-    top = top.assign(mode_share=top["n"] / top["rows"]).rename(columns={val: "mode", "n": "mode_n"})
-    e = _explode(df, keys + [val], "p").merge(top[keys + ["mode"]], on=keys)
-    # per person of a group: at the mode in any of its rows, and in all of them; then the group's people (P_rows), at
-    # the mode (P_mode: any) and not at it (P_rest: not all), in one group-by instead of three filtered passes
-    pp = e.assign(_at=e[val] == e["mode"]).groupby(keys + ["p"])["_at"].agg(["any", "all"])
-    lv = list(range(len(keys)))
-    pc = pd.DataFrame({"P_rows": pp.groupby(level=lv).size(), "P_mode": pp["any"].groupby(level=lv).sum(),
-                       "P_rest": (~pp["all"]).groupby(level=lv).sum()}).clip(upper=SKETCH).reset_index()
-    top = top.merge(pc, on=keys, how="left")
-    for name in ("P_rows", "P_mode", "P_rest"):
-        top[name] = top[name].fillna(0).astype(int)
-    return top[cols]
 
 
 def sp_months(cells):
@@ -1889,26 +1174,6 @@ def sp_label(k, cs):
     g = cs[cs["k_sp"] == k]
     n = int(g["n_v"].iloc[0]) if len(g) else 0
     return f"{g['sp'].iloc[0] if len(g) else '?'}   {n if n > 0 else BELOW} rows"
-
-
-def safe_bins(d):
-    """The lowest and highest value bins a plot may show for one SP's values (b, n, p sketches): at least MIN_N people
-    have values at or below the first and at or above the second, so no drawn quantile sits among fewer people. None
-    when the SP covers too few people."""
-    d = d.sort_values("b")
-    out = []
-    for part in (d, d.iloc[::-1]):
-        seen = set()
-        hit = None
-        for b, p in zip(part["b"], part["p"]):
-            if has_ids(p):
-                seen.update(int(x) for x in p)
-            if len(seen) >= MIN_N:
-                hit = b
-                break
-        out.append(hit)
-    lo, hi = out
-    return None if lo is None or hi is None or lo > hi else (lo, hi)
 
 
 def national_limits(a):
@@ -2533,71 +1798,8 @@ def page_timing(pdf, title, labs, raw, args):
 # Where the results are, by lab: numbers, outcome texts ('<3'), pos / neg (every row, not only rows with a value)
 # ---------------------------------------------------------------------------
 
-LOC_CLASSES = ["number", "text", "pos/neg", "nothing"]
 LOC_COLOR = {"number": "#2a78d6", "text": "#eb6834", "pos/neg": "#1baf7a", "nothing": "#d6d4cc"}
 LOC_NAME = {"number": "a number", "text": "an outcome text", "pos/neg": "pos / neg", "nothing": "nothing"}
-
-
-def loc_class(pattern):
-    """A row's main location: a number when it has one (harmonized or raw), else pos / neg, else an outcome text."""
-    p = str(pattern)
-    return "number" if "number" in p else "pos/neg" if "pos/neg" in p else "text" if "text" in p else "nothing"
-
-
-def share_cells(c, keys, top=None):
-    """Shares within each `keys` group of cells (n, p sketch): a group is published (pub) when it covers >= MIN_N
-    people; a cell's share when it and the rest of its group are each nobody or >= MIN_N people (and, with `top`, it is
-    among the group's `top` largest), then secondary suppression within the group (the hidden cells together nobody or
-    >= MIN_N people), so that no hidden share is 100 minus the shown ones. Vectorised over all groups at once: the
-    people of a cell's rest are the group's people less those in no other cell of the group; only the groups that need
-    secondary suppression go through suppress_group one by one."""
-    if c.empty:
-        return c.assign(ok=False, pct=np.nan, pub=False)
-    c = c.copy()
-    c["_g"] = c.groupby(keys, sort=False).ngroup() if keys else 0
-    c = c.sort_values(["_g", "n"], ascending=[True, False], kind="stable").reset_index(drop=True)
-    c["_i"] = np.arange(len(c))
-    e = c[["_g", "_i", "p"]].explode("p")
-    e = e[e["p"].notna()].astype({"p": "uint64"}).drop_duplicates(["_i", "p"])
-    e["k"] = e.groupby(["_g", "p"])["_i"].transform("size")  # in how many cells of its group a person is
-    n_cell = e.groupby("_i").size().reindex(c["_i"], fill_value=0).to_numpy()
-    n_group = e.drop_duplicates(["_g", "p"]).groupby("_g").size().reindex(c["_g"], fill_value=0).to_numpy()
-    only_here = e[e["k"] == 1].groupby("_i").size().reindex(c["_i"], fill_value=0).to_numpy()
-    tot = c.groupby("_g")["n"].transform("sum").to_numpy()
-    pub = n_group >= MIN_N
-    rank = c.groupby("_g").cumcount().to_numpy()
-    ok = pub & share_ok(c["n"], n_cell, tot - c["n"].to_numpy(), n_group - only_here) & \
-        (True if top is None else rank < top)
-    ok = np.asarray(ok, dtype=bool)
-    # secondary suppression, only where the hidden cells of a published group cover 1..MIN_N-1 people
-    hid = e[~ok[e["_i"].to_numpy()]].drop_duplicates(["_g", "p"]).groupby("_g").size()
-    hid_n = c.loc[~ok].groupby("_g")["n"].sum()
-    need = [g for g in hid_n.index if hid_n[g] > 0 and hid.get(g, 0) < MIN_N and pub[c["_g"].to_numpy() == g].any()]
-    for g in need:
-        ix = np.flatnonzero(c["_g"].to_numpy() == g)
-        ok[ix] = suppress_group(c.iloc[ix][["n", "p"]].reset_index(drop=True), ok[ix])
-    return c.assign(ok=ok, pct=100 * c["n"] / tot, pub=pub).drop(columns=["_g", "_i"])
-
-
-OC_CLASSES = ["H", "L", "N", "A", "other", "NA"]  # TEST_OUTCOME classes (outcome_counts: HH / LL / AA merged in)
-
-
-def cross_suppress(t, col="cls"):
-    """Shares within groups (share_cells output: n, p, ok, pub and the class `col`), also suppressed across the groups:
-    per class, a total over all the groups (shown elsewhere) minus the shown groups' cells leaves the hidden cells and
-    the groups too small to list, so those must cover nobody or >= MIN_N people; the smallest shown cells of that
-    class are hidden until they do."""
-    t = t.copy()
-    t["ok"] = t["ok"] & t["pub"]
-    for _, ix in t.groupby(col).groups.items():
-        g = t.loc[ix].sort_values("n")
-        while True:
-            h = g[~g["ok"]]
-            if not (len(h) and h["n"].sum() > 0 and len(pset(h["p"])) < MIN_N and g["ok"].any()):
-                break
-            g.loc[g[g["ok"]].index[0], "ok"] = False
-        t.loc[g.index, "ok"] = g["ok"]
-    return t
 
 
 def location_tables(loc):
@@ -2928,37 +2130,6 @@ def write_locations(omop, lt, labels, args):
     log(f"Wrote {args.out / f'sp_qc_{omop}'}_locations.tsv")
 
 
-def publish_tsv(df, path, count_cols=("rows",)):
-    """Write a table for export, after a last check that no count in it is 1..MIN_N-1 rows: the `count_cols` and any
-    "<k> of <n> values / rows" in its text (k and n - k). The people gates upstream are stricter (>= MIN_N people
-    implies >= MIN_N rows), so this never fires unless something upstream is wrong; then nothing is written."""
-    bad = small_counts(df, count_cols)
-    if bad:
-        raise SystemExit(f"{path}: not written, {len(bad)} cell(s) under {MIN_N}: {', '.join(bad[:5])}")
-    tmp = Path(str(path) + ".part")
-    df.to_csv(tmp, sep="\t", index=False, float_format="%.4g")
-    os.replace(tmp, path)
-
-
-def small_counts(df, count_cols=("rows",)):
-    """The cells of `df` that give a count of 1..MIN_N-1 away: in the `count_cols`, and "<k> of <n> values / rows" in
-    its text (k or n - k). Empty when the table is safe to publish."""
-    bad = []
-    for c in count_cols:
-        if c in df.columns:
-            v = pd.to_numeric(df[c], errors="coerce")
-            bad += [f"{c}={int(x)}" for x in v[(v >= 1) & (v < MIN_N)]]
-    pat = re.compile(r"(\d+) of (\d+) (?:values|rows)")
-    for c in df.columns:
-        if not pd.api.types.is_numeric_dtype(df[c]):
-            for txt in df[c].dropna().astype(str):
-                for k, n in pat.findall(txt):
-                    k, n = int(k), int(n)
-                    if 1 <= k < MIN_N or 1 <= n - k < MIN_N:
-                        bad.append(f"{c}: '{k} of {n}'")
-    return bad
-
-
 def shown(val, ok, base):
     """A statistic for export: the value where `ok`; BELOW_THRESHOLD where there was something to show (base > 0) but
     it covers too few people; '' where there is nothing."""
@@ -3029,36 +2200,6 @@ def name_slug(name):
         return ""
     s = re.sub(r"[^a-z0-9]+", "_", re.sub(r"\[[^\]]*\]", " ", name.lower())).strip("_")
     return "_" + s[:60].rstrip("_") if s else ""
-
-
-# the old Usagi mapping table (LABfi.tsv, before harmonisationTable.tsv) -> the harmonisation table's column names
-LEGACY_MAPPING_COLUMNS = {
-    "TEST_NAME_ABBREVIATION": "TEST_NAME", "MEASUREMENT_UNIT": "MEASUREMENT_UNIT",
-    "harmonization_omop::OMOP_ID": "concept_id", "harmonization_omop::OMOP_NAME": "concept_name",
-    "harmonization_omop::OMOP_QUANTITY": "has_property", "harmonization_omop::MAPPING_STATUS": "mapping_status"}
-_TABLE_COLUMNS = ["TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "concept_id", "concept_name", "has_property",
-                  "mapping_status", "HARMONISED_UNIT", "CONVERSION"]
-_TABLES = {}
-
-
-def harmonisation_table(table_file=None):
-    """The columns the QC scripts use (_TABLE_COLUMNS, strings, empty -> "NA") of a harmonisationTable.tsv (default:
-    the engine's local snapshot, HARMONISATION_TABLE), or of the old Usagi LABfi.tsv (names and quantities only: no
-    unit fix, harmonised unit or conversion). Plain pandas, no kanta import, so it works under any python3. Raises
-    when the file is missing or has neither layout."""
-    path = Path(table_file or HARMONISATION_TABLE)
-    if path not in _TABLES:
-        t = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
-        if set(LEGACY_MAPPING_COLUMNS) <= set(t.columns):
-            t = t[list(LEGACY_MAPPING_COLUMNS)].rename(columns=LEGACY_MAPPING_COLUMNS)
-            t["UNIT"] = t["MEASUREMENT_UNIT"]
-            t["HARMONISED_UNIT"] = t["CONVERSION"] = ""
-            log(f"Names: {path} is an old Usagi mapping table: names and quantities only")
-        missing = [c for c in _TABLE_COLUMNS if c not in t.columns]
-        if missing:
-            raise ValueError(f"{path}: not a harmonisation table (or old LABfi.tsv): no {missing}")
-        _TABLES[path] = t[_TABLE_COLUMNS].replace("", "NA")
-    return _TABLES[path]
 
 
 def concept_name(omop, table_file=None):
@@ -3163,7 +2304,7 @@ def main():
     run = resolve_run_dir(args, {"out": "sp", "cache": "cache"})
     prof = start_profile(args)
     global MIN_N
-    MIN_N = args.min_n
+    MIN_N = privacy.MIN_N = args.min_n  # this module's copy and the gating's (kanta.privacy reads its own)
     args.out.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
@@ -3183,7 +2324,7 @@ def main():
     if bad:
         raise SystemExit(f"--omop: not an OMOP id: {', '.join(bad)}")
     omops = list(dict.fromkeys(omops))  # duplicates once
-    if args.all:  # every row counts, as in omop_ref_audit.py (a concept of outcome texts or pos / neg too)
+    if args.all:  # every row counts, as in audit.py (a concept of outcome texts or pos / neg too)
         c = outcome_counts(args, con).groupby("omop", as_index=False)["n"].sum()
         omops = [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values("n", ascending=False)["omop"]]
     with STAGES("rows (cache check / extraction)"):
@@ -3192,7 +2333,7 @@ def main():
     with STAGES("outcome caches"):
         loc_path = outcome_counts(args, con, by_sp=True)
     if args.prepare:  # the row cache (and the names) only, for run_qc_all.sh's parallel single-OMOP jobs
-        oc = outcome_counts(args, con)  # omop_ref_audit.py's "where the results are": built once, not by each job
+        oc = outcome_counts(args, con)  # audit.py's "where the results are": built once, not by each job
         n = oc.groupby("omop")["n"].sum()
         # each OMOP's rows (every row), for run_qc_all.sh's ETA: the jobs' run time follows their rows, not their count
         print("OMOP_ROWS " + " ".join(f"{o}:{int(n.get(int(o), 0))}" for o in omops), flush=True)

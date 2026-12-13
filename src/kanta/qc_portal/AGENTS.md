@@ -1,4 +1,4 @@
-# scripts/qc_checks: rules for editing
+# kanta.qc_portal: rules for editing
 
 These scripts build reports and a static web portal from individual-level health data (Kanta lab results). The
 repository's `AGENTS.md` applies here too (privacy, memory, testing); this file adds what the reports and the portal
@@ -6,17 +6,19 @@ need. Every change, including small page tweaks, must keep these rules. Read `RE
 does.
 
 ## Privacy: how it is enforced here (never relax it)
-`MIN_N = 5` people is fixed in the portal. `sp_qc.py` owns the gating helpers the other scripts import
-(`import sp_qc as S`): use them, don't write new ones.
+`MIN_N = 5` people is fixed in the portal. `kanta.privacy` owns the gating helpers (imported as `P` in the audit and
+the portal; by name in sp_qc): use them, don't write new ones. Shared machinery (row cache, run folders, names) is
+`common.py` (`C`), the audit vocabulary the portal shows `verdicts.py` (`V`). The three steps (`sp_qc.py`, `audit.py`,
+`portal.py`) import from these and never from each other.
 - **People counts come from sketches.** Each aggregate row carries the 5 smallest distinct person hashes; merge
-  them with `S.merge_sketch` for the ≥ 5 test.
-- **Secondary suppression and shares:** `S.suppress_group`, `S.share_ok`. Pool small bins or years with their
-  neighbours (`S.pool_adjacent`, `S.safe_bins`). The marker is `S.BELOW`.
+  them with `P.merge_sketch` for the ≥ 5 test.
+- **Secondary suppression and shares:** `P.suppress_group`, `P.share_ok`. Pool small bins or years with their
+  neighbours (`P.pool_adjacent`, `P.safe_bins`). The marker is `P.BELOW`.
 - **Service Provider (lab) tables publish shares and people, not row counts.** Row counts summed across concepts
   could be differenced against other tables. The one exception is a lab's rows in a concept, which is the sum of
   the lab-years sp_qc already publishes in `_sp_year.tsv`. Region tables use percentages and official population
   only, no people counts.
-- Every TSV goes through `S.publish_tsv(df, path, count_cols=...)`, which refuses counts of 1–4. Every count shown
+- Every TSV goes through `P.publish_tsv(df, path, count_cols=...)`, which refuses counts of 1–4. Every count shown
   in HTML goes through `count_td` (it sets `data-n`). `scan_site` checks every TSV and every `data-n` before the
   site is swapped in; keep new outputs inside what it scans.
 - Private files (`labs/ids.parquet`, the caches, pseudonyms, person hashes) are never copied to the site.
@@ -29,13 +31,13 @@ does.
   libraries, no server code, no PNGs on the pages (draw natively). The scripts still write their own PDFs, but the
   site never carries them. Nor does it carry data files, except the Service Provider tables (`service_providers.tsv`
   at the top, `lab/*.tsv`); `scan_site` checks them and the HTML. The map
-  comes from `scripts/sote/data/maakunta_map.json` via `assets/finland.js`.
+  comes from `data/maakunta_map.json` (next to this file) via `assets/finland.js`.
 - The Service Provider naming rule lives in `kanta.sp` (`Labels`). Change it there only;
-  sp_qc and the portal import it.
+  sp_qc and the portal import it (through `common.py`), and `kanta.report.sp_names` writes it as `kanta_sp_names.tsv`.
 - Caches are keyed on inputs and versions: bump `VERSION` / `LABS_VERSION` (portal) or `BASE_VERSION` (sp_qc row
-  cache) when a cached table's content changes. Write caches atomically (`S.copy_atomic`, `S.parquet_ok`).
+  cache) when a cached table's content changes. Write caches atomically (`C.copy_atomic`, `C.parquet_ok`).
 - One OMOP's failure is logged and skipped; it never stops the run.
-- One folder per input: every output and cache of a run lives in `qc/<input name>/` (`S.resolve_run_dir`), never
+- One folder per input: every output and cache of a run lives in `qc/<input name>/` (`C.resolve_run_dir`), never
   shared between inputs. New outputs go inside it.
 - Anything over the whole input goes through the per-OMOP row cache and cached slim parquets (hashes, counts), never
   row-level strings in duckdb hash tables. In `run_qc_all.sh`, the memory limit is split across jobs.

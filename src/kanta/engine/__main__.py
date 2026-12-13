@@ -3,7 +3,7 @@ from argparse import ArgumentParser, BooleanOptionalAction
 from datetime import date
 from pathlib import Path
 
-from kanta import config, engine, log_utils, output
+from kanta import engine, log_utils, output
 
 
 def init_cli():

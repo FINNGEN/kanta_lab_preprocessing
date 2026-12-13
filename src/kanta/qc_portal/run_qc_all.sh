@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sp_qc.py and omop_ref_audit.py over every OMOP with at least MIN_ROWS rows, in parallel, with a progress bar.
+# sp_qc.py and audit.py over every OMOP with at least MIN_ROWS rows, in parallel, with a progress bar.
 #
 # 1. prepare  sp_qc.py --all --min-rows MIN_ROWS --prepare: the OMOPs' rows extracted into the shared row cache, in
 #             one pass over the input (and the SP names), then the list of OMOPs
@@ -19,9 +19,9 @@
 # how long it has run so far), not by rows or jobs.
 #
 # Usage
-#   scripts/qc_checks/run_qc_all.sh [--input FILE] [--only sp_qc|audit] [--skip-done | --resume RUN_DIR] [--jobs N] [--pdf] [MIN_ROWS] [LOG_DIR]
+#   python -m kanta.qc_portal run [--input FILE] [--only sp_qc|audit] [--skip-done | --resume RUN_DIR] [--jobs N] [--pdf] [MIN_ROWS] [LOG_DIR]
 #     --only S     run one script's jobs only (sp_qc or audit), e.g. to redo every audit after a change to
-#                  omop_ref_audit.py without the (much longer) sp_qc jobs; without --skip-done they all run again
+#                  audit.py without the (much longer) sp_qc jobs; without --skip-done they all run again
 #     --input FILE engine output (or release) parquet; default: the latest run in /mnt/disks/data/kanta/engine, resolved
 #                  once here. This one file is passed to prepare and to every job (--input), with prepare's run folder
 #                  (--run-dir, /mnt/disks/data/kanta/qc/<input name>/): every output of the run goes there. Don't put
@@ -35,7 +35,7 @@
 #                  D (LOG_DIR/qc_all_<date>_<time>), with that run's input (unless --input); unlike --skip-done right after a code change, it doesn't skip the
 #                  OMOPs whose reports are from before it. Their logs are copied into the new run's folder
 #     --pdf        also write the PDF / PNG reports. By default the jobs write the TSVs only (both scripts' --no-pdf):
-#                  enough for the portal, which draws its own. For one OMOP's PDF, run sp_qc.py / omop_ref_audit.py
+#                  enough for the portal, which draws its own. For one OMOP's PDF, run sp_qc.py / audit.py
 #                  --omop ID (they write it by default)
 #     --jobs N     at most N jobs at once (default: the number of CPUs); the jobs that fail (an error, or out of
 #                  memory) are re-run in a second pass with half as many at once and 1.5x the memory estimates, then
@@ -51,7 +51,7 @@
 #   GROUP_ROWS=... OMOPs with fewer rows than this go in groups in the first pass (default 20000); a group closes at
 #                  GROUP_SIZE OMOPs (default 20; 1: one job per OMOP, as before) or at GROUP_ROWS rows in all
 #   Extra arguments per script (not --input: see --input above), e.g. another run folder for that input:
-#     SP_QC_ARGS="--run-dir /mnt/disks/data/kanta/qc/my_test" scripts/qc_checks/run_qc_all.sh --input X.parquet
+#     SP_QC_ARGS="--run-dir /mnt/disks/data/kanta/qc/my_test" python -m kanta.qc_portal run --input X.parquet
 #   PYTHON=... picks the interpreter (default python3).
 # Long runs: start it inside tmux / screen, so closing the terminal does not stop it.
 set -uo pipefail
@@ -87,10 +87,10 @@ done
 [[ -n $RESUME && -n $SKIP_DONE ]] && { echo "--resume and --skip-done: pick one" >&2; exit 2; }
 N_ROWS=${POS[0]:-12000000}
 LOG_DIR=${POS[1]:-/mnt/disks/data/kanta/tmp}
-# the scripts it runs: next to this one (scripts/qc_checks); QC_DIR=... overrides
-QC_DIR=${QC_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}
-[[ -f "$QC_DIR/sp_qc.py" && -f "$QC_DIR/omop_ref_audit.py" ]] || { echo "no sp_qc.py / omop_ref_audit.py in ${QC_DIR:-this folder}: set QC_DIR" >&2; exit 2; }
 PY=${PYTHON:-python3}
+# the steps it runs: python -m kanta.qc_portal.sp_qc / .audit, from the kanta package PY sees
+"$PY" -B -c "import kanta.qc_portal.sp_qc, kanta.qc_portal.audit" 2>/dev/null ||
+  { echo "$PY can't import kanta.qc_portal (set PYTHON to the kanta environment's python)" >&2; exit 2; }
 # the input: one file for prepare and every job (a script left to pick its own default could pick a newer run)
 for a in ${SP_QC_ARGS:-} ${AUDIT_ARGS:-}; do
   [[ $a == --input || $a == --input=* ]] && { echo "--input in SP_QC_ARGS / AUDIT_ARGS: give it to run_qc_all.sh (--input FILE)" >&2; exit 2; }
@@ -99,7 +99,7 @@ if [[ -z $INPUT && -n $RESUME && -s $RESUME/input.txt ]]; then
   INPUT=$(<"$RESUME/input.txt")  # --resume: the stopped run's input, not whatever is the latest run now
 fi
 if [[ -z $INPUT ]]; then
-  INPUT=$("$PY" -B -c "import sys; sys.path.insert(0, '$QC_DIR'); import sp_qc as S; print(S.latest_engine_output() or '')" 2>/dev/null)
+  INPUT=$("$PY" -B -c "from kanta.runs import latest_engine_output; print(latest_engine_output() or '')" 2>/dev/null)
   [[ -n $INPUT ]] || { echo "no engine output found in /mnt/disks/data/kanta/engine: pass --input FILE" >&2; exit 2; }
 fi
 [[ -f $INPUT ]] || { echo "--input: no such file: $INPUT" >&2; exit 2; }
@@ -120,7 +120,7 @@ echo "== $(date '+%F %T'): input $INPUT"
 echo "== $(date '+%F %T'): OMOPs with >= $N_ROWS rows${ONLY:+, $ONLY jobs only}; at most $JOBS jobs at first${SKIP_DONE:+; skipping the OMOPs done already}; logs in $RUN_DIR"
 cols=$(tput cols 2>/dev/null || echo 120)
 # shellcheck disable=SC2086  # the extra arguments are meant to split
-"$PY" -u "$QC_DIR/sp_qc.py" --all --min-rows "$N_ROWS" --prepare --input "$INPUT" ${SP_QC_ARGS:-} 2>&1 | tee "$RUN_DIR/prepare.log" |
+"$PY" -u -m kanta.qc_portal.sp_qc --all --min-rows "$N_ROWS" --prepare --input "$INPUT" ${SP_QC_ARGS:-} 2>&1 | tee "$RUN_DIR/prepare.log" |
   while IFS= read -r line; do
     [[ $line == "["*"s] "* ]] || continue
     text="prepare $(hms $((SECONDS - start)))  ${line#*] }"
@@ -146,14 +146,14 @@ echo "== ${#OMOPS[@]} OMOP(s) ($all_rows rows), rows cached in $(hms $((SECONDS 
 job() {  # job <sp_qc|audit> <omop[,omop ...]> <duckdb MB> <threads>: one OMOP (or a group), per OMOP its log, its exit
   # code and its wall time (s)
   local kind=$1 omop=$2 MEM_MB=$3 THREADS=$4 script extra t0=$SECONDS
-  if [[ $kind == sp_qc ]]; then script="$QC_DIR/sp_qc.py"; extra=${SP_QC_ARGS:-}; else script="$QC_DIR/omop_ref_audit.py"; extra=${AUDIT_ARGS:-}; fi
+  if [[ $kind == sp_qc ]]; then script=kanta.qc_portal.sp_qc; extra=${SP_QC_ARGS:-}; else script=kanta.qc_portal.audit; extra=${AUDIT_ARGS:-}; fi
   if [[ $omop == *,* ]]; then
     group_job "$kind" "$omop" "$MEM_MB" "$THREADS" "$script" "$extra"
     return
   fi
   echo "$EPOCHSECONDS" >"$RUN_DIR/${kind}_$omop.start"  # for the progress bar: how long it has run
   # shellcheck disable=SC2086
-  "$PY" -u "$script" --omop "$omop" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} ${NO_PDF:+--no-pdf} --input "$INPUT" \
+  "$PY" -u -m "$script" --omop "$omop" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} ${NO_PDF:+--no-pdf} --input "$INPUT" \
     $extra ${QC_RUN:+--run-dir "$QC_RUN"} >"$RUN_DIR/${kind}_$omop.log" 2>&1
   local rc=$?
   echo $((SECONDS - t0)) >"$RUN_DIR/${kind}_$omop.time"
@@ -173,7 +173,7 @@ group_job() {
   local glog="$RUN_DIR/${kind}_group_${list[0]}.log" rcf="$RUN_DIR/${kind}_group_${list[0]}.exit"
   : >"$glog"
   # shellcheck disable=SC2086
-  { "$PY" -u "$script" --omop "$omops" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} ${NO_PDF:+--no-pdf} \
+  { "$PY" -u -m "$script" --omop "$omops" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} ${NO_PDF:+--no-pdf} \
       --input "$INPUT" $extra ${QC_RUN:+--run-dir "$QC_RUN"} 2>&1; echo $? >"$rcf"; } |
     {
       local line cur="" t_prev=$EPOCHSECONDS started=0 o rc
@@ -463,11 +463,11 @@ for pi in "${!PASSES[@]}"; do
     # MIN_FREE_MB available, stop the largest running job (it counts as killed and is re-run with fewer at once)
     avail=$(avail_mb)
     if ((avail < MIN_FREE_MB && n_run > 1 && SECONDS >= calm)); then
-      read -r kpid _ kcmd < <(ps -eo pid=,rss=,args= | grep -E "$QC_DIR/(sp_qc|omop_ref_audit)\.py --omop" | grep -v grep |
+      read -r kpid _ kcmd < <(ps -eo pid=,rss=,args= | grep -E "kanta\.qc_portal\.(sp_qc|audit) --omop" | grep -v grep |
         sort -k2 -nr | head -1)
       if [[ -n ${kpid:-} ]]; then
         kill -9 "$kpid" 2>/dev/null
-        ko=$(sed -E 's/.*--omop ([0-9]+).*/\1/' <<<"$kcmd"); kk=$([[ $kcmd == *sp_qc.py* ]] && echo sp_qc || echo audit)
+        ko=$(sed -E 's/.*--omop ([0-9]+).*/\1/' <<<"$kcmd"); kk=$([[ $kcmd == *qc_portal.sp_qc* ]] && echo sp_qc || echo audit)
         watched["${kk}_$ko"]=1
         printf '\r\033[K!! memory low (%s MB available): stopped %s OMOP %s, the largest running job\n' "$avail" "$kk" "$ko"
         calm=$((SECONDS + 15))  # let the memory come back before judging again

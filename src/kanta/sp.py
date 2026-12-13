@@ -36,7 +36,6 @@ Usage (the pipeline's sp_names step)
 import re
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 from kanta import config
 

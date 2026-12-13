@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-omop_ref_audit.py
+audit.py
 
 Audit OMOP concepts with the reference ranges: which rows went wrong in injection/harmonization, how, where in the
 pipeline, and what their unit should have been.
@@ -50,8 +50,8 @@ Stage, from cleaned-pre-inj::MEASUREMENT_UNIT (source) vs MEASUREMENT_UNIT (post
 
 Usage
 -----
-  python3 omop_ref_audit.py --omop ID[,ID ...] | --all [--min-rows N]  [--input PARQUET] [--out-dir DIR] [--cache DIR]
-  python3 omop_ref_audit.py ID                                          (one OMOP, as before)
+  python3 audit.py --omop ID[,ID ...] | --all [--min-rows N]  [--input PARQUET] [--out-dir DIR] [--cache DIR]
+  python3 audit.py ID                                          (one OMOP, as before)
   --no-pdf: the TSVs only, no PNG / PDF figure (run_qc_all.sh's default; the portal draws its own)
 
 Three steps per OMOP, each cached under --cache/audit/omop=<id>/ and redone only when its input changes:
@@ -104,7 +104,6 @@ import argparse
 import json
 import math
 import os
-import sys
 import time
 import traceback
 from pathlib import Path
@@ -113,11 +112,14 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sp_qc as S  # noqa: E402  (row cache, people sketches, publish_tsv)
+from kanta import privacy as P  # people sketches, gating, publish_tsv
+from kanta.qc_portal import common as C  # row cache, run folders, names
+from kanta.qc_portal.verdicts import (  # noqa: F401  (the vocabulary the portal shows too)
+    FLAGGED, NO_VALUE, OC_CLASSES, STAGES, VCOLOR, VERDICTS, _INFO, _clean, concept_info, fmt, outcomes_wide, test_locations_wide,
+)
 from kanta import config
 
-plt = S.plt  # matplotlib, imported on first use (not at all with --no-pdf)
+plt = C.plt  # matplotlib, imported on first use (not at all with --no-pdf)
 
 DATA_DIR = config.DATA_DIR
 
@@ -138,34 +140,14 @@ LOCATIONS = [("number", "#2a78d6"), ("number + text", "#6250d6"), ("number + pos
              ("other (with a number)", "#a8a69c"), ("other (no number)", "#c3c2b7")]
 LOC_COLOR = dict(LOCATIONS)
 POSNEG_COLOR = {"pos": "#008300", "neg": "#7fc97f"}  # shades of the pos/neg location's green
-BELOW = S.BELOW
-NO_VALUE = "no value > 0"
+BELOW = P.BELOW
 
-VERDICTS = [  # (name, color, flagged) -- order = legend / stacking order
-    ("ok", "#0ca30c", False),
-    ("ok (no range)", "#7fc97f", False),
-    ("value extreme", "#c3c2b7", False),
-    ("wrong unit", "#d03b3b", True),
-    ("value mis-scaled", "#ec835a", True),
-    ("range off scale", "#fab219", True),
-    ("inconsistent", "#6250d6", True),
-    ("value off (no range)", "#e87ba4", True),
-    ("unharmonized: fixable", "#2a78d6", True),
-    ("unharmonized: conflict", "#184f95", True),
-    ("unharmonized: no unit for factor", "#86b6ef", True),
-    ("unharmonized: no range", "#8f8e86", True),
-    (NO_VALUE, "#e0ded6", False),
-]
-VCOLOR = {v: c for v, c, _ in VERDICTS}
-FLAGGED = [v for v, _, f in VERDICTS if f]
-STAGES = [("lab", "#52514e"), ("injected", "#2a78d6"), ("rewritten", "#eb6834"), ("no unit", "#c3c2b7"),
-          ("unknown", "#e0ded6")]
 TEST_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"]
 OTHER_COLOR = "#a8a69c"
 INK, MUTED, LINE, SURFACE = "#0b0b0b", "#52514e", "#d6d4cc", "#fcfcfb"
 GKEYS = ["test", "src_unit", "unit", "h_unit", "sex", "age", "ref_source", "lo", "hi", "lv", "lf", "excluded"]
 GROUP_KEYS = ["test", "src_unit", "unit", "h_unit", "stage", "verdict", "suggested", "src_was_right"]
-CELL = ["test", "unit", "h_unit"]  # the composition cell (qc_portal.py's rows): secondary suppression within it
+CELL = ["test", "unit", "h_unit"]  # the composition cell (portal.py's rows): secondary suppression within it
 TABLE_COLS = ["test", "source -> unit -> harmonized", "stage", "verdict", "rows", "% rows", "range (source scale)",
               "median pre-harm.", "median harmonized", "range x", "value x", "suggested unit"]
 KS_COLS = ["test", "rows", "D (KS)", "differs", "% rows flagged", "Q1", "median", "Q3"]
@@ -178,32 +160,9 @@ def log(msg):
 
 
 # ---------------------------------------------------------------------------
-# Reference tables: the harmonisation table (S.harmonisation_table: the engine's local snapshot, which each engine run
+# Reference tables: the harmonisation table (C.harmonisation_table: the engine's local snapshot, which each engine run
 # refreshes, or --harmonisation-table; read with plain pandas, no kanta import, no network refresh)
 # ---------------------------------------------------------------------------
-
-_INFO = {}
-
-
-def _clean(x):
-    return x if isinstance(x, str) and x.strip() and x.strip().upper() != "NA" else None
-
-
-def concept_info(omop_id, table_file=None):
-    """(name, quantity, harmonized unit) of a concept from the harmonisation table: its APPROVED rows (the name and
-    property of any row when it has none; then no harmonized unit). None where unknown."""
-    t = S.harmonisation_table(table_file)
-    if table_file not in _INFO:  # per concept of the APPROVED rows: name, property, the most common harmonised unit
-        a = t[(t["mapping_status"] == "APPROVED") & (t["concept_id"] != "NA")]
-        units = a[a["HARMONISED_UNIT"] != "NA"].groupby("concept_id")["HARMONISED_UNIT"].agg(
-            lambda u: u.value_counts().index[0])
-        _INFO[table_file] = a.groupby("concept_id")[["concept_name", "has_property"]].first().join(units).fillna("NA")
-    info, o = _INFO[table_file], str(omop_id)
-    if o in info.index:
-        r = info.loc[o]
-        return _clean(r["concept_name"]), _clean(r["has_property"]), _clean(r["HARMONISED_UNIT"])
-    hit = t[t["concept_id"] == o]
-    return (_clean(hit["concept_name"].iloc[0]), _clean(hit["has_property"].iloc[0]), None) if len(hit) else (None,) * 3
 
 
 def candidate_units(omop_id, quantity, target, table_file=None):
@@ -213,7 +172,7 @@ def candidate_units(omop_id, quantity, target, table_file=None):
     rules). A unit with different factors across concepts takes the most common one."""
     if not (quantity and target):
         return {}
-    t = S.harmonisation_table(table_file)
+    t = C.harmonisation_table(table_file)
     r = t[(t["mapping_status"] == "APPROVED") & (t["HARMONISED_UNIT"] == target) & (t["UNIT"] != "NA")]
     f = pd.to_numeric(r["CONVERSION"], errors="coerce")
     r = r[f > 0].assign(f=f[f > 0])
@@ -239,11 +198,11 @@ def build_groups(omop, part, cdir, con, force):
     """The OMOP's groups (GKEYS) with rows n and a people sketch p, from its cached rows; cached in cdir. In key order
     (key_order), whatever the order of the rows."""
     path, meta_p = cdir / "groups.parquet", cdir / "groups.json"
-    want = {"version": CACHE_VERSION, "rows": str(part), "rows_mtime": S.part_mtime(part)}
+    want = {"version": CACHE_VERSION, "rows": str(part), "rows_mtime": C.part_mtime(part)}
     if path.exists() and meta_p.exists() and not force and json.loads(meta_p.read_text()) == want:
         log(f"OMOP {omop}: groups cached ({path})")
         return key_order(pd.read_parquet(path))
-    src = f"read_parquet({S.sql_str(str(part / '*.parquet'))})"
+    src = f"read_parquet({C.sql_str(str(part / '*.parquet'))})"
     has_src = con.sql(f"select count(src_unit) from {src}").fetchone()[0] > 0
     rows = f"""(select coalesce(test, 'NA') test, {"coalesce(src_unit, 'NA')" if has_src else "'?'"} src_unit,
                        coalesce(unit, 'NA') unit, coalesce(h_unit, 'NA') h_unit,
@@ -257,7 +216,7 @@ def build_groups(omop, part, cdir, con, force):
                        case when v_raw > 0 and v > 0 then round(log10(v / v_raw), 3) end lf,
                        coalesce(v_raw is null or v_raw <= 0 or v <= 0, false) excluded, f
                 from {src})"""
-    df = key_order(con.sql(S.sketch_sql(GKEYS, rows)).df())
+    df = key_order(con.sql(P.sketch_sql(GKEYS, rows)).df())
     cdir.mkdir(parents=True, exist_ok=True)
     df.to_parquet(path, index=False)
     meta_p.write_text(json.dumps(want, indent=1) + "\n")
@@ -420,7 +379,7 @@ def analyse(g, cands, args):
 # ---------------------------------------------------------------------------
 
 def npeople(sketches):
-    return len(S.pset(sketches))
+    return len(P.pset(sketches))
 
 
 def gate_groups(g):
@@ -429,12 +388,12 @@ def gate_groups(g):
     g = g.copy()
     g["gid"] = g.groupby(GROUP_KEYS, dropna=False, sort=False).ngroup()
     grp = g.groupby("gid").agg(n=("n", "sum"), **{k: (k, "first") for k in CELL})
-    grp["p"] = S.merge_sketch(g, ["gid"])
+    grp["p"] = P.merge_sketch(g, ["gid"])
     grp["people"] = [npeople([p]) for p in grp["p"]]
-    ok = np.array(grp["people"] >= S.MIN_N, dtype=bool)  # a writable copy (pandas 3 arrays are read-only)
+    ok = np.array(grp["people"] >= P.MIN_N, dtype=bool)  # a writable copy (pandas 3 arrays are read-only)
     for _, idx in grp.groupby(CELL, dropna=False).indices.items():
         cells = grp.iloc[idx][["n", "p"]].reset_index(drop=True)
-        ok[idx] = S.suppress_group(cells, ok[idx])
+        ok[idx] = P.suppress_group(cells, ok[idx])
     g["shown"] = g["gid"].map(dict(zip(grp.index, ok)))
     return g
 
@@ -473,14 +432,14 @@ def ks_tests(g, args):
         rest = tot - d.groupby("b")["n"].sum().reindex(tot.index, fill_value=0)
         if n < args.ks_min_n or rest.sum() < args.ks_min_n:
             continue
-        if npeople(d["p"]) < S.MIN_N or npeople(rest_rows["p"]) < S.MIN_N:
+        if npeople(d["p"]) < P.MIN_N or npeople(rest_rows["p"]) < P.MIN_N:
             continue
         own = d.groupby("b")["n"].sum().reindex(tot.index, fill_value=0)
         dist = (own.cumsum() / n - rest.cumsum() / rest.sum()).abs().max()
         sh = g[(g["test"] == test) & g["shown"]]  # counts only over the groups the TSV shows
         bins = d.groupby("b").agg(n=("n", "sum"))
-        bins["p"] = S.merge_sketch(d, ["b"])
-        safe = S.safe_bins(bins.reset_index())
+        bins["p"] = P.merge_sketch(d, ["b"])
+        safe = P.safe_bins(bins.reset_index())
         qs = {}
         for name, q in (("q25", 0.25), ("q50", 0.5), ("q75", 0.75)):
             x = wq(d["lh"], d["n"], q)
@@ -501,10 +460,10 @@ def canonical_table(g, canon):
     out, shown_sets = [], {}
     for r in canon.itertuples():
         b = g[g["base"]] if r.sex == "all" else g[g["base"] & (g["sex"] == r.sex) & (g["age"] == r.age)]
-        ok = npeople(b["p"]) >= S.MIN_N
+        ok = npeople(b["p"]) >= P.MIN_N
         sb = b[b["shown"].astype(bool)]
         n_sb = int(sb["n"].sum())
-        rows_ok = ok and (n_sb == 0 or npeople(sb["p"]) >= S.MIN_N)
+        rows_ok = ok and (n_sb == 0 or npeople(sb["p"]) >= P.MIN_N)
         if rows_ok and r.sex != "all":
             shown_sets[(r.sex, r.age)] = set(sb.index)
         out.append({"sex": r.sex, "age": r.age, "rows": str(n_sb) if rows_ok else BELOW,
@@ -514,7 +473,7 @@ def canonical_table(g, canon):
     if len(allr):  # 'all' less the shown strata: nobody or >= MIN_N people, else 'all' is hidden too
         sb = g[g["base"] & g["shown"].astype(bool)]
         rest = sb.drop(index=[i for ix in shown_sets.values() for i in ix if i in sb.index])
-        if int(rest["n"].sum()) > 0 and npeople(rest["p"]) < S.MIN_N:
+        if int(rest["n"].sum()) > 0 and npeople(rest["p"]) < P.MIN_N:
             out.loc[allr, "rows"] = BELOW
     return out
 
@@ -533,8 +492,8 @@ def offsets_table(g, keep):
                 continue
             d = d.assign(b=np.floor((d[col].clip(-XLIM, XLIM - 1e-9) - edges0) / HBIN).astype(int))
             cells = d.groupby("b").agg(n=("n", "sum")).reset_index()
-            cells["p"] = S.merge_sketch(d, ["b"]).reindex(cells["b"]).to_numpy()
-            pools = S.pool_adjacent(cells, "b", clip=True)
+            cells["p"] = P.merge_sketch(d, ["b"]).reindex(cells["b"]).to_numpy()
+            pools = P.pool_adjacent(cells, "b", clip=True)
             if pools.empty:
                 continue
             tot = pools["n"].sum()
@@ -553,9 +512,9 @@ def map_table(g):
     d["bx"] = (d["d_vu"].clip(-XLIM, XLIM) / 0.1).round() * 0.1
     d["by"] = (d["d_ru"].clip(-XLIM, XLIM) / 0.1).round() * 0.1
     pts = d.groupby(["bx", "by", "verdict"], as_index=False)["n"].sum()
-    pts["p"] = S.merge_sketch(d, ["bx", "by", "verdict"]).reindex(
+    pts["p"] = P.merge_sketch(d, ["bx", "by", "verdict"]).reindex(
         pd.MultiIndex.from_frame(pts[["bx", "by", "verdict"]])).to_numpy()
-    pts = pts[[npeople([p]) >= S.MIN_N for p in pts["p"]]]
+    pts = pts[[npeople([p]) >= P.MIN_N for p in pts["p"]]]
     return pts.rename(columns={"n": "rows"})[["bx", "by", "verdict", "rows"]]
 
 
@@ -566,12 +525,6 @@ def fmt_pct(x):
     if 99.5 <= x < 100:  # not "100" next to a slice of 0.3
         return f"{x:.1f}"
     return f"{x:.0f}" if x >= 10 else f"{x:.2g}"
-
-
-def fmt(x):
-    if x is None or (isinstance(x, float) and not np.isfinite(x)):
-        return ""
-    return f"{x:.0f}" if abs(x) >= 1000 else f"{x:.3g}"
 
 
 def fmt_x(x):
@@ -598,7 +551,7 @@ def flagged_rows(t, top):
 def build_tables(omop, groups, cands, target, args, cdir, groups_mtime):
     """All tables of the outputs, gated, cached in cdir (tables.json + *.parquet); rebuilt when the groups or the
     parameters change. Returns (tables dict, meta dict)."""
-    params = {"version": TABLES_VERSION, "groups_mtime": groups_mtime, "min_n": S.MIN_N, "target": target,
+    params = {"version": TABLES_VERSION, "groups_mtime": groups_mtime, "min_n": P.MIN_N, "target": target,
               "cands": cands, **{k: getattr(args, k) for k in (
                   "shift", "far", "range_margin", "min_stratum_rows", "top_n_tests", "table_rows", "ks_d", "ks_min_n")}}
     meta_p = cdir / "tables.json"
@@ -664,7 +617,7 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
                       cross table of where the result is and what TEST_OUTCOME says (shares only).
     The per test name and per location shares are also suppressed across their groups, per class
     (sp_qc.cross_suppress)."""
-    params = {"version": OUTCOMES_VERSION, "mtime": oc_mtime, "min_n": S.MIN_N, "top": OUT_TOP}
+    params = {"version": OUTCOMES_VERSION, "mtime": oc_mtime, "min_n": P.MIN_N, "top": OUT_TOP}
     meta_p = cdir / "outcomes.json"
     names = ["locations", "outcome_values", "test_locations", "outcome_classes", "test_outcomes", "location_outcomes"]
     if meta_p.exists() and not args.force:
@@ -673,22 +626,22 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
             log(f"OMOP {omop}: outcome tables cached ({cdir})")
             return {} if meta.get("empty") else {n: pd.read_parquet(cdir / f"t_{n}.parquet") for n in names}
     cdir.mkdir(parents=True, exist_ok=True)
-    if oc.empty or npeople(oc["p"]) < S.MIN_N:
+    if oc.empty or npeople(oc["p"]) < P.MIN_N:
         meta_p.write_text(json.dumps({"params": params, "empty": True}) + "\n")
         return {}
 
     def cells(d, key):
         c = d.groupby(key, as_index=False)["n"].sum()
-        c["p"] = S.merge_sketch(d, [key]).reindex(c[key]).to_numpy()
+        c["p"] = P.merge_sketch(d, [key]).reindex(c[key]).to_numpy()
         c["people"] = [npeople([x]) for x in c["p"]]
         return c
 
     def gate(c, ok):
         """Secondary suppression over cells that add up; the hidden ones as one pooled cell (or nothing, when they
         cover fewer than MIN_N people: then no cell was shown either, or suppress_group would have hidden more)."""
-        ok = S.suppress_group(c[["n", "p"]].reset_index(drop=True), ok)
+        ok = P.suppress_group(c[["n", "p"]].reset_index(drop=True), ok)
         hid = c[~ok]
-        pool = int(hid["n"].sum()) if len(hid) and npeople(hid["p"]) >= S.MIN_N else 0
+        pool = int(hid["n"].sum()) if len(hid) and npeople(hid["p"]) >= P.MIN_N else 0
         return c[ok], pool
 
     loc = cells(oc, "pattern")
@@ -698,7 +651,7 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
         c = loc[loc["fam"] == fam].reset_index(drop=True)
         if c.empty:
             continue
-        shown, pool = gate(c, np.array(c["people"] >= S.MIN_N, dtype=bool))
+        shown, pool = gate(c, np.array(c["people"] >= P.MIN_N, dtype=bool))
         parts.append(shown[["pattern", "n"]])
         if pool:
             parts.append(pd.DataFrame({"pattern": [label], "n": [pool]}))
@@ -713,7 +666,7 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
     tx = oc[oc["t"].notna()]
     if len(tx):
         c = cells(tx, "t").sort_values("n", ascending=False).reset_index(drop=True)
-        ok = np.array((c["people"] >= S.MIN_N) & (np.arange(len(c)) < OUT_TOP), dtype=bool)
+        ok = np.array((c["people"] >= P.MIN_N) & (np.arange(len(c)) < OUT_TOP), dtype=bool)
         shown, pool = gate(c, ok)
         v = shown[["t", "n"]].rename(columns={"t": "value"})
         if pool:
@@ -722,7 +675,7 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
     pn = oc[oc["pos"].notna()].assign(value=lambda d: np.where(d["pos"] == 1, "pos", "neg"))
     if len(pn):
         c = cells(pn, "value")
-        shown, _ = gate(c, np.array(c["people"] >= S.MIN_N, dtype=bool))  # two cells: no pool to show
+        shown, _ = gate(c, np.array(c["people"] >= P.MIN_N, dtype=bool))  # two cells: no pool to show
         vals.append(shown[["value", "n"]].assign(location="pos/neg"))
     ov = pd.concat(vals, ignore_index=True) if vals else pd.DataFrame(columns=["value", "n", "location"])
     ov = ov[ov["n"] > 0]
@@ -732,21 +685,21 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
     # per test name: the % of its rows in each location (number / text / pos-neg / nothing), shares only; a test name
     # listed when it covers >= MIN_N people, a share when it and the rest of the test name's rows each do (and then
     # secondary suppression within the test name)
-    tc = oc.assign(cls=oc["pattern"].map(S.loc_class)).groupby(["test", "cls"], as_index=False)["n"].sum()
-    tc["p"] = S.merge_sketch(oc.assign(cls=oc["pattern"].map(S.loc_class)), ["test", "cls"]).reindex(
+    tc = oc.assign(cls=oc["pattern"].map(C.loc_class)).groupby(["test", "cls"], as_index=False)["n"].sum()
+    tc["p"] = P.merge_sketch(oc.assign(cls=oc["pattern"].map(C.loc_class)), ["test", "cls"]).reindex(
         pd.MultiIndex.from_frame(tc[["test", "cls"]])).to_numpy()
-    tl = S.share_cells(tc, ["test"])
+    tl = P.share_cells(tc, ["test"])
     tl = tl[tl["pub"]][["test", "cls", "n", "pct", "ok"]].rename(columns={"n": "rows"})
 
     # TEST_OUTCOME classes: over the concept, per test name, per location class
     ocls = oc["oc"] if "oc" in oc.columns else pd.Series("NA", index=oc.index)
     oo = oc.assign(cls=ocls)
     cc = oo.groupby("cls", as_index=False)["n"].sum()
-    cc["p"] = S.merge_sketch(oo, ["cls"]).reindex(cc["cls"]).to_numpy()
-    cc = S.share_cells(cc, [])
+    cc["p"] = P.merge_sketch(oo, ["cls"]).reindex(cc["cls"]).to_numpy()
+    cc = P.share_cells(cc, [])
     ocl = cc[["cls", "pct", "ok"]].assign(pct=lambda d: d["pct"].round(2))
     tco = class_shares(oo, "test")
-    lco = class_shares(oo.assign(loc=oo["pattern"].map(S.loc_class)), "loc")
+    lco = class_shares(oo.assign(loc=oo["pattern"].map(C.loc_class)), "loc")
     tables = {"locations": locs, "outcome_values": ov, "test_locations": tl, "outcome_classes": ocl,
               "test_outcomes": tco, "location_outcomes": lco}
     for n, df in tables.items():
@@ -756,41 +709,13 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
     return tables
 
 
-def test_locations_wide(tl):
-    """test name x location (long, with ok) -> one row per test name: pct_number, pct_text, pct_posneg, pct_nothing
-    (0 where it has none, BELOW_THRESHOLD where hidden)."""
-    rows = []
-    for test, g in tl.groupby("test", sort=False):
-        g = g.set_index("cls")
-        row = {"test": test}
-        for cls in S.LOC_CLASSES:
-            row["pct_" + cls.replace("/", "")] = (0.0 if cls not in g.index else round(float(g.at[cls, "pct"]), 2)
-                                                  if bool(g.at[cls, "ok"]) else BELOW)
-        rows.append(row)
-    return pd.DataFrame(rows, columns=["test"] + ["pct_" + c.replace("/", "") for c in S.LOC_CLASSES])
-
-
-OC_CLASSES = S.OC_CLASSES  # TEST_OUTCOME classes (HH / LL / AA merged in; NA: none)
-
-
 def class_shares(oo, key):
     """Per `key` (test name, location class) the % of its rows in each outcome class (oo: the outcome cache with cls):
     share_cells within each group, then sp_qc.cross_suppress; the published groups only."""
     c = oo.groupby([key, "cls"], as_index=False)["n"].sum()
-    c["p"] = S.merge_sketch(oo, [key, "cls"]).reindex(pd.MultiIndex.from_frame(c[[key, "cls"]])).to_numpy()
-    c = S.cross_suppress(S.share_cells(c, [key]))
+    c["p"] = P.merge_sketch(oo, [key, "cls"]).reindex(pd.MultiIndex.from_frame(c[[key, "cls"]])).to_numpy()
+    c = P.cross_suppress(P.share_cells(c, [key]))
     return c[c["pub"]][[key, "cls", "pct", "ok"]]
-
-
-def outcomes_wide(to, key="test"):
-    """`key` x outcome class (long, with ok) -> one row per `key`: pct_H, pct_L, pct_N, pct_A, pct_other, pct_NA (0
-    where it has none, BELOW_THRESHOLD where hidden)."""
-    rows = []
-    for k, g in to.groupby(key, sort=False):
-        g = g.set_index("cls")
-        rows.append({key: k} | {f"pct_{c}": (0.0 if c not in g.index else round(float(g.at[c, "pct"]), 2)
-                                            if bool(g.at[c, "ok"]) else BELOW) for c in OC_CLASSES})
-    return pd.DataFrame(rows, columns=[key] + [f"pct_{c}" for c in OC_CLASSES])
 
 
 def write_outcome_tsvs(stem, out):
@@ -798,20 +723,20 @@ def write_outcome_tsvs(stem, out):
     if not out:
         return
     loc = out["locations"]
-    S.publish_tsv(loc.assign(pct=loc["pct"].map(fmt_pct)), f"{stem}_locations.tsv")
+    P.publish_tsv(loc.assign(pct=loc["pct"].map(fmt_pct)), f"{stem}_locations.tsv")
     ov = out["outcome_values"]
-    S.publish_tsv(ov.assign(pct=ov["pct"].map(fmt_pct))[["location", "value", "pct"]], f"{stem}_outcome_values.tsv",
+    P.publish_tsv(ov.assign(pct=ov["pct"].map(fmt_pct))[["location", "value", "pct"]], f"{stem}_outcome_values.tsv",
                   count_cols=())
     if "test_locations" in out:
-        S.publish_tsv(test_locations_wide(out["test_locations"]), f"{stem}_test_locations.tsv", count_cols=())
+        P.publish_tsv(test_locations_wide(out["test_locations"]), f"{stem}_test_locations.tsv", count_cols=())
     if "outcome_classes" in out:  # TEST_OUTCOME: shares only
-        S.publish_tsv(outcomes_wide(out["location_outcomes"], "loc").rename(columns={"loc": "location"}),
+        P.publish_tsv(outcomes_wide(out["location_outcomes"], "loc").rename(columns={"loc": "location"}),
                       f"{stem}_location_outcomes.tsv", count_cols=())
         oc = out["outcome_classes"]
-        S.publish_tsv(pd.DataFrame({"outcome": oc["cls"], "pct": [fmt_pct(x) if ok else BELOW
+        P.publish_tsv(pd.DataFrame({"outcome": oc["cls"], "pct": [fmt_pct(x) if ok else BELOW
                                                                   for x, ok in zip(oc["pct"], oc["ok"])]}),
                       f"{stem}_outcome_classes.tsv", count_cols=())
-        S.publish_tsv(outcomes_wide(out["test_outcomes"]), f"{stem}_test_outcomes.tsv", count_cols=())
+        P.publish_tsv(outcomes_wide(out["test_outcomes"]), f"{stem}_test_outcomes.tsv", count_cols=())
     log(f"Wrote {stem}_locations.tsv, _outcome_values.tsv, _test_locations.tsv, _location_outcomes.tsv, "
         f"_outcome_classes.tsv, _test_outcomes.tsv")
 
@@ -838,10 +763,10 @@ def ks_rows(ks):
 
 
 def write_tsvs(stem, tables):
-    S.publish_tsv(masked_groups(tables["groups"]), f"{stem}_groups.tsv", count_cols=("n",))
-    S.publish_tsv(tables["verdicts"].assign(pct=tables["verdicts"]["pct"].map(fmt_pct)), f"{stem}_verdicts.tsv")
-    S.publish_tsv(tables["canonical"], f"{stem}_canonical.tsv")
-    S.publish_tsv(pd.DataFrame(ks_rows(tables["tests"]), columns=KS_COLS), f"{stem}_tests.tsv")
+    P.publish_tsv(masked_groups(tables["groups"]), f"{stem}_groups.tsv", count_cols=("n",))
+    P.publish_tsv(tables["verdicts"].assign(pct=tables["verdicts"]["pct"].map(fmt_pct)), f"{stem}_verdicts.tsv")
+    P.publish_tsv(tables["canonical"], f"{stem}_canonical.tsv")
+    P.publish_tsv(pd.DataFrame(ks_rows(tables["tests"]), columns=KS_COLS), f"{stem}_tests.tsv")
     log(f"Wrote {stem}_groups.tsv, _verdicts.tsv, _canonical.tsv, _tests.tsv")
 
 
@@ -1007,7 +932,7 @@ def outcome_panels(fig, cells, out):
         donut(ax, list(loc["pattern"]), list(loc["rows"]), [LOC_COLOR.get(p, OTHER_COLOR) for p in loc["pattern"]],
               f"{fmt_pct(100 * num / loc['rows'].sum())} %\nwith a number")
     else:  # every pattern, and their pools, cover too few people: nothing to draw
-        ax.text(0.5, 0.5, f"each pattern covers fewer than {S.MIN_N} people", ha="center", va="center",
+        ax.text(0.5, 0.5, f"each pattern covers fewer than {P.MIN_N} people", ha="center", va="center",
                 transform=ax.transAxes, color=MUTED)
         ax.axis("off")
     titled(ax, "4 · Where the results are", "Which columns carry the result: a number, an outcome text, pos / neg?")
@@ -1049,12 +974,12 @@ def report_outcomes(out, title, path):
     outcome_panels(fig, [gs[0, 0], gs[0, 1], gs[0, 2]], out)
     fig.suptitle(title, fontsize=14, fontweight="bold", color=INK, x=0.04, y=0.97, ha="left")
     fig.text(0.04, 0.88, f"no numeric rows to check the units and ranges of: where the results are only   ·   every "
-             f"slice and bar covers >= {S.MIN_N} people (smaller ones pooled)", fontsize=9, color=MUTED, ha="left")
-    with S.STAGES("figure: png (200 dpi)"):  # temporary names, renamed when complete (no half-written report)
+             f"slice and bar covers >= {P.MIN_N} people (smaller ones pooled)", fontsize=9, color=MUTED, ha="left")
+    with C.STAGES("figure: png (200 dpi)"):  # temporary names, renamed when complete (no half-written report)
         fig.savefig(str(path) + ".part", dpi=200, facecolor=SURFACE, format="png")
         os.replace(str(path) + ".part", path)
     pdf = str(path)[:-4] + ".pdf"
-    with S.STAGES("figure: pdf"):
+    with C.STAGES("figure: pdf"):
         fig.savefig(pdf + ".part", facecolor=SURFACE, format="pdf")
         os.replace(pdf + ".part", pdf)
     plt.close(fig)
@@ -1123,14 +1048,14 @@ def report(tables, meta, args, title, path):
              f"canonical range ({prm['target'] or 'harmonized unit'}): {ctext}      concept median "
              f"{fmt(stats['median'])}      conversion into {prm['target']}: {cand}\n"
              f"same scale when within: range x{prm['range_margin']:g}, value x{stats['tol_value']:.2g}, "
-             f"value vs range x{10 ** tol_vr:.2g}   ·   every group, bin and point covers >= {S.MIN_N} people "
+             f"value vs range x{10 ** tol_vr:.2g}   ·   every group, bin and point covers >= {P.MIN_N} people "
              f"(histogram bins pooled with their neighbours)",
              fontsize=9, color=MUTED, ha="left", va="top")
-    with S.STAGES("figure: png (200 dpi)"):  # temporary names, renamed when complete (no half-written report)
+    with C.STAGES("figure: png (200 dpi)"):  # temporary names, renamed when complete (no half-written report)
         fig.savefig(str(path) + ".part", dpi=200, facecolor=SURFACE, format="png")
         os.replace(str(path) + ".part", path)
     pdf = str(path)[:-4] + ".pdf"  # the same figure as vectors: sharp at any zoom
-    with S.STAGES("figure: pdf"):
+    with C.STAGES("figure: pdf"):
         fig.savefig(pdf + ".part", facecolor=SURFACE, format="pdf")
         os.replace(pdf + ".part", pdf)
     plt.close(fig)
@@ -1174,8 +1099,8 @@ def build_parser():
                    "with a number or not)")
     p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
     p.add_argument("--input", type=Path, default=None,
-                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(S.ENGINE_DIR) + (f" (now {S.latest_engine_output()})" if S.latest_engine_output() else ""))
-    S.add_run_dir_arg(p)
+                   help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(C.ENGINE_DIR) + (f" (now {C.latest_engine_output()})" if C.latest_engine_output() else ""))
+    C.add_run_dir_arg(p)
     p.add_argument("--out-dir", type=Path, default=None,
                    help="Report folder (default: <run dir>/omop; sp_qc.py writes next to it, in <run dir>/sp)")
     p.add_argument("--cache", type=Path, default=None,
@@ -1196,7 +1121,7 @@ def build_parser():
                         "also the tolerance when matching a factor to a unit of the conversion table")
     p.add_argument("--min-stratum-rows", type=int, default=100,
                    help="Rows a sex x age stratum needs for its own canonical range")
-    p.add_argument("--min-n", type=int, default=5, choices=range(1, S.SKETCH + 1), metavar=f"1..{S.SKETCH}",
+    p.add_argument("--min-n", type=int, default=5, choices=range(1, P.SKETCH + 1), metavar=f"1..{P.SKETCH}",
                    help="People every published number must cover")
     p.add_argument("--top-n-tests", type=int, default=6, help="Tests drawn by name (the rest pooled as 'other')")
     p.add_argument("--table-rows", type=int, default=15, help="Flagged groups listed in the report")
@@ -1212,7 +1137,7 @@ def build_parser():
     p.add_argument("--profile", action="store_true",
                    help="Also profile the run (cProfile): the top functions at the end, the raw profile in --cache/profile/ "
                         "(the time per stage is always reported)")
-    p.add_argument("--memory-limit", default=f"{int(S.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
+    p.add_argument("--memory-limit", default=f"{int(C.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads")
     return p
 
@@ -1233,7 +1158,7 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
             log(f"OMOP {omop}: no cached tables in {cdir}: run without --plots-only first")
         return
     oc_all, oc_mtime = outcomes
-    with S.STAGES("outcome tables"):
+    with C.STAGES("outcome tables"):
         out = outcome_tables(omop, oc_all[oc_all["omop"] == int(omop)], cdir, args, oc_mtime)
     def outcomes_only(why):
         """No numeric check possible (no / too few numeric rows, or no canonical range): where the results are only,
@@ -1252,9 +1177,9 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
             report_outcomes(out, title, f"{stem}.png")
 
     part = rows / f"omop={omop}"
-    with S.STAGES("groups (from the rows)"):
+    with C.STAGES("groups (from the rows)"):
         g = build_groups(omop, part, cdir, con, args.force) if part.is_dir() else pd.DataFrame()
-    if g.empty or npeople(g["p"]) < S.MIN_N:
+    if g.empty or npeople(g["p"]) < P.MIN_N:
         outcomes_only("no numeric rows of enough people to check")
         return
     if not target:  # not in the harmonization table: the input's most common harmonized unit
@@ -1263,27 +1188,27 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
     cands = candidate_units(omop, quantity, target, args.harmonisation_table)
     log(f"OMOP {omop} ({name or 'name not found'}): {quantity} in {target}; candidate units {cands}")
     try:
-        with S.STAGES("tables (analysis, gating)"):
+        with C.STAGES("tables (analysis, gating)"):
             tables, meta = build_tables(omop, g, cands, target, args, cdir, (cdir / "groups.parquet").stat().st_mtime)
     except SystemExit as e:  # e.g. a pos / neg concept with a few stray numbers: no canonical range
         if not out:
             raise
         outcomes_only(f"numeric checks not possible ({e})")
         return
-    with S.STAGES("write TSVs"):
+    with C.STAGES("write TSVs"):
         write_tsvs(stem, tables)
         write_outcome_tsvs(stem, out)
     if not args.no_pdf:
-        with S.STAGES("figure: all (draw + the png + pdf above)"):
+        with C.STAGES("figure: all (draw + the png + pdf above)"):
             report({**tables, **out}, meta, args, title, f"{stem}.png")
     print_summary(tables, meta)
 
 
 def main():
     args = build_parser().parse_args()
-    S.resolve_run_dir(args, {"out_dir": "audit", "cache": "cache"})
-    prof = S.start_profile(args)
-    S.MIN_N = args.min_n
+    C.resolve_run_dir(args, {"out_dir": "audit", "cache": "cache"})
+    prof = C.start_profile(args)
+    P.MIN_N = args.min_n
     omops = ([args.omop_id] if args.omop_id else []) + [x for o in args.omop for x in o.split(",") if x.strip()]
     omops = list(dict.fromkeys(o.strip() for o in omops))
     if not omops and not args.all:
@@ -1292,40 +1217,40 @@ def main():
     if bad:
         raise SystemExit(f"Not an OMOP id: {', '.join(bad)}")
     if args.input is None:
-        raise SystemExit(f"No engine output found in {S.ENGINE_DIR}: pass --input <engine_output>.parquet")
+        raise SystemExit(f"No engine output found in {C.ENGINE_DIR}: pass --input <engine_output>.parquet")
     log(f"input: {Path(args.input).resolve()}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.sql(f"set memory_limit = '{args.memory_limit}'")
     con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{S.spill_dir(args.cache, 'audit')}'")
+    con.sql(f"set temp_directory = '{C.spill_dir(args.cache, 'audit')}'")
     con.sql("set preserve_insertion_order = false")
     log(f"Input: {args.input}")
     # the shared row cache (sp_qc.py's): --force here rebuilds this script's groups and tables, not the rows
     rargs = argparse.Namespace(input=args.input, cache=args.cache, force=False, extract_batch=args.extract_batch)
-    with S.STAGES("outcome caches"):
-        oc = S.outcome_counts(rargs, con) if not args.plots_only else None  # every row: where the results are
+    with C.STAGES("outcome caches"):
+        oc = C.outcome_counts(rargs, con) if not args.plots_only else None  # every row: where the results are
     if args.all:  # every row counts (a concept of pos / neg results has few numbers but is audited too)
         c = oc.groupby("omop", as_index=False)["n"].sum()
         omops = list(dict.fromkeys(omops + [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values(
             "n", ascending=False)["omop"]]))
-    with S.STAGES("rows (cache check / extraction)"):
-        rows = S.ensure_rows(omops, rargs, con) if not args.plots_only else None
-    outcomes = (oc, (S.ensure_rows([], rargs, con) / S.OUTCOMES).stat().st_mtime) if oc is not None else (None, None)
+    with C.STAGES("rows (cache check / extraction)"):
+        rows = C.ensure_rows(omops, rargs, con) if not args.plots_only else None
+    outcomes = (oc, (C.ensure_rows([], rargs, con) / C.OUTCOMES).stat().st_mtime) if oc is not None else (None, None)
     log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out_dir}")
     failed = []
     for i, omop in enumerate(omops, 1):
         log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
         # the stamp (or, from older runs, the figure) is written last: there, the OMOP is done
-        done, pdf = S.done_marker(args.cache, "audit", omop), args.out_dir / f"omop_{omop}_ref_audit.pdf"
-        if args.skip_done and rows is not None and any(S.up_to_date(x, rows / f"omop={omop}") for x in (done, pdf)):
+        done, pdf = C.done_marker(args.cache, "audit", omop), args.out_dir / f"omop_{omop}_ref_audit.pdf"
+        if args.skip_done and rows is not None and any(C.up_to_date(x, rows / f"omop={omop}") for x in (done, pdf)):
             log(f"OMOP {omop}: done already, skipped (--skip-done)")
             log(f"RESULT OMOP {omop} ok")
             continue
         try:
             audit_one(omop, rows, args, con, outcomes)
             if not args.plots_only:
-                S.mark_done(done)
+                C.mark_done(done)
             log(f"RESULT OMOP {omop} ok")  # run_qc_all.sh's group jobs: how each OMOP ended
         except SystemExit as e:  # one OMOP's problem (e.g. no canonical range) does not stop the others
             if len(omops) == 1:
@@ -1341,7 +1266,7 @@ def main():
             log(f"RESULT OMOP {omop} failed")
     if failed:
         log(f"{len(failed)} OMOP(s) failed: {', '.join(failed)} (tracebacks above)")
-    S.end_profile(prof, args, "audit_" + (omops[0] if len(omops) == 1 else f"{len(omops)}omops"))
+    C.end_profile(prof, args, "audit_" + (omops[0] if len(omops) == 1 else f"{len(omops)}omops"))
 
 
 if __name__ == "__main__":
