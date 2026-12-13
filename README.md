@@ -167,23 +167,36 @@ The raw to output column mapping is as follows:
 | palvelutuottaja\_organisaatio | SERVICE\_PROVIDER |
 | SEX (phenotype file) | SEX |
 
-The pipeline (WDL tasks; see [WDL](#wdl)):
+The pipeline (WDL tasks; see [WDL](#wdl)). Solid arrows run inside a workflow; dotted ones are the reviewed hand-offs
+between runs (see [Running a release](#running-a-release)):
 
 ```mermaid
 flowchart TD
   src["Source list<br/>main + free-text file pairs"] --> assemble
   pheno["Phenotype file<br/>SEX"] --> tidyup
   subgraph intake["intake.wdl"]
-    assemble["assemble<br/>merge each pair, stack the pairs"] --> tidyup["tidyup<br/>deduplicate, add SEX and ROWID,<br/>build the OID map"]
+    assemble["assemble<br/>merge each pair, stack the pairs"] --> tidyup["tidyup<br/>deduplicate, add SEX and ROWID"]
+    tidyup --> oid["OID map<br/>kanta.products.oid_map"]
   end
+  refs["Pinned external tables<br/>kanta.refs, refs.lock.tsv"] -->|in the image| run_engine
+  data["Learned and curated tables<br/>src/kanta/engine/data"] -->|in the image| run_engine
   tidyup -->|tidied parquet| run_engine
   subgraph engine["engine.wdl"]
-    run_engine["run_engine<br/>engine output + release file"]
-    run_engine --> tables["Tables for the next run and QC:<br/>abnormality<br/>pos_tables<br/>extract_regions_limits<br/>summaries"]
-    run_engine --> extra["Released alongside the data:<br/>metabolomics<br/>release_counts"]
+    run_engine["run_engine<br/>engine output, release file,<br/>errors, unit lookup"]
+    run_engine --> learn["kanta.learn<br/>abnormality, pos_tables,<br/>extract_regions_limits"]
+    run_engine --> report["kanta.report<br/>summaries, sp_names,<br/>release_counts, unit_review"]
+    run_engine --> products["kanta.products<br/>metabolomics"]
     run_engine --> release["release<br/>files named with the release name"]
-    extra --> release
+    report --> release
+    products --> release
   end
+  learn -.->|review, copy<br/>incl. reference limits| data
+  run_engine -.->|engine output| inj["Unit injection<br/>kanta_lab_injection"]
+  report -.->|summaries, incl. the<br/>reference limits filled| harm["OMOP mapping<br/>kanta_lab_harmonisation_public"]
+  inj -.->|refs fetch injection| refs
+  harm -.->|refs fetch harmonisation| refs
+  release --> qc["kanta.qc_portal<br/>value QC and portal, outside the WDL"]
+  report -->|kanta_sp_names.tsv| qc
 ```
 
 # UNIT INJECTION
@@ -358,7 +371,9 @@ below all start from its tidied parquet.
      pairs) and update [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
    - coding systems need no review unless the numbers are massively off compared with the previous table: copy
      `coding_system_map.tsv` over [the engine's](/src/kanta/engine/data/coding_system_map.tsv).
-2. **Dry run with the new injection.** Its `summaries` outputs go to the OMOP mapping
+2. **Dry run with the new injection** and the reference limits of step 1. Its `summaries` outputs go to the OMOP
+   mapping (`summaryReference` carries the mean reference limits per test × unit, the ones filled from
+   `ref_text_limits.tsv` included)
    ([FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)).
 3. **OMOP feedback loop.** With the updated mapping, rerun and check the results with the phenotype team; repeat until
    the OMOP mapping is set.
@@ -376,8 +391,9 @@ flowchart TD
   uval -->|rules changed:<br/>rerun| run1
   uval -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
   run1 -->|reference limits,<br/>coding systems| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
+  data -->|reference limits<br/>plugged in| run2
   inj -->|refs fetch injection| run2["2. Dry run"]
-  run2 -->|summaries| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
+  run2 -->|summaries, incl.<br/>reference limits| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
   omop -->|refs fetch harmonisation| run3["3. Rerun, review with<br/>the phenotype team"]
   run3 -->|update the mapping,<br/>rerun until set| run3
   run3 --> run4["4. Run on the final<br/>OMOP mapping"]
@@ -409,8 +425,9 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
 | `release_counts` | Per-concept counts of this release and an earlier one, and how they changed ([`kanta.report.counts`](/src/kanta/report/README.md)) |
 | `summaries` | Summary tables per test name × unit, for the OMOP mappings ([`kanta.report.summaries`](/src/kanta/report/README.md); the published ones are in [`published/summaries/`](/published/summaries/)) |
+| `sp_names` | `kanta_sp_names.tsv`: each Service Provider's name and maakunta (the SP rule in `kanta.sp`), read by the QC portal and `region_people` ([`kanta.report.sp_names`](/src/kanta/report/README.md)) |
 | `unit_review` | `<release>_unit_mapping_review.tsv`: `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) ([`kanta.report.unit_review`](/src/kanta/report/README.md)) |
-| `release` | The engine outputs, the count-change plot and the metabolomics tables, named with the release name (`<prefix>_<YYYY_MM_DD>`) |
+| `release` | The engine outputs, the count-change plot, the metabolomics tables and the unit review, named with the release name (`<prefix>_<YYYY_MM_DD>`) |
 
 The reference tables these tasks produce are reviewed and copied into `src/kanta/engine/data/` by hand; the engine
 never writes them.

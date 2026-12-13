@@ -17,7 +17,9 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --python 3.14 --locked --no-dev --no-install-project --no-cache
 COPY src src
 RUN uv sync --python 3.14 --locked --no-dev --no-editable --no-cache
-ENV PATH="/opt/kanta-venv/bin:$PATH"
+# PYTHONUNBUFFERED: print() reaches the task's stdout at once, so a running task's log can be followed
+ENV PATH="/opt/kanta-venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1
 
 # Everything engine.wdl and intake.wdl run is in the kanta package (python -m kanta.<...>), with its data: the engine's
 # tables (kanta/engine/data), the external references pinned in kanta/refs/refs.lock.tsv (checked by the engine at

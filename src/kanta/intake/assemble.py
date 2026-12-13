@@ -179,7 +179,7 @@ def merge_by_pair(pairs: list[tuple[Path, Path]], parquet_output: str | Path) ->
             .select(pl.all().name.prefix(COL_PREFIX_FREETEXT))
         )
 
-        df_merged = pl.concat([df_main, df_freetext], how="horizontal")
+        df_merged = pl.concat([df_main, df_freetext], how="horizontal", strict=True)  # a pair of unequal length stops here (ShapeError)
 
         to_concat.append(df_merged)
 
