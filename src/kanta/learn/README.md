@@ -47,7 +47,7 @@ positiivinen           1                  52000  1.04         31000    1.02     
 
 ## ref_ranges
 
-Turns reference-range texts into numeric limits for the engine. Rows whose unit disagrees with their reference range are flagged per OMOP concept by `scripts/qc_checks/omop_ref_audit.py`. The engine fills a row's missing limits from the curated table (`src/kanta/engine/data/ref_text_limits.tsv`) right after the minimal step; see the main README.
+Turns reference-range texts into numeric limits for the engine. Rows whose unit disagrees with their reference range are flagged per OMOP concept by the reference-range audit (`python -m kanta.qc_portal audit`). The engine fills a row's missing limits from the curated table (`src/kanta/engine/data/ref_text_limits.tsv`) right after the minimal step; see the main README.
 
 ### Main
 

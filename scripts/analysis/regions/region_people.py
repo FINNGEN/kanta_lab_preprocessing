@@ -69,10 +69,10 @@ ap.add_argument('--age-col', default='AGE_AT_DEATH_OR_END_OF_FOLLOWUP',
                 help="Age in --pheno used to standardise endpoint prevalence: age reached by death or end of follow-up, since "
                      "endpoint status is 'ever by end of follow-up' (default: AGE_AT_DEATH_OR_END_OF_FOLLOWUP)")
 ap.add_argument('--sex-col', default='SEX', help="Sex column in --pheno, also used to standardise endpoint prevalence (default: SEX)")
-ap.add_argument('--sotkanet', type=Path, default=Path(__file__).resolve().parents[1] / 'data' / 'sotkanet_health_index_2024.tsv',
-                help="Reference disease indices per hyvinvointialue from fetch_thl_reference.py (default: scripts/sote/data/sotkanet_health_index_2024.tsv)")
-ap.add_argument('--thl-ttr', type=Path, default=Path(__file__).resolve().parents[1] / 'data' / 'thl_ttr_incidence_2015_2024.tsv',
-                help="Infectious disease incidence per hyvinvointialue from fetch_thl_reference.py (default: scripts/sote/data/thl_ttr_incidence_2015_2024.tsv)")
+ap.add_argument('--sotkanet', type=Path, default=Path(__file__).resolve().parent / 'data' / 'sotkanet_health_index_2024.tsv',
+                help="Reference disease indices per hyvinvointialue from fetch_thl_reference.py (default: data/sotkanet_health_index_2024.tsv next to this script)")
+ap.add_argument('--thl-ttr', type=Path, default=Path(__file__).resolve().parent / 'data' / 'thl_ttr_incidence_2015_2024.tsv',
+                help="Infectious disease incidence per hyvinvointialue from fetch_thl_reference.py (default: data/thl_ttr_incidence_2015_2024.tsv next to this script)")
 ap.add_argument('--disease-min-people', type=int, default=100, help="Leave out maakunta with fewer people with endpoint data than this (default: 100)")
 ap.add_argument('--min-cell', type=int, default=5,
                 help="Shareable tables show person counts from 1 to this minus 1 as BELOW_THRESHOLD and blank the values derived from "

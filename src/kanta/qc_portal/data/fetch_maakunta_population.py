@@ -2,7 +2,7 @@
 """Download the population of each maakunta (31 December of --year) from Statistics Finland's open statistics service
 (StatFin, table 11ra "Key figures on population by region"; CC BY 4.0, (c) Statistics Finland) into
 maakunta_population.tsv next to this script: maakunta, code, year, population. The QC portal
-(scripts/qc_checks/qc_portal.py) compares each region's share of the results with its share of the population.
+(kanta.qc_portal.portal) compares each region's share of the results with its share of the population.
 
 Usage
 -----

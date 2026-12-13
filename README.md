@@ -27,12 +27,38 @@ Shortcut, in `~/.bashrc`:
 ```bash
 alias kpy='UV_PROJECT_ENVIRONMENT=$HOME/.venvs/kanta uv run --locked --project $HOME/Projects/kanta_lab_preprocessing python'
 ```
-This alias can also be used for the other helper scripts that live inside the repository.
+This alias also runs every other step of the package, and the dev / analysis scripts:
 ```bash
 kpy -m kanta.intake ...
 kpy -m kanta.engine ...
-kpy scripts/<folder>/<script>.py ...
+kpy -m kanta.report.summaries ...      # any kanta.<package>.<module> (see Repository layout)
+kpy -m kanta.qc_portal run ...
+kpy scripts/<dev|analysis>/<folder>/<script>.py ...
 ```
+
+## Repository layout
+
+Everything that runs in the pipeline or is reused lives in the `kanta` package (`src/kanta/`); the WDLs and the Docker
+image only use the package (`python -m kanta.<...>`).
+
+| Where | What | Run |
+|---|---|---|
+| `kanta.config`, `kanta.runs` | every path (data root `KANTA_DATA_ROOT`, engine runs, reference files); finding the latest engine run, duckdb setup | |
+| `kanta.privacy` | the people gating for anything published (≥ 5 people, secondary suppression, shares) | |
+| `kanta.sp` | the Service Provider rule: name and region of each SP | |
+| `kanta.intake`, `kanta.engine` | the pipeline (below); `engine/data/` holds the tables the engine reads | `python -m kanta.intake`, `python -m kanta.engine` |
+| `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv` | `python -m kanta.refs status\|check\|fetch` |
+| `kanta.learn` | tables the engine reads, learned from a run (abnormality limits, pos/neg, reference-text limits, coding systems): proposals to review and commit | WDL tasks |
+| `kanta.report` | counts, summaries, unit-rule review, SP names | WDL tasks |
+| `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks |
+| `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run\|sp\|audit\|site` |
+| `published/` | what has left the secure environment (aggregates only): `published/summaries/` | |
+| `scripts/dev/`, `scripts/analysis/` | dev tooling (synthetic data) and research; never imported, never in a WDL | |
+
+Dependencies point one way, and `tests/test_layers.py` checks it: `scripts/` → `kanta`, never back; `learn`, `report`,
+`products`, `qc_portal` and `refs` never import each other; they and the pipeline share code only through the core
+(`config`, `runs`, `privacy`, `sp`, `log_utils`, `output`) and the engine's reference tables. Steps pass results to
+each other as files.
 
 ### Quick queries
 
@@ -164,18 +190,15 @@ flowchart TD
 <a name="unit-injection"></a>
 
 Many lab records carry a numeric value but no unit. The unit injection pipeline lives in
-[FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection); its
-`data/injection_results.tsv` on `dev` is fetched by the engine at run time (branch
-switchable via `--injection-branch`), with a committed snapshot in `src/kanta/engine/data/`
-as offline fallback and as a record of the version used. The harmonisation table
-(`DATA/4_BuildHarmonisationTable/harmonisationTable.tsv` of
-[FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)) is fetched the same
-way, branch `kanta_v4_matchtogeneratedname_wip` by default (switchable via `--harmonization-branch`), into
+[FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection); its `data/injection_results.tsv` is
+committed in `src/kanta/engine/data/`. The harmonisation table (`DATA/4_BuildHarmonisationTable/harmonisationTable.tsv`
+of [FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)) likewise, in
 [`src/kanta/engine/data/harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv); the engine checks it
 when loading it (unique test name x unit keys, known statuses, conversions that are a number or a formula in `X`) and
-logs its branch and checksum. In the WDL both are inputs:
-`engine.injection_branch` and `engine.harmonization_branch`. On a non-default branch a failed
-fetch stops the run instead of silently using the snapshot.
+logs its checksum. The engine never downloads them: both are pinned in the refs lock (`src/kanta/refs/refs.lock.tsv`,
+source URL and branch, sha256, fetch date, freeze date), and a run stops when a file doesn't match it. To take a new
+version: `python -m kanta.refs check injection harmonisation` shows what changed upstream, `python -m kanta.refs fetch
+harmonisation [--branch B]` writes it and updates the lock; commit both, after the golden tests and a synthetic run.
 
 Injection happens in two steps inside the harmonization filter (see below): primary injection guesses a missing unit
 per test name from the value distributions of the units seen for that test (`injection_results.tsv`); secondary
@@ -353,9 +376,9 @@ flowchart TD
   uval -->|rules changed:<br/>rerun| run1
   uval -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
   run1 -->|reference limits,<br/>coding systems| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
-  inj -->|injection branch commit| run2["2. Dry run"]
+  inj -->|refs fetch injection| run2["2. Dry run"]
   run2 -->|summaries| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
-  omop -->|harmonization branch update| run3["3. Rerun, review with<br/>the phenotype team"]
+  omop -->|refs fetch harmonisation| run3["3. Rerun, review with<br/>the phenotype team"]
   run3 -->|update the mapping,<br/>rerun until set| run3
   run3 --> run4["4. Run on the final<br/>OMOP mapping"]
   run4 -->|update QC limits| run4
@@ -363,13 +386,14 @@ flowchart TD
   data --> run5["5. Final run"]
 ```
 
-How a table gets plugged back in depends on where the engine reads it from:
-- **Fetched at run time** from their repos, by branch: the injection results (`engine.injection_branch`) and the
-  harmonisation table, with the OMOP mapping, the secondary injection and the conversions (`engine.harmonization_branch`).
-  Point the run at the branch; no rebuild.
-- **Bundled in the image** from [`src/kanta/engine/data/`](/src/kanta/engine/data/): reference limits, coding systems,
-  pos/neg and abnormality tables, QC rules. Copy the reviewed table
-  there, commit, and rebuild the engine image (`docker/build_docker.py`) before the next run.
+Every table the engine reads is bundled in the image from [`src/kanta/engine/data/`](/src/kanta/engine/data/):
+- **External** (injection results, harmonisation table with the OMOP mapping, the secondary injection and the
+  conversions; THL's lab list): `python -m kanta.refs fetch <name> [--branch B]`, which updates the refs lock. After the
+  freeze date of a release it refuses (`--next-release DATE` for the next one).
+- **Learned or curated** (reference limits, coding systems, pos/neg and abnormality tables, QC rules): copy the reviewed
+  table there.
+
+Then commit and rebuild the engine image (`docker/build_docker.py`) before the next run.
 
 # WDL
 
@@ -384,7 +408,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | `extract_regions_limits` | Reference limits from text (LIMITS / UNDECIDED / REJECTED, for `ref_text_limits.tsv`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) and `coding_system_map.tsv` ([`kanta.learn.coding_system_map`](/src/kanta/learn/README.md)) |
 | `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
 | `release_counts` | Per-concept counts of this release and an earlier one, and how they changed ([`kanta.report.counts`](/src/kanta/report/README.md)) |
-| `summaries` | Summary tables per test name × unit, for the OMOP mappings ([`scripts/summaries/`](/scripts/summaries/)) |
+| `summaries` | Summary tables per test name × unit, for the OMOP mappings ([`kanta.report.summaries`](/src/kanta/report/README.md); the published ones are in [`published/summaries/`](/published/summaries/)) |
 | `unit_review` | `<release>_unit_mapping_review.tsv`: `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) ([`kanta.report.unit_review`](/src/kanta/report/README.md)) |
 | `release` | The engine outputs, the count-change plot and the metabolomics tables, named with the release name (`<prefix>_<YYYY_MM_DD>`) |
 

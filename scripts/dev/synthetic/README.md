@@ -1,6 +1,6 @@
 # synthetic
 
-A synthetic Kanta lab dataset built from the published aggregate summaries (`scripts/summaries/results/`), to test
+A synthetic Kanta lab dataset built from the published aggregate summaries (`published/summaries/`), to test
 the engine without the real data. Nothing in it comes from individual-level records: every value is drawn from the
 summaries.
 

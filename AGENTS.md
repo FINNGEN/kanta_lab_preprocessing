@@ -1,9 +1,10 @@
 # AGENTS.md
 
 Instructions for agents working in this repository. Kanta lab results (individual-level FinnGen health data):
-`src/kanta` is the pipeline (`kanta.intake`, then `kanta.engine`, run by `wdl/`), `scripts/<topic>/` the analysis and
-QC scripts. Read `README.md` for what each part does; this file only says how to work with it. Rules in a folder's own
-`AGENTS.md` or `CLAUDE.md` (e.g. `scripts/qc_checks/`) override these.
+`src/kanta` is everything that runs or is reused (the pipeline `kanta.intake` then `kanta.engine`, run by `wdl/`, and
+`refs`, `learn`, `report`, `products`, `qc_portal`); `scripts/` holds only dev tooling and research. Read `README.md`
+(Repository layout) for what each part does; this file only says how to work with it. Rules in a folder's own
+`AGENTS.md` or `CLAUDE.md` (e.g. `src/kanta/qc_portal/`) override these.
 
 ## Privacy: the default
 These apply by default. When the user says the work is for refinery, they can override them: follow what they say
@@ -30,13 +31,13 @@ for that work, and go back to these rules afterwards.
 ## Testing
 - Test on synthetic data only, generated outside the repo. Plant privacy traps (groups of 2–4 people) and check they
   never come out.
-- Validate every engine change on synthetic data (built by `scripts/synthetic/make_synthetic.py` from the published
-  summaries), at three levels: the golden tests in `tests/` for the basic behaviour; the small set (~400k rows) for
-  every change; the full set (`--sizing scaled`, ~3.4M rows, scaled from the real counts) for big changes. Run the
-  engine on `synthetic.parquet` before and after the change and compare them with `scripts/synthetic/compare_runs.py`.
-- Importing `kanta` refreshes `src/kanta/engine/data/injection_results.tsv` from GitHub (kanta_lab_injection master),
-  overwriting the committed snapshot. After any import or smoke test, check `git status` and restore it with
-  `git checkout -- src/kanta/engine/data/injection_results.tsv`.
+- Validate every engine change on synthetic data (built by `scripts/dev/synthetic/make_synthetic.py` from the
+  published summaries), at three levels: the golden tests in `tests/` for the basic behaviour; the small set (~400k
+  rows) for every change; the full set (`--sizing scaled`, ~3.4M rows, scaled from the real counts) for big changes.
+  Run the engine on `synthetic.parquet` before and after the change and compare them with
+  `scripts/dev/synthetic/compare_runs.py`.
+- The engine never downloads: external reference files change only through `python -m kanta.refs fetch`, which updates
+  `src/kanta/refs/refs.lock.tsv`. An update is a data commit of its own (file + lock).
 
 ## Files
 - In the repo, write only code and the files the user asks for: no outputs, caches (`__pycache__`,
@@ -55,7 +56,7 @@ These assume the FinnGen repos are checked out side by side:
 - After any change to the unharmonized suggestions (`kanta_lab_injection/scripts/unharmonized/suggest.py`), check
   whether the same logic lives in `kanta_lab_harmonisation_public/.claude/skills/fix-errors/scripts/suggestUnitFix.py`
   and port the change there, or say why it does not apply.
-- `scripts/summaries/` feeds `kanta_lab_harmonisation_public` (copied into `DATA/1_Input/0_KantaAgregatedData/`). After
+- `published/summaries/` (written by `kanta.report.summaries`) feeds `kanta_lab_harmonisation_public` (copied into `DATA/1_Input/0_KantaAgregatedData/`). After
   any change to a summary table's columns, values or masking, grep that repo for the table and column names (step
   `SCRIPTS/1_Input/1_BuildKantaAgregatedTable`, `kanta_summary.md`, the `fix-errors` skill scripts) and say what needs
   to change there, or why nothing does.
@@ -65,4 +66,9 @@ These assume the FinnGen repos are checked out side by side:
 - Units are fixed in two stages: primary injection (the engine, from the values) and secondary injection (test-name
   fixes in the harmonisation table of kanta_lab_harmonisation_public). Engine unit rules hold only global truths
   (typos, unambiguous spellings); a fix that depends on the test is secondary injection.
-- Commit or push only when asked. The working branch is usually `v4-dev`; PRs go to `master`.
+- Code structure: dependencies point one way (`tests/test_layers.py`). `scripts/` may import `kanta`, never the
+  reverse; `learn`, `report`, `products`, `qc_portal` and `refs` never import each other. Code two of them need goes
+  down into the core (`config`, `runs`, `privacy`, `sp`); results pass between steps as files. Paths live in
+  `kanta.config` (no `parents[N]`, no `sys.path` edits, no hard-coded `/mnt/...`).
+- Commit or push only when asked. The dev branch changes over time: before branching, committing or opening a PR,
+  check which one is current (`git branch -a`, recent activity, or ask). PRs go to `master`.

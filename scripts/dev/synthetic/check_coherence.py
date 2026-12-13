@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that a synthetic set reproduces the summaries it was built from.
 
-Compares the published summaries (the generator's input, default scripts/summaries/results/) with summaries.py run on
+Compares the published summaries (the generator's input, default published/summaries/) with summaries.py run on
 the engine output of the synthetic set, per (TEST_NAME, MEASUREMENT_UNIT) in both:
 
   coverage            real pairs that come out of the synthetic engine run with more than 5 people
@@ -13,15 +13,15 @@ the engine output of the synthetic set, per (TEST_NAME, MEASUREMENT_UNIT) in bot
 
 Each is reported by synthetic size of the pair (rows), since small pairs are noisy by construction.
 
-    python3 scripts/synthetic/check_coherence.py --synthetic /mnt/disks/data/claude/synthetic_v2/summaries
+    python3 scripts/dev/synthetic/check_coherence.py --synthetic /mnt/disks/data/claude/synthetic_v2/summaries
 """
 import argparse
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from kanta import config
 
-REPO = Path(__file__).resolve().parents[2]
 KEY = ['TEST_NAME', 'MEASUREMENT_UNIT']
 
 
@@ -50,8 +50,8 @@ def tvd(a, b):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], epilog=__doc__.split('\n', 1)[1],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--real', type=Path, default=REPO / 'scripts' / 'summaries' / 'results',
-                    help='Summaries the set was built from (default: scripts/summaries/results)')
+    ap.add_argument('--real', type=Path, default=config.PUBLISHED_SUMMARIES_DIR,
+                    help='Summaries the set was built from (default: published/summaries)')
     ap.add_argument('--synthetic', type=Path, required=True, help='summaries.py output on the synthetic engine run')
     args = ap.parse_args()
 

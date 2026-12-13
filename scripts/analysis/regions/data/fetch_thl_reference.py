@@ -1,6 +1,6 @@
 """Fetch THL's regional disease reference data per wellbeing services county (hyvinvointialue) for region_people.py.
 
-Writes two files next to this script (scripts/sote/data/), so region_people.py can compare FinnGen endpoint prevalence per
+Writes two files next to this script (scripts/analysis/regions/data/), so region_people.py can compare FinnGen endpoint prevalence per
 assigned maakunta against them without internet access; standard library only.
 
 - sotkanet_health_index_<year>.tsv: THL/Kela National Health Index from Sotkanet (https://sotkanet.fi/rest/1.1/),
@@ -15,6 +15,7 @@ assigned maakunta against them without internet access; standard library only.
 """
 import argparse, csv, json, urllib.request
 from pathlib import Path
+from kanta import config
 
 HERE = Path(__file__).resolve().parent
 SOTKANET = 'https://sotkanet.fi/rest/1.1'
@@ -40,9 +41,9 @@ ap.add_argument('--first-year', type=int, default=2015, help="First year of regi
 ap.add_argument('--last-year', type=int, default=2024, help="Last year of register cases summed (default: 2024)")
 args = ap.parse_args()
 
-# hyvinvointialue -> maakunta, from the municipality table used everywhere in scripts/sote/region (one-to-one except
+# hyvinvointialue -> maakunta, from the municipality table of kanta.refs (config.MUNICIPALITY_TO_REGION_FILE) (one-to-one except
 # Uusimaa, split into Helsinki and four counties)
-with open(HERE / 'municipality_to_region.tsv', encoding='utf-8') as f:
+with open(config.MUNICIPALITY_TO_REGION_FILE, encoding='utf-8') as f:
     HVA_TO_MAAKUNTA = {r['Hyvinvointialue']: r['Maakunta'] for r in csv.DictReader(f, delimiter='\t')}
 HVA_TO_MAAKUNTA['Ahvenanmaa'] = 'Ahvenanmaa'
 
@@ -144,7 +145,7 @@ rate = {(lab, b, s): national.get((lab, b, s, 'Tapaukset'), 0) / national[(lab, 
 
 # population per hyvinvointialue x age band x sex, summed over the years (year-end population, as the register's),
 # from Statistics Finland table 11re by municipality in the current municipality division; one request per year
-with open(HERE / 'municipality_to_region.tsv', encoding='utf-8') as f:
+with open(config.MUNICIPALITY_TO_REGION_FILE, encoding='utf-8') as f:
     muni_to_hva = {r['MunicipalityName']: r['Hyvinvointialue'] for r in csv.DictReader(f, delimiter='\t')}
 meta = get(STATFIN_POPULATION)
 var = {v['text']: v for v in meta['variables']}

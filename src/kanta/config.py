@@ -13,6 +13,13 @@ ENGINE_RUNS_DIR = DATA_ROOT / "engine"
 QC_ROOT = DATA_ROOT / "qc"
 TMP_ROOT = DATA_ROOT / "tmp"
 
+# The repository checkout (not in the Docker image) and what has left the secure environment: aggregate tables only,
+# every count covering >= 5 people (the target of the privacy scan). published/summaries/ feeds the synthetic data
+# (scripts/dev/synthetic), the THL check (kanta.refs check thl) and kanta_lab_harmonisation_public.
+REPO_DIR = Path(__file__).resolve().parents[2]
+PUBLISHED_DIR = REPO_DIR / "published"
+PUBLISHED_SUMMARIES_DIR = PUBLISHED_DIR / "summaries"
+
 # External reference data that only kanta.refs downloads (python -m kanta.refs): pinned in REFS_LOCK_FILE (source,
 # sha256, fetch date, freeze date). The engine's own external tables (injection results, harmonisation table, THL lab
 # list) stay in DATA_DIR and are pinned in the same lock.
@@ -191,7 +198,7 @@ THL_LAB_ID_ABBREVIATION_URL = (
 )
 # Test names seen in the data (the summaries' test x unit table), to tell whether a THL change touches our data
 # (kanta.refs check thl, run from a repo checkout); without it the check uses the harmonisation table alone.
-SUMMARY_TEST_FILE = DATA_DIR.parents[3] / "scripts" / "summaries" / "results" / "summaryTest.tsv"
+SUMMARY_TEST_FILE = PUBLISHED_SUMMARIES_DIR / "summaryTest.tsv"
 
 # tutkimuksentekotapa (MEASUREMENT_METHOD) codes -> short English label.
 # Source: THL codeserver classification (CodeId;Abbreviation columns).

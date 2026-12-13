@@ -3,7 +3,7 @@
 EPSG:3067; CC BY 4.0, (c) Statistics Finland) and write a small, simplified version for drawing: maakunta_map.json next
 to this script, {"source", "viewBox", "regions": {maakunta name: SVG path}}. Islands under --min-area km2 are dropped
 and every ring is simplified with Douglas-Peucker (--tolerance metres), so the file stays small enough to put on every
-page; the QC portal (scripts/qc_checks/qc_portal.py) uses it to show a service provider's region.
+page; the QC portal (kanta.qc_portal.portal) uses it to show a service provider's region.
 
 Usage
 -----

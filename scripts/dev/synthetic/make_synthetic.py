@@ -50,13 +50,14 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from kanta import config
 
-REPO = Path(__file__).resolve().parents[2]
-SUMMARIES = REPO / 'scripts' / 'summaries' / 'results'
-DATA = REPO / 'src' / 'kanta' / 'engine' / 'data'
+REPO = config.REPO_DIR
+SUMMARIES = config.PUBLISHED_SUMMARIES_DIR
+DATA = config.DATA_DIR
 HARM_TABLE_CANDIDATES = [DATA / 'harmonisationTable.tsv',
                          Path.home() / 'Projects/kanta_lab_harmonisation_public/DATA/4_BuildHarmonisationTable/harmonisationTable.tsv']
-DEFAULT_OUT = {'log': Path('/mnt/disks/data/kanta/synthetic'), 'scaled': Path('/mnt/disks/data/kanta/synthetic_full')}
+DEFAULT_OUT = {'log': config.DATA_ROOT / 'synthetic', 'scaled': config.DATA_ROOT / 'synthetic_full'}
 
 BINS = ['Adult-Female', 'Adult-Male', 'Minor-Female', 'Minor-Male']
 DEFAULT_BIN_W = np.array([0.48, 0.42, 0.05, 0.05])
