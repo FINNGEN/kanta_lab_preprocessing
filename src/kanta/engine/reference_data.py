@@ -104,7 +104,8 @@ def get_coding_system_map(
     Returns two dicts with the same (name, maakunta) values, "NA" for an unknown maakunta:
     - by_oid: keyed by the full CODING_SYSTEM OID, for the values the table lists;
     - by_code: keyed by the organization code (Y-tunnus digits) embedded in the OID, for OIDs the
-      table doesn't list (e.g. a newer code list year); per code, its most frequent row's values.
+      table doesn't list (e.g. a newer code list year); per code, its first row's values (the table lists
+      the coding systems most frequent first, without counts).
     Rows without an organization name (national code lists, undecodable CGI customers, codes not
     found in the register) are left out, so their OIDs map to "NA".
     """
@@ -113,7 +114,7 @@ def get_coding_system_map(
         df = pd.read_csv(
             config.CODING_SYSTEM_MAP_FILE,
             sep="\t",
-            usecols=["CODING_SYSTEM", "CNT", "code", "org_name", "maakunta"],
+            usecols=["CODING_SYSTEM", "code", "org_name", "maakunta"],
             dtype=str,
             keep_default_na=False,
         )
@@ -121,8 +122,7 @@ def get_coding_system_map(
         df["maakunta"] = df["maakunta"].replace("", "NA")
         values = list(zip(df["org_name"], df["maakunta"]))
         by_oid = dict(zip(df["CODING_SYSTEM"], values))
-        df["_cnt"] = df["CNT"].astype(int)
-        top = df[df["code"] != ""].sort_values("_cnt", ascending=False).drop_duplicates("code")
+        top = df[df["code"] != ""].drop_duplicates("code")  # first = most frequent (the table's order)
         by_code = dict(zip(top["code"], zip(top["org_name"], top["maakunta"])))
         return by_oid, by_code
 

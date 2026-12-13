@@ -17,7 +17,7 @@ import pandas as pd
 from kanta import config
 from kanta import sp as sp_names
 from kanta.privacy import SKETCH, _explode
-from kanta.runs import RAM_GB, latest_engine_output  # noqa: F401  (C.RAM_GB, C.latest_engine_output in the steps)
+from kanta.runs import RAM_GB, latest_engine_output, run_file  # noqa: F401  (C.RAM_GB, C.latest_engine_output in the steps)
 
 
 _T_START = time.perf_counter()  # the imports below (duckdb, pandas; matplotlib only when drawing) are timed
@@ -239,6 +239,18 @@ def done_marker(cache, script, omop, sfx=""):
 def mark_done(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch()
+
+
+def resolve_sp_names(args):
+    """--sp-names left unset: the run's own kanta_sp_names.tsv (kanta.report.sp_names, the WDL's sp_names output),
+    next to --input or in its lookups/, so the reports name the Service Providers as the run does. Without one (a run
+    outside the WDL), the names are counted over the input with the same rule, with a warning."""
+    if getattr(args, "sp_names", None) is not None or getattr(args, "input", None) is None:
+        return
+    args.sp_names = run_file(Path(args.input), sp_names.OUT_NAME)
+    if args.sp_names is None:
+        log(f"WARNING Names: no {sp_names.OUT_NAME} next to {args.input} or in its lookups/: counted over the input "
+            f"(same rule; pass --sp-names to use a table)")
 
 
 def load_labels(args, rows):

@@ -123,7 +123,7 @@ from kanta.privacy import (  # noqa: F401
     BELOW, MIN_N, SKETCH, _explode, cross_suppress, has_ids, merge_sketch, pool_adjacent, pset, pub, publish_tsv, safe_bins, share_cells, share_ok, sig_round, sketch_sql, small_counts, suppress_group,
 )
 from kanta.qc_portal.common import (  # noqa: F401
-    BASE_VERSION, BIN, COLUMNS, ENGINE_DIR, HARMONISATION_TABLE, KIND_COLOR, KIND_TEXT, LEGACY_MAPPING_COLUMNS, LOC_CLASSES, Labels, OC_CLASSES, OMOP_GROUPS, OMOP_PEOPLE, ORG_CODE, ORG_MAP, OUTCOMES, OUTCOMES_SP, QC_ROOT, REQUIRED, RUN_PARTS, SP_ORGS, STAGES, Stages, _Lazy, _TABLES, _TABLE_COLUMNS, _T_START, _mpl, add_run_dir_arg, cache_lock, copy_atomic, done_marker, end_profile, ensure_rows, extract_query, group_mode_p, harmonisation_table, load_labels, loc_class, location_data, log, mark_done, omop_groups, outcome_counts, parquet_ok, part_mtime, plt, resolve_run_dir, sp_composition, spill_dir, sql_str, start_profile, up_to_date, wq_hist,
+    BASE_VERSION, BIN, COLUMNS, ENGINE_DIR, HARMONISATION_TABLE, KIND_COLOR, KIND_TEXT, LEGACY_MAPPING_COLUMNS, LOC_CLASSES, Labels, OC_CLASSES, OMOP_GROUPS, OMOP_PEOPLE, ORG_CODE, ORG_MAP, OUTCOMES, OUTCOMES_SP, QC_ROOT, REQUIRED, RUN_PARTS, SP_ORGS, STAGES, Stages, _Lazy, _TABLES, _TABLE_COLUMNS, _T_START, _mpl, add_run_dir_arg, cache_lock, copy_atomic, done_marker, end_profile, ensure_rows, extract_query, group_mode_p, harmonisation_table, load_labels, loc_class, location_data, log, resolve_sp_names, mark_done, omop_groups, outcome_counts, parquet_ok, part_mtime, plt, resolve_run_dir, sp_composition, spill_dir, sql_str, start_profile, up_to_date, wq_hist,
 )
 
 
@@ -2224,7 +2224,7 @@ def build_parser():
                    help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(ENGINE_DIR) + (f" (now {latest_engine_output()})" if latest_engine_output() else ""))
     p.add_argument("--sp-names", type=Path, default=None,
                    help="kanta_sp_names.tsv from kanta.sp (e.g. the pipeline's) for the SP names; "
-                        "default: count them over --input")
+                        "default: the run's own, next to --input or in its lookups/, else counted over --input")
     p.add_argument("--org-map", type=Path, default=ORG_MAP,
                    help="The engine's coding_system_map.tsv: fallback SP names when SERVICE_PROVIDER is a real OID (names come "
                         "from the rows' CODING_SYSTEM_MAP)")
@@ -2302,6 +2302,7 @@ def build_parser():
 def main():
     args = build_parser().parse_args()
     run = resolve_run_dir(args, {"out": "sp", "cache": "cache"})
+    resolve_sp_names(args)
     prof = start_profile(args)
     global MIN_N
     MIN_N = privacy.MIN_N = args.min_n  # this module's copy and the gating's (kanta.privacy reads its own)

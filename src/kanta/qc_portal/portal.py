@@ -71,7 +71,7 @@ VERSION = "p26"  # p26: reference limits rounded to significant digits (tiny har
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
-LABS_VERSION = "l12"
+LABS_VERSION = "l13"
 NONE_ORG, OTHER_ORG = "no organisation", "other organisations"
 t0 = time.time()
 
@@ -864,7 +864,10 @@ def lab_tables(args, con):
             for per, n_pl, buckets in rowsets:
                 years += [{"lab_id": lid, "year_from": per[0], "year_to": per[1], "org": k, "share": v / n_pl,
                            "pct_of_lab": 100 * n_pl / n_dated} for k, v in buckets.items() if n_pl]
-        labs.append({"lab_id": lid, "label": label, "people": int(people[sp]), "pct_results": 100 * n / tot,
+        # SERVICE_PROVIDER: the full ID as in the release (SERVICE_PROVIDER_ID), to join the data on; shareable for an SP
+        # of >= MIN_N people, which every listed one is
+        labs.append({"lab_id": lid, "SERVICE_PROVIDER": sp, "label": label, "people": int(people[sp]),
+                     "pct_results": 100 * n / tot,
                      "year_first": min(firsts) if firsts else None, "year_last": max(lasts) if lasts else None,
                      "named_after": named or "", "named_pct": named_pct, "no_org_pct": no_org,
                      "region": region or "", "region_pct": round(100 * reg[1], 1) if region else None,
@@ -4397,7 +4400,7 @@ def build_parser():
     p.add_argument("--out", type=Path, default=None, help="The site folder (default: <run dir>/portal)")
     p.add_argument("--sp-names", type=Path, default=None,
                    help="kanta_sp_names.tsv from kanta.sp for the SP names (as given to sp_qc.py); "
-                        "default: counted over --input")
+                        "default: the run's own, next to --input or in its lookups/, else counted over --input")
     p.add_argument("--population", type=Path,
                    default=Path(__file__).resolve().parent / "data" / "maakunta_population.tsv",
                    help="Population by maakunta (src/kanta/qc_portal/data/fetch_maakunta_population.py), for the coverage")
@@ -4440,6 +4443,7 @@ def auto_table_workers():
 def main():
     args = build_parser().parse_args()
     C.resolve_run_dir(args, {"cache": "cache", "sp_dir": "sp", "audit_dir": "audit", "tables": "tables", "out": "site"})
+    C.resolve_sp_names(args)
     if args.table_workers is None:
         args.table_workers = auto_table_workers()
         if args.stage in ("tables", "all"):

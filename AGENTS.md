@@ -17,7 +17,8 @@ for that work, and go back to these rules afterwards.
 - Below the threshold write `BELOW_THRESHOLD` or leave the item out. Never "fewer than 5".
 - Before committing anything derived from data, scan every output (TSV, JSON, embedded page data) for counts under 5.
 - Figures, slides and reports: aggregates only, never FINNGENIDs, row-level values or full Service Provider hashes
-  (first 5 characters at most).
+  (first 5 characters at most). One exception: the QC portal's Service Provider table (`service_providers.tsv`)
+  lists each SP's full ID, for SPs of at least 5 people, so the data can be joined on it.
 
 ## Working with the data
 - The real data lives only in the secure data environment. Develop and test elsewhere on synthetic data, and don't

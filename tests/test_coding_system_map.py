@@ -7,28 +7,30 @@ from kanta import config
 from kanta.engine import reference_data
 from kanta.engine.filters.filter_minimal import coding_system_org_code, get_coding_map
 
-# a few rows in the format kanta.learn.coding_system_map writes (only the columns the engine reads
-# matter; the rest are left empty)
-TABLE_COLS = ["CODING_SYSTEM", "CNT", "engine_org", "code", "how", "sote_id", "org_name", "unit_name", "sector",
+# a few rows in the format kanta.learn.coding_system_map writes: most frequent first, no counts (only the columns
+# the engine reads matter; the rest are left empty)
+TABLE_COLS = ["CODING_SYSTEM", "engine_org", "code", "how", "sote_id", "org_name", "unit_name", "sector",
               "municipality", "maakunta", "hva", "region_reason"]
 TABLE = [
-    # CODING_SYSTEM, CNT, code, org_name, maakunta
-    ("NA", "100", "", "", ""),
-    ("1.2.246.537.6.3.2006", "90", "", "", ""),
-    ("1.2.246.10.32213166.6.3.2024", "50", "32213166", "Pohjois-Savon hyvinvointialue", "Pohjois-Savo"),
-    ("1.2.246.10.32213166.6.3.2025", "60", "32213166", "Pohjois-Savon hyvinvointialue", "Pohjois-Savo"),
-    ("1.2.246.10.23925196.6.3.2016", "40", "23925196", "Fimlab Laboratoriot Oy", ""),
-    ("1.2.246.537.10.3575029.12.2.10.1102012566.6.17", "30", "2012566", "HELSINGIN KAUPUNKI", "Uusimaa"),
-    ("1.2.246.537.10.3575029.12.2.10.29872365.6.17", "20", "CGI:29872365", "", ""),
-    ("1.2.246.10.1322394.10.20.6.3.2018", "10", "1322394", "Euran kunta", "Satakunta"),
+    # CODING_SYSTEM, code, org_name, maakunta
+    ("NA", "", "", ""),
+    ("1.2.246.537.6.3.2006", "", "", ""),
+    ("1.2.246.10.32213166.6.3.2025", "32213166", "Pohjois-Savon hyvinvointialue", "Pohjois-Savo"),
+    ("1.2.246.10.32213166.6.3.2024", "32213166", "Pohjois-Savon hyvinvointialue", "Pohjois-Savo"),
+    ("1.2.246.10.23925196.6.3.2016", "23925196", "Fimlab Laboratoriot Oy", ""),
+    ("1.2.246.537.10.3575029.12.2.10.1102012566.6.17", "2012566", "HELSINGIN KAUPUNKI", "Uusimaa"),
+    ("1.2.246.537.10.3575029.12.2.10.29872365.6.17", "CGI:29872365", "", ""),
+    ("1.2.246.10.1322394.10.20.6.3.2018", "1322394", "Euran kunta", "Satakunta"),
+    # two units of one organisation in different regions: an unlisted OID of it takes the first (most frequent)
+    ("1.2.246.10.12345672.10.1.6.3.2020", "12345672", "Testin kunta", "Pirkanmaa"),
+    ("1.2.246.10.12345672.10.2.6.3.2020", "12345672", "Testin kunta", "Satakunta"),
 ]
 
 
 @pytest.fixture(autouse=True)
 def coding_table(tmp_path, monkeypatch):
     path = tmp_path / "coding_system_map.tsv"
-    rows = [{"CODING_SYSTEM": cs, "CNT": n, "code": code, "org_name": name, "maakunta": mk}
-            for cs, n, code, name, mk in TABLE]
+    rows = [{"CODING_SYSTEM": cs, "code": code, "org_name": name, "maakunta": mk} for cs, code, name, mk in TABLE]
     pd.DataFrame(rows, columns=TABLE_COLS).fillna("").to_csv(path, sep="\t", index=False)
     monkeypatch.setattr(config, "CODING_SYSTEM_MAP_FILE", path)
     monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
@@ -58,6 +60,7 @@ def test_get_coding_map():
         "1.2.246.10.23925196.6.3.2016": ("Fimlab Laboratoriot Oy", "NA"),  # private: no maakunta
         "1.2.246.537.10.3575029.12.2.10.1102012566.6.17": ("HELSINGIN KAUPUNKI", "Uusimaa"),
         "1.2.246.10.0132239.10.201022": ("Euran kunta", "Satakunta"),  # old form, by code
+        "1.2.246.10.12345672.6.3.2024": ("Testin kunta", "Pirkanmaa"),  # by code: the code's first row
         "1.2.246.537.10.3575029.12.2.10.29872365.6.17": ("NA", "NA"),  # listed, but no organization
         "1.2.246.10.99999999.6.3.2024": ("NA", "NA"),  # unknown organization
         "1.2.246.537.6.3.2006": ("NA", "NA"),

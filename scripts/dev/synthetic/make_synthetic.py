@@ -324,12 +324,12 @@ def build(args):
     sampler = Sampler(s)
     old_spellings = unit_map.groupby('MEASUREMENT_UNIT')['OLD_UNIT'].apply(list).to_dict()
 
-    # labs: local coding systems with an organisation, weighted by their row counts; one fake SP hash each
-    labs = coding[(coding['engine_org'] != 'NA') & (coding['CODING_SYSTEM'] != 'NA')].copy()
-    labs['CNT'] = labs['CNT'].astype(float)
-    labs = labs.sort_values('CNT', ascending=False).head(30)
+    # labs: the 30 most frequent local coding systems with an organisation (the table has no counts, only their order:
+    # most frequent first), weighted 1/rank; one fake SP hash each
+    labs = coding[(coding['engine_org'] != 'NA') & (coding['CODING_SYSTEM'] != 'NA')].head(30)
     lab_cs = labs['CODING_SYSTEM'].to_numpy()
-    lab_w = (labs['CNT'] / labs['CNT'].sum()).to_numpy()
+    lab_w = 1.0 / np.arange(1, len(labs) + 1)
+    lab_w /= lab_w.sum()
     lab_sp = np.array([f'{rng.integers(16**15):015x}{i:02d}{rng.integers(16**15):015x}' for i in range(len(labs))])
 
     # person pool, split by sex, with activity weights

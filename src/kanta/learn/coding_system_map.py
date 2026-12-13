@@ -28,9 +28,11 @@ multi_region_lab / not_public / no_municipality, or the lookup outcome when unre
 
 Writes <out>/coding_system_map.tsv, one row per coding system; copied to src/kanta/engine/data/coding_system_map.tsv,
 it is the table kanta.engine maps CODING_SYSTEM with (to CODING_SYSTEM_MAP and CODING_SYSTEM_MAAKUNTA):
-    CODING_SYSTEM  CNT  engine_org  code  how  sote_id  org_name  unit_name  sector  municipality  maakunta  hva
+    CODING_SYSTEM  engine_org  code  how  sote_id  org_name  unit_name  sector  municipality  maakunta  hva
     region_reason
-engine_org is the name the engine output being counted gave (CODING_SYSTEM_MAP), kept for comparison.
+engine_org is the name the engine output being counted gave (CODING_SYSTEM_MAP), kept for comparison. The table holds
+no counts (it is committed to the repo): the rows are in descending row count, and the engine names an unlisted OID
+after its organisation code's first row. The counts stay in coding_system_counts.tsv, on the data side.
 
     python -m kanta.learn.coding_system_map --input <engine_output>.parquet [--out DIR] [--min-count 5] [--force]
 """
@@ -64,7 +66,8 @@ MANUAL_ORGS = {
     '26771567': ('Negen Oy', '2', None),
 }
 COUNT_COLS = ['CODING_SYSTEM', 'CODING_SYSTEM_MAP', 'CNT']
-OUT_COLS = ['CODING_SYSTEM', 'CNT', 'engine_org', 'code', 'how', 'sote_id', 'org_name', 'unit_name', 'sector',
+# no CNT: the table is committed, so it carries no counts from the data (only their order, most frequent first)
+OUT_COLS = ['CODING_SYSTEM', 'engine_org', 'code', 'how', 'sote_id', 'org_name', 'unit_name', 'sector',
             'municipality', 'maakunta', 'hva', 'region_reason']
 
 ENGINE_DIR = config.ENGINE_RUNS_DIR
@@ -226,7 +229,7 @@ def region(code, sector, mcode, maakunta=None):
 out = []
 for cs, (n, engine_org, _) in sorted(per_cs.items(), key=lambda kv: (-kv[1][0], kv[0])):
     code, how, hit = resolve(cs)
-    row = dict.fromkeys(OUT_COLS)
+    row = dict.fromkeys(OUT_COLS)  # CNT is for the summary below only: OUT_COLS leaves it out of the table
     row.update(CODING_SYSTEM=cs, CNT=n, engine_org=engine_org, code=code, how=how)
     if how == 'manual':
         name, sector, mk = hit

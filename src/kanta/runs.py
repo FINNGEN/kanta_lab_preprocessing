@@ -25,6 +25,13 @@ def latest_engine_output(engine_dir: Path | None = None, suffix: str = "") -> Pa
     return max(runs)[2] if runs else None
 
 
+def run_file(engine_output: Path, name: str) -> Path | None:
+    """A file the pipeline wrote for this engine run: next to its parquet, or in the run folder's lookups/ (where
+    scripts/release/copy_outputs.py puts the WDL's lookup tables); None if neither has it."""
+    d = Path(engine_output).resolve().parent
+    return next((f for f in (d / name, d / "lookups" / name) if f.is_file()), None)
+
+
 def ram_gb() -> float:
     """The machine's RAM in GB (16 when it can't be read)."""
     try:
