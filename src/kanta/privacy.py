@@ -240,3 +240,142 @@ def small_counts(df, count_cols=("rows",)):
                     if 1 <= k < MIN_N or 1 <= n - k < MIN_N:
                         bad.append(f"{c}: '{k} of {n}'")
     return bad
+
+
+# --- Scan: the last check on files before they are committed or published -------------------------------------------
+# Finds count columns by name and reports every cell that is a count of 1..MIN_N-1, by position only (never the value),
+# so the report itself is safe to paste. A count of rows under MIN_N is always a breach (people <= rows); a count of
+# people under MIN_N hidden behind >= MIN_N rows, and back-calculation from totals or shares, need the people gates
+# upstream: the scan can't see them.
+
+COUNT_COL = re.compile(r"^(n|cnt|count|rows|people|npeople|subjects|n_.+|.+_(n|cnt|count|records|subjects|people|rows))$",
+                       re.I)
+NOT_COUNT = re.compile(r"^(ratio|pct|share|frac|prop|mean|median)", re.I)
+TABLE_SUFFIXES = {".tsv": "\t", ".txt": "\t", ".csv": ","}
+EMBEDDED_COUNT = re.compile(r"""["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*:\s*(\d+)(?![\d.])""")  # "n_subjects": 3 in page JSON / JS
+K_OF_N = re.compile(r"(\d+) of (\d+) (?:values|rows|people)")
+
+
+def is_count_column(name) -> bool:
+    name = str(name).strip()
+    return bool(COUNT_COL.match(name)) and not NOT_COUNT.match(name)
+
+
+def _small(v) -> bool:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return False
+    return x.is_integer() and 1 <= x < MIN_N
+
+
+def _rows(ix, limit=5) -> str:
+    ix = [str(i) for i in ix]
+    return ", ".join(ix[:limit]) + (", …" if len(ix) > limit else "")
+
+
+def scan_table(df, name="table") -> list[str]:
+    """Findings for a table: count columns with cells of 1..MIN_N-1, and "<k> of <n> rows" text that gives one away.
+    Row numbers are 1-based data rows (the header is not counted)."""
+    out = []
+    for c in df.columns:
+        if is_count_column(c):
+            bad = [i + 1 for i, v in enumerate(df[c].tolist()) if _small(v)]
+            if bad:
+                out.append(f"{name}: column {c}: {len(bad)} cell(s) under {MIN_N} (rows {_rows(bad)})")
+    for c in df.columns:
+        bad = sorted({i + 1 for i, txt in enumerate(df[c].tolist()) if isinstance(txt, str)
+                      for k, n in K_OF_N.findall(txt) if _small(k) or _small(int(n) - int(k))})
+        if bad:
+            out.append(f"{name}: column {c}: {len(bad)} text cell(s) with 'k of n' under {MIN_N} (rows {_rows(bad)})")
+    return out
+
+
+def _scan_json(obj, where, out):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if is_count_column(k) and not isinstance(v, bool) and isinstance(v, (int, float)) and _small(v):
+                out.append(f"{where}.{k}")
+            else:
+                _scan_json(v, f"{where}.{k}", out)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            _scan_json(v, f"{where}[{i}]", out)
+
+
+def scan_file(path) -> list[str]:
+    """Findings for one file: a table (.tsv/.txt/.csv, optionally .gz), JSON, or a page (.html/.js: counts in its
+    embedded data). Other files are skipped. An unreadable table is a finding (fail closed)."""
+    import json
+    path = Path(path)
+    suffixes = [s.lower() for s in path.suffixes]
+    kind = suffixes[-2] if suffixes[-1:] == [".gz"] and len(suffixes) > 1 else (suffixes[-1] if suffixes else "")
+    if kind in TABLE_SUFFIXES:
+        try:
+            df = pd.read_csv(path, sep=TABLE_SUFFIXES[kind], dtype=str, keep_default_na=False, quoting=3,
+                             escapechar="\\", encoding_errors="replace")
+        except Exception as e:  # noqa: BLE001 - any parse failure means the file was not checked
+            return [f"{path}: could not be read as a table ({type(e).__name__}: {e})"]
+        return scan_table(df, str(path))
+    if kind == ".json":
+        found = []
+        try:
+            _scan_json(json.loads(path.read_text(encoding="utf-8")), "$", found)
+        except ValueError as e:
+            return [f"{path}: could not be read as JSON ({e})"]
+        return [f"{path}: {len(found)} count(s) under {MIN_N} at {_rows(found)}"] if found else []
+    if kind in (".html", ".htm", ".js"):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        found = [text.count("\n", 0, m.start()) + 1 for m in EMBEDDED_COUNT.finditer(text)
+                 if is_count_column(m.group(1)) and _small(m.group(2))]
+        return [f"{path}: {len(found)} embedded count(s) under {MIN_N} (lines {_rows(found)})"] if found else []
+    return []
+
+
+def default_scan_paths() -> list[Path]:
+    """What has left, or will leave, the secure environment through the repository: published/ and every data/ folder
+    of the package (the committed tables the engine and the tools read)."""
+    from kanta import config
+    package = Path(config.__file__).parent
+    return [config.PUBLISHED_DIR] + sorted(p for p in package.rglob("data") if p.is_dir())
+
+
+def scan_paths(paths) -> tuple[list[str], int]:
+    """Findings for files and folders (recursively), and how many files were checked."""
+    findings, n = [], 0
+    for p in map(Path, paths):
+        files = sorted(f for f in p.rglob("*") if f.is_file()) if p.is_dir() else [p]
+        for f in files:
+            if "__pycache__" in f.parts or f.suffix == ".py":
+                continue
+            n += 1
+            findings += scan_file(f)
+    return findings, n
+
+
+def main(argv=None):
+    global MIN_N
+    import argparse
+    ap = argparse.ArgumentParser(
+        prog="python -m kanta.privacy",
+        description="Scan files for counts under the publication threshold before they are committed or published.",
+        epilog="Count columns are found by name (n, n_*, *_n, count, *_records, *_subjects, *_people, rows, ...; not "
+               "ratio/pct/share). Findings name the file, column and row numbers, never the values. Exit 1 on any "
+               "finding. Not detected: people under the threshold behind enough rows, and back-calculation from "
+               "totals or shares: those need the people gates upstream.")
+    ap.add_argument("command", choices=["scan"], help="scan: check the files")
+    ap.add_argument("paths", nargs="*", type=Path,
+                    help="Files or folders (default: published/ and every data/ folder of the package)")
+    ap.add_argument("--min-n", type=int, default=MIN_N, help=f"Threshold (default: {MIN_N}; never lower for publishing)")
+    args = ap.parse_args(argv)
+    MIN_N = max(args.min_n, 5)
+    paths = args.paths or default_scan_paths()
+    findings, n = scan_paths(paths)
+    for f in findings:
+        print(f)
+    print(f"{n} file(s) scanned, {len(findings)} finding(s): " + ("NOT safe to publish" if findings else "ok"))
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

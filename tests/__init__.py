@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 
 import polars as pl
+import pytest
 
 from kanta import config
 
@@ -165,3 +166,67 @@ def to_json_compatible(val) -> str:
 
 def read_parquet(file: Path) -> list[dict]:
     return pl.read_parquet(file).to_dicts()
+
+
+# --- Golden files ------------------------------------------------------------------------------------------------
+# A golden test compares the engine's release output (as JSON, see parquet_to_ppjson) with output_GOLDEN.json next to
+# the test. The only way to write a golden is `pytest --update-goldens` (tests/conftest.py); goldens are never edited
+# by hand, and an update is a commit of its own (`goldens: <reason>`, the diff below in its body).
+
+def _short(val, width: int = 60) -> str:
+    text = repr(val)
+    return text if len(text) <= width else text[: width - 1] + "…"
+
+
+def diff_rows(golden: list[dict], actual: list[dict]) -> list[str]:
+    """Column-level differences between two lists of rows, compared by position:
+    `row 3: MEASUREMENT_UNIT 'g/l' → 'g/L'`. Empty when they are equal."""
+    out = []
+    for ii in range(max(len(golden), len(actual))):
+        old = golden[ii] if ii < len(golden) else None
+        new = actual[ii] if ii < len(actual) else None
+        if old == new:
+            continue
+        if new is None:
+            out.append(f"row {ii + 1}: missing (in the golden, not in the output)")
+            continue
+        if old is None:
+            out.append(f"row {ii + 1}: extra (in the output, not in the golden)")
+            continue
+        changes = []
+        for col in list(old) + [c for c in new if c not in old]:
+            if col not in new:
+                changes.append(f"{col} {_short(old[col])} → (column gone)")
+            elif col not in old:
+                changes.append(f"{col} (new column) → {_short(new[col])}")
+            elif old[col] != new[col]:
+                changes.append(f"{col} {_short(old[col])} → {_short(new[col])}")
+        out.append(f"row {ii + 1}: " + "\n        ".join(changes))
+    return out
+
+
+def check_golden(actual_file: Path, golden_file: Path, update: bool, max_lines: int = 30):
+    """Compare the JSON output `actual_file` with `golden_file` and fail with the column-level differences.
+
+    With update (pytest --update-goldens): print the differences, copy the output over the golden byte for byte (the
+    same JSON writer, so an unchanged output leaves the file unchanged) and report the test as skipped, so a run that
+    rewrote goldens never looks like a clean pass. A missing golden counts as empty: a new golden test is written by
+    running it once with --update-goldens."""
+    actual = json.loads(Path(actual_file).read_text(encoding="utf-8"))
+    golden = json.loads(golden_file.read_text(encoding="utf-8")) if golden_file.exists() else []
+    diffs = diff_rows(golden, actual)
+    if update:
+        if diffs or not golden_file.exists():
+            shutil.copyfile(actual_file, golden_file)
+            pytest.skip(f"{golden_file}: rewritten, {len(diffs)} row(s) changed:\n" + "\n".join(diffs[:max_lines]))
+        return
+    if not golden_file.exists():
+        raise AssertionError(f"{golden_file} not found: write it with `pytest {golden_file.parent} --update-goldens`")
+    if diffs:
+        more = f"\n… and {len(diffs) - max_lines} more row(s)" if len(diffs) > max_lines else ""
+        raise AssertionError(
+            f"Output differs from {golden_file} in {len(diffs)} row(s):\n\n" + "\n".join(diffs[:max_lines]) + more +
+            f"\n\nFull diff: diff {golden_file} {actual_file}\n"
+            "If every difference is intended: report them, get approval, then `pytest <this test> --update-goldens` "
+            "and commit the golden on its own (`goldens: <reason>`)."
+        )

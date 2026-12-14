@@ -15,7 +15,10 @@ for that work, and go back to these rules afterwards.
 - No back-calculation: if a total and its parts are shown, the remainder is 0 or ≥ 5 people (secondary suppression);
   a share needs the part and the rest each nobody or ≥ 5 people.
 - Below the threshold write `BELOW_THRESHOLD` or leave the item out. Never "fewer than 5".
-- Before committing anything derived from data, scan every output (TSV, JSON, embedded page data) for counts under 5.
+- Before committing anything derived from data, scan every output (TSV, JSON, embedded page data) for counts under 5:
+  `python -m kanta.privacy scan <files or folders>` (default: `published/` and every `data/` folder of the package;
+  `tests/test_privacy_scan.py` runs it in CI). It sees counts only: people behind enough rows and back-calculation
+  still need the people gates upstream.
 - Figures, slides and reports: aggregates only, never FINNGENIDs, row-level values or full Service Provider hashes
   (first 5 characters at most). One exception: the QC portal's Service Provider table (`service_providers.tsv`)
   lists each SP's full ID, for SPs of at least 5 people, so the data can be joined on it.
@@ -32,11 +35,13 @@ for that work, and go back to these rules afterwards.
 ## Testing
 - Test on synthetic data only, generated outside the repo. Plant privacy traps (groups of 2–4 people) and check they
   never come out.
-- Validate every engine change on synthetic data (built by `scripts/dev/synthetic/make_synthetic.py` from the
-  published summaries), at three levels: the golden tests in `tests/` for the basic behaviour; the small set (~400k
-  rows) for every change; the full set (`--sizing scaled`, ~3.4M rows, scaled from the real counts) for big changes.
-  Run the engine on `synthetic.parquet` before and after the change and compare them with
-  `scripts/dev/synthetic/compare_runs.py`.
+- Engine changes: one at a time, planned, validated on synthetic data at three levels (`src/kanta/engine/AGENTS.md`).
+- Golden files (`tests/**/output_GOLDEN.json`) are written only by `pytest <test> --update-goldens`, never by hand.
+  When a golden test fails, report its column diff, label each difference expected or unexpected, and stop until the
+  user approves the update.
+- Goldens and committed data tables (`src/kanta/**/data/`, `src/kanta/refs/refs.lock.tsv`, `published/`) change in
+  commits of their own: `goldens: <reason>` (the diff in the body), `data: <table> from <run or source>`. CI checks
+  it (`scripts/dev/check_commits.py`); adding a new file with the code that uses it is fine.
 - The engine never downloads: external reference files change only through `python -m kanta.refs fetch`, which updates
   `src/kanta/refs/refs.lock.tsv`. An update is a data commit of its own (file + lock).
 

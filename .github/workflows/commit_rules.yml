@@ -1,0 +1,25 @@
+name: Commit rules
+
+# Golden files and committed data tables change only in commits of their own (scripts/dev/check_commits.py).
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-commits:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+    - name: Goldens and data tables in commits of their own
+      env:
+        BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      run: python3 scripts/dev/check_commits.py "$BASE" "$HEAD"
