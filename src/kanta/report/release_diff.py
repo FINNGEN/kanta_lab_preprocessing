@@ -1,0 +1,390 @@
+"""Compare two engine runs on the same input: one HTML report (figures embedded) with what changed and why.
+
+  python -m kanta.report.release_diff --old <old>.parquet --new <new>.parquet [--out release_diff]
+
+--old / --new take an engine main output or a _RELEASE parquet (its column names are read through
+config.OUTPUT_COLUMNS); the run's <prefix>_errors.parquet next to it is used when it is there (--old-errors /
+--new-errors give it elsewhere, e.g. in the WDL, where every input is in a folder of its own). A section that needs a
+column one of the two files doesn't have (the release has no post-injection unit, conversion factor or limit source)
+says so and is left out.
+
+Sections:
+  1. Overview          rows, people, errors by reason
+  2. OMOP concepts     per concept: people, rows, and rows with a value, a unit, a harmonised value, an outcome, an
+                       imputed outcome, a reference limit, and rows failing QC; new / old ratios, concepts that appeared or disappeared (what)
+  3. Mapping           per test x unit after primary injection, its most common mapping: OMOP concept, cleaned unit,
+                       harmonised unit, conversion factor; and its rows, harmonised values, failed QC (why)
+  4. Reference limits  rows by limit source, tests whose limit rows changed, high limits of 0 under a positive low one
+
+Writes to --out: release_diff.html, its figures (*.png, only those with something to show), omop_counts.tsv, pairs.tsv (changed pairs) and summary.json.
+Every table has counts per concept or test, some of few people: the report stays in the secure environment.
+Memory: plain group-bys (people as key x person, then key), which spill to <out>/tmp; no count(distinct).
+"""
+import argparse
+import base64
+import html
+import json
+import shutil
+import time
+from pathlib import Path
+
+import duckdb
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from kanta import config  # noqa: E402
+from kanta.engine import reference_data  # noqa: E402
+from kanta.runs import add_duckdb_args  # noqa: E402
+
+# short name -> engine output column; the release spelling comes from config.OUTPUT_COLUMNS
+COLS = {
+    "f": "FINNGENID", "test": "TEST_NAME_ABBREVIATION", "post": "cleaned-post-inj::MEASUREMENT_UNIT",
+    "unit": "MEASUREMENT_UNIT", "v": "MEASUREMENT_VALUE", "omop": "harmonization_omop::OMOP_ID",
+    "hu": "harmonization_omop::MEASUREMENT_UNIT", "hv": "harmonization_omop::MEASUREMENT_VALUE",
+    "cf": "harmonization_omop::CONVERSION_FACTOR", "qc": "QC_PASS", "outcome": "TEST_OUTCOME",
+    "imp": "imputed::TEST_OUTCOME", "lo": "REFERENCE_RANGE_LOWER_VALUE", "hi": "REFERENCE_RANGE_UPPER_VALUE",
+    "ref_src": "REFERENCE_RANGE_SOURCE",
+}
+# per OMOP concept: name -> SQL over one run's rows (people are counted separately)
+MEASURES = {
+    "rows": "count(*)",
+    "rows with a value": "count(v)",
+    "rows with a unit": "count(unit)",
+    "rows with a harmonised value": "count(hv)",
+    "rows with an outcome": "count(outcome)",
+    "rows with an imputed outcome": "count(imp)",
+    "rows failing QC": "count(*) filter (where qc = '0')",
+    "rows with a reference limit": "count(*) filter (where lo is not null or hi is not null)",
+}
+NEEDS = {"mapping": ["test", "post", "unit", "omop", "hu", "cf"], "reference": ["test", "lo", "hi", "ref_src"]}
+TOP = 25
+
+
+def parse_args(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], epilog=__doc__.split("\n", 1)[1],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--old", type=Path, required=True, help="Engine main output or _RELEASE parquet of the old run")
+    ap.add_argument("--new", type=Path, required=True, help="Engine main output or _RELEASE parquet of the new run")
+    ap.add_argument("--old-errors", type=Path, help="The old run's _errors parquet (default: next to --old)")
+    ap.add_argument("--new-errors", type=Path, help="The new run's _errors parquet (default: next to --new)")
+    ap.add_argument("--out", type=Path, default=Path("release_diff"), help="Output folder (default: ./release_diff)")
+    add_duckdb_args(ap)
+    ap.add_argument("--test", action="store_true", help="Only the people whose FINNGENID hashes to 0 mod 30 (quick check)")
+    args = ap.parse_args(argv)
+    if args.old.resolve() == args.new.resolve():
+        ap.error(f"--old and --new are the same file: {args.new}")
+    for name in ("old_errors", "new_errors"):
+        if getattr(args, name) is not None and not getattr(args, name).is_file():
+            ap.error(f"--{name.replace('_', '-')}: no such file: {getattr(args, name)}")
+    return args
+
+
+class Run:
+    """One run: a view <label> with the COLS short names, cleaned ('' and 'NA' -> null), and its errors file."""
+
+    def __init__(self, con, path: Path, label: str, test: bool, errors: Path | None = None):
+        self.path, self.label = path, label
+        names = {r[0] for r in con.sql(f"describe select * from read_parquet('{path}')").fetchall()}
+        self.col = {}
+        for k, engine_name in COLS.items():
+            release_name = config.OUTPUT_COLUMNS.get(engine_name, (None, engine_name))[1]
+            found = [c for c in (engine_name, release_name) if c in names]
+            if found:
+                self.col[k] = found[0]
+        if "f" not in self.col or "test" not in self.col:
+            raise SystemExit(f"{path}: no FINNGENID or test name column: not an engine output or release")
+        sel = ", ".join(f"{self._expr(k)} {k}" for k in COLS)
+        where = f" where hash(\"{self.col['f']}\") % 30 = 0" if test else ""
+        con.sql(f"create or replace view {label} as select {sel} from read_parquet('{path}'){where}")
+        stem = path.stem[: -len("_RELEASE")] if path.stem.endswith("_RELEASE") else path.stem
+        self.errors = errors or path.with_name(f"{stem}_errors.parquet")
+
+    def _expr(self, k):
+        if k not in self.col:
+            return "null::varchar"
+        return f"nullif(nullif(trim(cast(\"{self.col[k]}\" as varchar)), ''), 'NA')"
+
+    def has(self, keys):
+        return all(k in self.col for k in keys)
+
+
+def fig_png(fig, out: Path, name: str) -> str:
+    """Save the figure as <out>/<name>.png and return it as an <img> with the PNG embedded."""
+    path = out / f"{name}.png"
+    fig.savefig(path, dpi=110, bbox_inches="tight")
+    plt.close(fig)
+    return f'<img src="data:image/png;base64,{base64.b64encode(path.read_bytes()).decode()}" alt="{name}">'
+
+
+def table(df: pd.DataFrame, top: int | None = TOP) -> str:
+    if df.empty:
+        return "<p class=note>none</p>"
+    shown = df.head(top) if top else df
+    more = f"<p class=note>{len(df) - len(shown):,} more rows in the TSV</p>" if len(shown) < len(df) else ""
+    fmt = {c: (lambda x: f"{x:,.0f}" if pd.notna(x) else "") for c in shown.columns
+           if pd.api.types.is_integer_dtype(shown[c]) or (pd.api.types.is_float_dtype(shown[c]) and "ratio" not in c)}
+    return shown.to_html(index=False, border=0, na_rep="", formatters=fmt, escape=True) + more
+
+
+def old_new(con, sql_old: str, sql_new: str, keys: list[str], value="n") -> pd.DataFrame:
+    """Two runs' (keys, value) tables side by side: keys, old, new, diff."""
+    o = con.sql(sql_old).df().rename(columns={value: "old"})
+    n = con.sql(sql_new).df().rename(columns={value: "new"})
+    m = o.merge(n, on=keys, how="outer")
+    m[["old", "new"]] = m[["old", "new"]].fillna(0).astype("int64")
+    m["diff"] = m["new"] - m["old"]
+    return m
+
+
+# --- 1. Overview -----------------------------------------------------------------------------------------------------
+def overview(con, old: Run, new: Run):
+    def stats(r):
+        rows = con.sql(f"select count(*) from {r.label}").fetchone()[0]
+        people = con.sql(f"select count(*) from (select f from {r.label} where f is not null group by f)").fetchone()[0]
+        errors = con.sql(f"select count(*) from read_parquet('{r.errors}')").fetchone()[0] if r.errors.exists() else None
+        return {"rows": rows, "people": people, "errors": errors}
+
+    s = {"old": stats(old), "new": stats(new)}
+    tab = pd.DataFrame([{"": k, "old": s["old"][k], "new": s["new"][k]} for k in ("rows", "people", "errors")])
+    tab["diff"] = tab["new"] - tab["old"]
+    err = pd.DataFrame()
+    if old.errors.exists() and new.errors.exists():
+        q = "select ERR reason, count(*) n from read_parquet('{}') group by 1"
+        err = old_new(con, q.format(old.errors), q.format(new.errors), ["reason"]).sort_values("new", ascending=False)
+    body = table(tab) + "<h3>Errors by reason</h3>" + (table(err) if not err.empty else
+                                                         "<p class=note>no _errors parquet for both runs (next to them, or --old-errors / --new-errors)</p>")
+    return body, {"overview": s}
+
+
+def concept_name(omop, names: dict) -> str:
+    """The concept's name from the harmonisation table, or what the id means when the table has no name for it."""
+    if omop in (None, "NA", "unmapped") or pd.isna(omop):
+        return "no OMOP id"
+    if str(omop) == "0":
+        return "not mapped (0)"
+    return names.get(str(omop), "(not in the harmonisation table)")
+
+
+# --- 2. OMOP concepts --------------------------------------------------------------------------------------------------
+def omop_counts(con, r: Run) -> pd.DataFrame:
+    sums = ", ".join(f"{sql} m{i}" for i, sql in enumerate(MEASURES.values()))
+    tot = ", ".join(f"sum(m{i})::bigint m{i}" for i in range(len(MEASURES)))
+    df = con.sql(f"""
+        with t as (select coalesce(omop, 'unmapped') omop, f, {sums} from {r.label} where f is not null group by all)
+        select omop, count(*)::bigint people, {tot} from t group by omop""").df()
+    return df.rename(columns={f"m{i}": k for i, k in enumerate(MEASURES)})
+
+
+def omop_section(con, old: Run, new: Run, out: Path):
+    measures = ["people", *MEASURES]
+    o, n = omop_counts(con, old), omop_counts(con, new)
+    m = o.merge(n, on="omop", how="outer", suffixes=(" old", " new"))
+    for k in measures:
+        m[[f"{k} old", f"{k} new"]] = m[[f"{k} old", f"{k} new"]].fillna(0).astype("int64")
+        m[f"{k} ratio"] = np.where(m[f"{k} old"] > 0, (m[f"{k} new"] / m[f"{k} old"].where(m[f"{k} old"] > 0)).round(3), np.nan)
+    try:
+        names = {str(k): v for k, v in reference_data.concept_names(None).items()}
+    except Exception as e:  # noqa: BLE001 - names are a convenience
+        print(f"no concept names: {e}")
+        names = {}
+    m.insert(1, "concept", m["omop"].map(lambda o: concept_name(o, names)))
+    m = m.sort_values("rows new", ascending=False)
+    m.to_csv(out / "omop_counts.tsv", sep="\t", index=False)
+
+    appeared = m[(m["rows old"] == 0) & (m["rows new"] > 0)]
+    gone = m[(m["rows old"] > 0) & (m["rows new"] == 0)]
+    changed = m[(m["rows old"] > 0) & (m["rows new"] > 0)].copy()
+    changed["rows diff"] = changed["rows new"] - changed["rows old"]
+    changed = changed[changed["rows diff"] != 0].sort_values("rows diff", key=abs, ascending=False)
+    cols = ["omop", "concept", "people old", "people new", "rows old", "rows new"]
+
+    # one figure: old vs new per concept, one panel per measure in which some concept changed
+    moved = [k for k in measures if (m[f"{k} old"] != m[f"{k} new"]).any()]
+    img = "<p class=note>no concept changed in any measure: no figure</p>"
+    if moved:
+        ncol = min(3, len(moved))
+        nrow = -(-len(moved) // ncol)
+        fig, axes = plt.subplots(nrow, ncol, figsize=(4.2 * ncol, 3.6 * nrow), squeeze=False)
+        for ax, k in zip(axes.flat, moved):
+            ov, nv = m[f"{k} old"], m[f"{k} new"]
+            diff = ov != nv
+            ax.scatter(ov[~diff], nv[~diff], s=8, alpha=0.3, color="grey", label="same")
+            ax.scatter(ov[diff], nv[diff], s=22, alpha=0.9, color="tab:orange", label="changed")
+            top = max(ov.max(), nv.max(), 1)
+            ax.plot([0, top], [0, top], color="red", ls="--", lw=1)
+            ax.set_xscale("symlog"), ax.set_yscale("symlog")
+            ax.set_xlabel("old", fontsize=8), ax.set_ylabel("new", fontsize=8)
+            ax.set_title(f"{k[0].upper()}{k[1:]} per concept", fontsize=10)
+            ax.text(0.97, 0.04, f"changed  {int((diff & (ov > 0) & (nv > 0)).sum()):,}\n"
+                                f"from 0  {int(((ov == 0) & (nv > 0)).sum()):,}\nto 0  {int(((ov > 0) & (nv == 0)).sum()):,}",
+                    transform=ax.transAxes, ha="right", va="bottom", fontsize=8, linespacing=1.4,
+                    bbox=dict(boxstyle="round", fc="wheat", alpha=0.5))
+            ax.legend(fontsize=7, loc="upper left")
+        for ax in list(axes.flat)[len(moved):]:
+            ax.set_axis_off()
+        fig.suptitle("Old vs new run, one dot per OMOP concept (orange: changed)", fontsize=11)
+        fig.tight_layout()
+        img = fig_png(fig, out, "omop_counts")
+
+    body = (f"<p>{len(o):,} concepts in the old run, {len(n):,} in the new; {len(appeared):,} appeared, "
+            f"{len(gone):,} disappeared, {len(changed):,} changed row counts.</p>" + img
+            + "<h3>Appeared</h3>" + table(appeared[cols]) + "<h3>Disappeared</h3>" + table(gone[cols])
+            + "<h3>Largest row changes</h3>" + table(changed[cols + ["rows diff"]]))
+    return body, {"omop": {"old": len(o), "new": len(n), "appeared": len(appeared), "disappeared": len(gone),
+                           "changed_rows": len(changed)}}, names
+
+
+# --- 3. Mapping --------------------------------------------------------------------------------------------------------
+def pairs(con, r: Run):
+    con.sql(f"""create or replace temp table p_{r.label} as
+        with c as (select coalesce(test, 'NA') test, coalesce(post, 'NA') post, coalesce(unit, 'NA') unit,
+                          coalesce(omop, 'NA') omop, coalesce(hu, 'NA') hu, coalesce(cf, 'NA') cf,
+                          count(*) n, count(hv) n_hv, count(*) filter (where qc = '0') qc0
+                   from {r.label} group by all)
+        select test, post, sum(n)::bigint n, sum(n_hv)::bigint n_hv, sum(qc0)::bigint qc0, count(*) combos,
+               arg_max(struct_pack(unit := unit, omop := omop, hu := hu, cf := cf), n) m
+        from c group by test, post""")
+
+
+OMOP_CHANGE = """case when o.test is null then 'pair only in new' when n.test is null then 'pair only in old'
+     when o.m.omop = n.m.omop then 'same' when o.m.omop = 'NA' then 'gained' when n.m.omop = 'NA' then 'lost'
+     when o.m.omop = '0' then 'was 0 (not approved)' when n.m.omop = '0' then 'now 0 (not approved)'
+     else 'other concept' end"""
+
+
+def mapping_section(con, old: Run, new: Run, out: Path, names: dict):
+    pairs(con, old), pairs(con, new)
+    j = con.sql(f"""
+        select coalesce(o.test, n.test) test, coalesce(o.post, n.post) "unit after injection",
+               {OMOP_CHANGE} omop_change,
+               o.m.omop "omop old", n.m.omop "omop new", o.m.unit "unit old", n.m.unit "unit new",
+               o.m.hu "harmonised unit old", n.m.hu "harmonised unit new", o.m.cf "factor old", n.m.cf "factor new",
+               coalesce(o.n, 0) "rows old", coalesce(n.n, 0) "rows new",
+               coalesce(o.n_hv, 0) "harmonised old", coalesce(n.n_hv, 0) "harmonised new",
+               coalesce(o.qc0, 0) "failed QC old", coalesce(n.qc0, 0) "failed QC new"
+        from p_{old.label} o full join p_{new.label} n using (test, post)""").df()
+    flags = {
+        "OMOP concept": j["omop_change"] != "same",
+        "cleaned unit": j["unit old"] != j["unit new"],
+        "harmonised unit": j["harmonised unit old"] != j["harmonised unit new"],
+        "conversion factor": j["factor old"] != j["factor new"],
+        "rows": j["rows old"] != j["rows new"],
+        "harmonised values": j["harmonised old"] != j["harmonised new"],
+        "failed QC": j["failed QC old"] != j["failed QC new"],
+    }
+    j["changed"] = pd.DataFrame(flags).apply(lambda r: ", ".join(k for k, v in r.items() if v), axis=1)
+    rows = np.maximum(j["rows old"], j["rows new"])
+    kinds = [{"change": k, "pairs": int(f.sum()), "rows": int(rows[f].sum())} for k, f in flags.items()]
+    omop_kinds = (j[j["omop_change"] != "same"].assign(rows=rows).groupby("omop_change")
+                  .agg(pairs=("test", "size"), rows=("rows", "sum")).reset_index()
+                  .rename(columns={"omop_change": "OMOP change"}).sort_values("rows", ascending=False))
+    ch = j[j["changed"] != ""].assign(_r=rows).sort_values("_r", ascending=False).drop(columns="_r")
+    for side in ("old", "new"):
+        ch.insert(ch.columns.get_loc(f"omop {side}") + 1, f"concept {side}",
+                  ch[f"omop {side}"].map(lambda o: concept_name(o, names)))
+    ch.to_csv(out / "pairs.tsv", sep="\t", index=False)
+
+    k = pd.DataFrame(kinds)
+
+    shown = ["test", "unit after injection", "changed", "omop old", "concept old", "omop new", "concept new",
+             "unit old", "unit new", "harmonised unit old", "harmonised unit new", "factor old", "factor new",
+             "rows old", "rows new", "failed QC old", "failed QC new"]
+    body = (f"<p>{len(j):,} test x unit pairs; {len(ch):,} changed. Each pair is described by its most common mapping."
+            "</p><h3>Changes by kind</h3>" + table(k, None) + "<h3>OMOP changes</h3>" + table(omop_kinds, None)
+            + "<h3>Changed pairs (most rows first)</h3>" + table(ch[shown]))
+    return body, {"mapping": {"pairs": len(j), "changed": len(ch), "by_kind": kinds}}
+
+
+# --- 4. Reference limits -----------------------------------------------------------------------------------------------
+def reference_section(con, old: Run, new: Run, out: Path):
+    num = lambda c: f"try_cast(replace({c}, ',', '.') as double)"
+    kind = ("case when lo is not null and hi is not null then 'low and high' when lo is not null then 'low only' "
+            "when hi is not null then 'high only' else 'none' end")
+    q = f"select coalesce(ref_src, 'NA') limit_source, {kind} limits, count(*) n from {{}} group by all"
+    src = old_new(con, q.format(old.label), q.format(new.label), ["limit_source", "limits"])
+    src = src.sort_values(["limit_source", "limits"]).reset_index(drop=True)
+    q = (f"select coalesce(test, 'NA') test, coalesce(ref_src, 'NA') limit_source, {kind} limits, count(*) n "
+         "from {} where lo is not null or hi is not null group by all")
+    tests = old_new(con, q.format(old.label), q.format(new.label), ["test", "limit_source", "limits"])
+    tests = tests[tests["diff"] != 0].sort_values("diff", key=abs, ascending=False)
+    q = f"select count(*) from {{}} where {num('hi')} = 0 and {num('lo')} > 0"
+    zero = {"old": con.sql(q.format(old.label)).fetchone()[0], "new": con.sql(q.format(new.label)).fetchone()[0]}
+
+    img = "<p class=note>no test's limit rows changed: no figure</p>"
+    t = tests.head(15)[::-1]
+    if not t.empty:
+        fig, ax = plt.subplots(figsize=(9, 0.9 + 0.32 * len(t)))
+        ax.barh([f"{a} ({b}, {c})" for a, b, c in zip(t["test"], t["limit_source"], t["limits"])], t["diff"],
+                color=np.where(t["diff"] > 0, "tab:blue", "tab:red"))
+        ax.axvline(0, color="black", lw=0.8)
+        ax.tick_params(axis="y", labelsize=8)
+        ax.set_xlabel("rows, new - old")
+        ax.set_title(f"tests whose limit rows changed most (top {len(t)})", fontsize=10)
+        fig.tight_layout()
+        img = fig_png(fig, out, "reference_limits")
+
+    body = (f"<p>High limit 0 under a positive low limit: {zero['old']:,} rows old, {zero['new']:,} new.</p>" + img
+            + "<h3>Rows by limit source and kind</h3>" + table(src, None)
+            + "<h3>Tests whose limit rows changed</h3>" + table(tests))
+    return body, {"reference": {"zero_high": zero, "by_source": src.to_dict("records")}}
+
+
+# --- Report ------------------------------------------------------------------------------------------------------------
+CSS = """body{font-family:system-ui,sans-serif;margin:2em auto;max-width:1300px;color:#222}
+h1{font-size:1.5em} h2{border-bottom:2px solid #ddd;padding-bottom:.2em;margin-top:2em} h3{font-size:1.05em}
+table{border-collapse:collapse;font-size:12px;margin:.5em 0} th,td{padding:3px 8px;border-bottom:1px solid #eee;
+text-align:left} th{background:#f5f5f5} td{white-space:nowrap} img{max-width:100%;margin:.5em 0}
+.note{color:#777;font-size:12px} .warn{background:#fff4e0;padding:.5em 1em;border-left:4px solid #f0a020}
+nav a{margin-right:1em}"""
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    t0 = time.time()
+    log = lambda msg: print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)
+    args.out.mkdir(parents=True, exist_ok=True)
+    tmp = args.out / "tmp"
+    tmp.mkdir(exist_ok=True)
+    con = duckdb.connect()
+    con.sql(f"set temp_directory = '{tmp}'; set memory_limit = '{args.memory_limit}'; set threads = {args.threads}; "
+            "set preserve_insertion_order = false")
+    old = Run(con, args.old, "run_old", args.test, args.old_errors)
+    new = Run(con, args.new, "run_new", args.test, args.new_errors)
+    log(f"old {args.old}\nnew {args.new}")
+
+    sections, summary = [], {"old": str(args.old), "new": str(args.new), "test": args.test}
+    body, s = overview(con, old, new)
+    sections.append(("overview", "Overview", body)), summary.update(s), log("overview")
+    body, s, names = omop_section(con, old, new, args.out)
+    sections.append(("omop", "OMOP concepts: what changed", body)), summary.update(s), log("OMOP concepts")
+    for key, title, fn in (("mapping", "Mapping: why it changed", lambda: mapping_section(con, old, new, args.out, names)),
+                           ("reference", "Reference limits", lambda: reference_section(con, old, new, args.out))):
+        missing = [k for k in NEEDS[key] if not (old.has([k]) and new.has([k]))]
+        if missing:
+            body = (f"<p class=warn>Left out: {', '.join(COLS[k] for k in missing)} is not in both inputs "
+                    "(a _RELEASE parquet doesn't have it): pass the engine main outputs.</p>")
+        else:
+            body, s = fn()
+            summary.update(s)
+        sections.append((key, title, body)), log(title)
+
+    when = time.strftime("%Y-%m-%d %H:%M")
+    nav = "".join(f'<a href="#{k}">{html.escape(t)}</a>' for k, t, _ in sections)
+    doc = (f"<!DOCTYPE html><html><head><meta charset=utf-8><title>Release diff</title><style>{CSS}</style></head><body>"
+           f"<h1>Release diff</h1><p>old: <code>{html.escape(str(args.old))}</code><br>new: "
+           f"<code>{html.escape(str(args.new))}</code><br>made {when}{' (--test sample)' if args.test else ''}</p>"
+           "<p class=warn>Counts per concept and test, some of few people: keep this report in the secure "
+           f"environment.</p><nav>{nav}</nav>"
+           + "".join(f'<h2 id="{k}">{html.escape(t)}</h2>{b}' for k, t, b in sections) + "</body></html>")
+    (args.out / "release_diff.html").write_text(doc, encoding="utf-8")
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=1, default=int), encoding="utf-8")
+    shutil.rmtree(tmp, ignore_errors=True)
+    log(f"wrote {args.out / 'release_diff.html'}")
+
+
+if __name__ == "__main__":
+    main()

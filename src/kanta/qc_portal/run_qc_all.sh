@@ -22,12 +22,12 @@
 #   python -m kanta.qc_portal run [--input FILE] [--only sp_qc|audit] [--skip-done | --resume RUN_DIR] [--jobs N] [--pdf] [MIN_ROWS] [LOG_DIR]
 #     --only S     run one script's jobs only (sp_qc or audit), e.g. to redo every audit after a change to
 #                  audit.py without the (much longer) sp_qc jobs; without --skip-done they all run again
-#     --input FILE engine output (or release) parquet; default: the latest run in /mnt/disks/data/kanta/engine, resolved
+#     --input FILE engine output (or release) parquet; default: the latest run in $KANTA_DATA_ROOT/engine, resolved
 #                  once here. This one file is passed to prepare and to every job (--input), with prepare's run folder
-#                  (--run-dir, /mnt/disks/data/kanta/qc/<input name>/): every output of the run goes there. Don't put
+#                  (--run-dir, $KANTA_DATA_ROOT/qc/<input name>/): every output of the run goes there. Don't put
 #                  --input in SP_QC_ARGS / AUDIT_ARGS (the run stops)
 #     MIN_ROWS     default 12000000
-#     LOG_DIR      default /mnt/disks/data/kanta/tmp; this run's logs in LOG_DIR/qc_all_<date>_<time>/
+#     LOG_DIR      default $KANTA_DATA_ROOT/tmp; this run's logs in LOG_DIR/qc_all_<date>_<time>/
 #     --skip-done  skip the OMOPs whose reports are already there (newer than their cached rows), as the scripts'
 #                  own --skip-done: e.g. lower MIN_ROWS and only the new OMOPs run (after code or parameter changes,
 #                  run without it)
@@ -51,7 +51,7 @@
 #   GROUP_ROWS=... OMOPs with fewer rows than this go in groups in the first pass (default 20000); a group closes at
 #                  GROUP_SIZE OMOPs (default 20; 1: one job per OMOP, as before) or at GROUP_ROWS rows in all
 #   Extra arguments per script (not --input: see --input above), e.g. another run folder for that input:
-#     SP_QC_ARGS="--run-dir /mnt/disks/data/kanta/qc/my_test" python -m kanta.qc_portal run --input X.parquet
+#     SP_QC_ARGS="--run-dir $KANTA_DATA_ROOT/qc/my_test" python -m kanta.qc_portal run --input X.parquet
 #   PYTHON=... picks the interpreter (default python3).
 # Long runs: start it inside tmux / screen, so closing the terminal does not stop it.
 set -uo pipefail
@@ -86,11 +86,12 @@ done
 [[ -z $RESUME || -d $RESUME ]] || { echo "--resume: no such folder: $RESUME" >&2; exit 2; }
 [[ -n $RESUME && -n $SKIP_DONE ]] && { echo "--resume and --skip-done: pick one" >&2; exit 2; }
 N_ROWS=${POS[0]:-12000000}
-LOG_DIR=${POS[1]:-/mnt/disks/data/kanta/tmp}
 PY=${PYTHON:-python3}
 # the steps it runs: python -m kanta.qc_portal.sp_qc / .audit, from the kanta package PY sees
 "$PY" -B -c "import kanta.qc_portal.sp_qc, kanta.qc_portal.audit" 2>/dev/null ||
   { echo "$PY can't import kanta.qc_portal (set PYTHON to the kanta environment's python)" >&2; exit 2; }
+# the data folders come from kanta.config (KANTA_DATA_ROOT), as in the Python steps
+LOG_DIR=${POS[1]:-$("$PY" -B -c "from kanta import config; print(config.TMP_ROOT)")}
 # the input: one file for prepare and every job (a script left to pick its own default could pick a newer run)
 for a in ${SP_QC_ARGS:-} ${AUDIT_ARGS:-}; do
   [[ $a == --input || $a == --input=* ]] && { echo "--input in SP_QC_ARGS / AUDIT_ARGS: give it to run_qc_all.sh (--input FILE)" >&2; exit 2; }
@@ -100,7 +101,7 @@ if [[ -z $INPUT && -n $RESUME && -s $RESUME/input.txt ]]; then
 fi
 if [[ -z $INPUT ]]; then
   INPUT=$("$PY" -B -c "from kanta.runs import latest_engine_output; print(latest_engine_output() or '')" 2>/dev/null)
-  [[ -n $INPUT ]] || { echo "no engine output found in /mnt/disks/data/kanta/engine: pass --input FILE" >&2; exit 2; }
+  [[ -n $INPUT ]] || { echo "no engine output found in $("$PY" -B -c "from kanta import config; print(config.ENGINE_RUNS_DIR)"): pass --input FILE" >&2; exit 2; }
 fi
 [[ -f $INPUT ]] || { echo "--input: no such file: $INPUT" >&2; exit 2; }
 INPUT=$(realpath "$INPUT")

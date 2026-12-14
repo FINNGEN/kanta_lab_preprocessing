@@ -57,7 +57,7 @@ Usage
 Three steps per OMOP, each cached under --cache/audit/omop=<id>/ and redone only when its input changes:
   rows     the OMOP's rows, from sp_qc.py's row cache (--cache/rows_<input name>/omop=<id>/: extracted from --input
            in batches of --extract-batch OMOPs per pass, shared with sp_qc.py; --input defaults to the most recent run in
-           /mnt/disks/data/kanta/engine)
+           $KANTA_DATA_ROOT/engine)
   groups   groups.parquet: test x source unit x unit x harmonized unit x sex x age x range x 0.01-log10 value bin x
            factor, with rows and a people sketch (the 5 smallest person hashes); rebuilt when the rows change
   tables   the analysis and every table the outputs show, already gated (*.parquet + tables.json); rebuilt when the

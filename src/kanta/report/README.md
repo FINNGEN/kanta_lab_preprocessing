@@ -1,37 +1,31 @@
 # report
 
-Reports built from an engine run: counts and their change between releases, the shareable summaries, the unit-rule
+Reports built from an engine run: what changed since the earlier run, the shareable summaries, the unit-rule
 review and the Service Provider names. The WDL runs each after the engine.
 
-## counts
+## release_diff
 
-Per-OMOP counts of the engine output, and comparisons between releases. The pos/neg free-text tallies are in `../posneg/`.
+What changed between two engine runs on the same input, and why, in one self-contained HTML report (figures and tables
+embedded; the WDL's `release_diff` task, against `engine.old_engine_parquet`, with its `<run>_errors.parquet` next to it unless
+`engine.old_errors_parquet` is given):
 
-### Main
-
-**`kanta.report.counts count`**: counts the non-NA values (`-c`), zeros (`-b`), TRUEs (`-t`) and rows where at least one of a group of columns is non-NA (`-a NAME=COL1|COL2`, e.g. a lower or an upper reference limit) per OMOP ID, plus distinct people. Run it on a `_RELEASE.parquet` (release column names, real nulls). A column the input lacks counts as all missing, so two releases' tables keep the same columns.
+1. **Overview**: rows, people, errors by reason.
+2. **OMOP concepts** (what): per concept people, rows, and rows with a value, a unit, a harmonised value, an outcome,
+   an imputed outcome, a reference limit, and rows failing QC; old vs new (a scatter per measure that changed),
+   concepts that appeared or disappeared, the largest changes.
+3. **Mapping** (why): per test × unit after primary injection, its OMOP concept, cleaned unit, harmonised unit and
+   conversion factor, and which of them changed, with the rows they cover.
+4. **Reference limits**: rows by limit source and kind (low and high, low only, ...), the tests whose limit rows
+   changed, high limits of 0 under a positive low one.
 
 ```
-python -m kanta.report.counts count <release>.parquet -c MEASUREMENT_VALUE_CLEANED,REFERENCE_RANGE_LOW_VALUE -b QC_PASS -a 'REFERENCE_RANGE=REFERENCE_RANGE_LOW_VALUE|REFERENCE_RANGE_HIGH_VALUE' -o out/ [-p kanta] [--top-n 10] [--test]
+python -m kanta.report.release_diff --old <old>.parquet --new <new>.parquet [--old-errors F] [--new-errors F] [--out DIR] [--test]
 ```
 
-Writes `out/<prefix>_omop_analysis.md` and `.tsv`:
-
-```
-NAME     FINNGENID  MEASUREMENT_VALUE_COUNT  ...
-ALL      450000     250000000
-3000963  400000     12000000
-```
-
-### Utils
-
-- **`kanta.report.counts compare`**: compares two releases' counts. `--new` / `--old` take `count` TSVs, or the `_RELEASE.parquet` files themselves: each is then counted first (values, outcomes, failed QC, rows with a reference limit) into `new_`/`old_<parquet name>_omop_analysis.tsv` in the current folder, reused while newer than the parquet (`--force` to recount). The WDL's `release_counts` task runs it when `engine.old_release_parquet` is given. It writes:
-  - `relative_change.tsv`: per OMOP ID (new release's IDs) and column, the new count (`_COUNT`) and new / old (`_RATIO`);
-  - `relative_change_histograms.png`: per column, the ratios (histogram, with mean/median and `from 0` / `to 0`: the OMOP IDs whose count went from 0 to > 0, or the other way) and old vs new counts (scatter; `from 0` orange on the left edge, `to 0` purple on the bottom edge); a box at the top gives the OMOP IDs that appeared / disappeared;
-  - `appeared_omop_ids.tsv` / `disappeared_omop_ids.tsv`.
-  ```
-  python -m kanta.report.counts compare --new <new>_RELEASE.parquet --old <old>_RELEASE.parquet
-  ```
+The errors files default to `<prefix>_errors.parquet` next to each run. Two `_RELEASE` files work too, without the
+mapping and limits sections (the release has no post-injection unit, conversion factor or limit source). Next to the
+HTML: its figures as PNGs, `omop_counts.tsv`, `pairs.tsv` (the changed pairs) and `summary.json`. Counts per concept
+and test, some of few people: the report stays in the secure environment.
 
 ## summaries
 
@@ -52,7 +46,7 @@ source tables are not masked: their leftover only tells how records were process
 python -m kanta.report.summaries [--input <engine_output>.parquet] [--out DIR] [--min-subjects 5] [--test]
 ```
 
-`--input` defaults to the most recent engine run in `/mnt/disks/data/kanta/engine` (latest date in the folder name, e.g. `kanta_R15_dev_2026_11_06/kanta_R15_dev_2026_11_06.parquet`).
+`--input` defaults to the most recent engine run in `$KANTA_DATA_ROOT/engine` (`kanta.config`; latest date in the folder name, e.g. `kanta_R15_dev_2026_11_06/kanta_R15_dev_2026_11_06.parquet`).
 
 Writes these tables (examples in `results/`):
 
@@ -90,7 +84,7 @@ python -m kanta.report.unit_review [--input <engine_output>.parquet] [--unit-map
                                [--top 5] [--min-people 5] [--drop-below-threshold] [--test]
 ```
 
-`--input` defaults to the most recent engine run in `/mnt/disks/data/kanta/engine`; `--unit-mapping` to the
+`--input` defaults to the most recent engine run in `$KANTA_DATA_ROOT/engine`; `--unit-mapping` to the
 installed kanta's `unit_mapping.txt` (pass the run's if it differs); the output to `<prefix>_unit_mapping_review.tsv`
 in the run folder. It needs only the main output: each distinct unit as sent (`source::MEASUREMENT_UNIT`) goes through
 the engine's own unit cleaning (`fix_unit.describe_units`), which depends on the spelling alone.

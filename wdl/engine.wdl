@@ -12,11 +12,14 @@ workflow engine {
     String prefix = "finngen_R14_kanta_laboratory_responses_1.0"
     Boolean test = false
     Int chunk_size = 200000
-    # an earlier release (its _RELEASE.parquet) to compare this run's per-OMOP counts with
-    File old_release_parquet
+    # the earlier run to compare this one with (release_diff): its engine main output <run>.parquet; its errors file
+    # defaults to <run>_errors.parquet next to it (the engine's naming)
+    File old_engine_parquet
+    File? old_errors_parquet
   }
 
   String downstream_docker = select_first([qc_docker, engine_docker])
+  File old_errors = select_first([old_errors_parquet, sub(old_engine_parquet, "\\.parquet$", "_errors.parquet")])
 
   call run_engine {
     input:
@@ -67,11 +70,13 @@ workflow engine {
     docker = downstream_docker
   }
 
-  # Per-OMOP counts of this release and of an earlier one, and how they changed (incl. the rows with a reference limit)
-  call release_counts {
+  # What changed since the earlier run, and why: one self-contained HTML report (figures and tables embedded)
+  call release_diff {
     input:
-    release_parquet = run_engine.release_parquet,
-    old_release_parquet = old_release_parquet,
+    new_parquet = run_engine.engine_parquet,
+    new_errors_parquet = run_engine.errors_parquet,
+    old_parquet = old_engine_parquet,
+    old_errors_parquet = old_errors,
     docker = downstream_docker
   }
 
@@ -99,14 +104,13 @@ workflow engine {
     unit_lookup_path = "~{run_engine.unit_lookup}",
     release_parquet_path = "~{run_engine.release_parquet}",
     log_path = "~{run_engine.log}",
-    change_plot_path = "~{release_counts.change_plot}",
     metabolomics_biomarkers_path = "~{metabolomics.biomarkers}",
     metabolomics_risks_path = "~{metabolomics.risks}",
     unit_mapping_review_path = "~{unit_review.unit_mapping_review}",
     # every copied file lands on the local disk
     disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet,
                          run_engine.unit_lookup, run_engine.release_parquet, run_engine.log,
-                         release_counts.change_plot, metabolomics.biomarkers, metabolomics.risks,
+                         metabolomics.biomarkers, metabolomics.risks,
                          unit_review.unit_mapping_review], "GB")) + 20
   }
 
@@ -134,12 +138,7 @@ workflow engine {
     File service_provider_names = sp_names.names
     File metabolomics_biomarkers = release.metabolomics_biomarkers
     File metabolomics_risks = release.metabolomics_risks
-    File counts_new = release_counts.counts_new
-    File counts_old = release_counts.counts_old
-    File counts_change = release_counts.change
-    File counts_change_plot = release.change_plot
-    File counts_appeared = release_counts.appeared
-    File counts_disappeared = release_counts.disappeared
+    File release_diff_report = release_diff.report
     File summary_test = summaries.test
     File summary_unit_source = summaries.unit_source
     File summary_values_source = summaries.values_source
@@ -339,35 +338,36 @@ task metabolomics {
 }
 
 
-task release_counts {
+task release_diff {
   input {
-    File release_parquet
-    File old_release_parquet
+    File new_parquet
+    File new_errors_parquet
+    File old_parquet
+    File old_errors_parquet
     String docker
   }
 
   command <<<
     set -euxo pipefail
-    # Per OMOP_CONCEPT_ID for both releases: non-missing values, failed QC (QC_PASS 0), rows with a lower or upper
-    # reference limit (each parquet is counted first); then the change per column (new / old)
+    # One report of what changed since the earlier run, and why: per OMOP concept (rows, people, values, outcomes,
+    # failed QC, reference limits), per test x unit its mapping (OMOP, unit, harmonised unit, conversion factor) and
+    # the reference limits by source. The errors files are passed explicitly (each input is in a folder of its own).
     export MPLCONFIGDIR="$(pwd)/mpl"
-    python3 -m kanta.report.counts compare --new ~{release_parquet} --old ~{old_release_parquet}
+    python3 -m kanta.report.release_diff --old ~{old_parquet} --new ~{new_parquet} \
+      --new-errors ~{new_errors_parquet} --old-errors ~{old_errors_parquet} --out release_diff
+    ls -l release_diff
   >>>
 
   output {
-    File counts_new = "new_~{basename(release_parquet, '.parquet')}_omop_analysis.tsv"
-    File counts_old = "old_~{basename(old_release_parquet, '.parquet')}_omop_analysis.tsv"
-    File change = "relative_change.tsv"
-    File change_plot = "relative_change_histograms.png"
-    File appeared = "appeared_omop_ids.tsv"
-    File disappeared = "disappeared_omop_ids.tsv"
+    File report = "release_diff/release_diff.html"
   }
 
   runtime {
     docker: docker
     cpu: 8
     memory: "32 GB"
-    disks: "local-disk ~{ceil(size(release_parquet, 'GB') + size(old_release_parquet, 'GB')) + 20} HDD"
+    # both inputs, plus duckdb's spill (people per concept and per pair)
+    disks: "local-disk ~{ceil(size(new_parquet, 'GB') + size(old_parquet, 'GB')) * 2 + 50} HDD"
   }
 }
 
@@ -451,9 +451,8 @@ task release {
     String unit_lookup_path
     String release_parquet_path
     String log_path
-    # Unprefixed downstream outputs, published with the release name in front: release_counts' plot of the per-OMOP
-    # count changes vs the earlier release, and the metabolomics tables
-    String change_plot_path
+    # Unprefixed downstream outputs, published with the release name in front: the metabolomics tables and the unit
+    # mapping review
     String metabolomics_biomarkers_path
     String metabolomics_risks_path
     String unit_mapping_review_path
@@ -470,7 +469,7 @@ task release {
       cp "$(to_fuse "$f")" "./${base/~{prefix}/$name}"
     done
     # These names have no prefix to replace: the release name goes in front
-    for f in ~{change_plot_path} ~{metabolomics_biomarkers_path} ~{metabolomics_risks_path} ~{unit_mapping_review_path}; do
+    for f in ~{metabolomics_biomarkers_path} ~{metabolomics_risks_path} ~{unit_mapping_review_path}; do
       cp "$(to_fuse "$f")" "./${name}_$(basename "$f")"
     done
     ls -l
@@ -482,7 +481,6 @@ task release {
     File unit_lookup = "~{release_name}_unit_lookup.tsv"
     File release_parquet = "~{release_name}_RELEASE.parquet"
     File log = "~{release_name}.log"
-    File change_plot = "~{release_name}_relative_change_histograms.png"
     File metabolomics_biomarkers = "~{release_name}_nightingale_results_metabolomics.tsv.gz"
     File metabolomics_risks = "~{release_name}_nightingale_results_risks.tsv.gz"
     File unit_mapping_review = "~{release_name}_unit_mapping_review.tsv"

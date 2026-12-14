@@ -2,8 +2,8 @@
     "engine.test": false,
     "engine.tidied_parquet": "gs://fg-3/kanta_v4/dev/intake/finngen_R15_kanta_laboratory_responses_internal_1.0/finngen_R15_kanta_laboratory_responses_internal_1.0.parquet",
     "engine.engine_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:ref-high-bug",
-    "engine.qc_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:ref-high-bug",
+    "engine.qc_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:release-diff.2",
     "engine.prefix": "kanta_R15_dev",
     "engine.chunk_size": 200000,
-    "engine.old_release_parquet": "gs://fg-3/kanta_v4/dev/engine/kanta_R15_dev_2026_12_03/kanta_R15_dev_2026_12_03_RELEASE.parquet"
+    "engine.old_engine_parquet": "gs://fg-3/kanta_v4/dev/engine/kanta_R15_dev_2026_12_14/kanta_R15_dev_2026_12_14.parquet"
 }

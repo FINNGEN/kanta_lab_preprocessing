@@ -4,7 +4,7 @@ sp_qc.py
 
 Service-provider (SP) and time QC for OMOP concepts: which labs, and when, deviate from the national picture, and why.
 
-0 rows       each OMOP's rows from the engine output (--input, default the latest run in /mnt/disks/data/kanta/engine),
+0 rows       each OMOP's rows from the engine output (--input, default the latest run in $KANTA_DATA_ROOT/engine),
              cached under --cache/rows_<input name>/omop=<id>/: one row per result with a value (SP, test, unit, QC
              note, hashed person, year, month, sex, age, harmonized and raw value, the unit before injection,
              extracted, decimals, QC pass, TEST_OUTCOME, numeric reference limits, range source). The OMOPs not cached

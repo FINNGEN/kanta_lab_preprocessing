@@ -35,7 +35,8 @@ Usage
 -----
   python -m kanta.report.summaries [--input <engine_output>.parquet] [--test]
 
---input defaults to the most recent engine run in /mnt/disks/data/kanta/engine (latest date in the folder name).
+--input defaults to the most recent engine run in $KANTA_DATA_ROOT/engine (latest date in the folder name;
+KANTA_DATA_ROOT: see kanta.config).
 """
 import argparse, os, time
 from pathlib import Path
@@ -64,10 +65,10 @@ ap.add_argument('--input', type=Path, default=latest_engine_output(),
                 help="Engine output parquet (needs the post-injection unit) "
                      f"(default: the most recent run in {ENGINE_DIR}, now %(default)s)")
 ap.add_argument('--out', type=Path, default=config.DATA_ROOT / 'javier_counts',
-                help="Exportable summary tables (default: /mnt/disks/data/kanta/javier_counts)")
+                help=f"Exportable summary tables (default: {config.DATA_ROOT / 'javier_counts'})")
 ap.add_argument('--out-cache', type=Path, default=config.TMP_ROOT / 'summaries',
                 help="Row-level and intermediate files, not for export; duckdb spills to <out-cache>/duckdb "
-                     "(default: /mnt/disks/data/kanta/tmp/summaries)")
+                     f"(default: {config.TMP_ROOT / 'summaries'})")
 ap.add_argument('--min-subjects', type=int, default=5, help="Keep only rows with more than this many people (default: 5)")
 ap.add_argument('--min-limit-share', type=float, default=0.1,
                 help="summaryReference: publish a limit's mean only if that limit is on at least this share of the "
