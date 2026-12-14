@@ -134,6 +134,30 @@ def test_inject(limits_file):
     assert out["REFERENCE_RANGE_TEXT"].iloc[1] == '"117-155"\n'  # the text itself is kept as it was
 
 
+def test_drop_zero_upper(limits_file):
+    limits_file()
+    df = chunk([
+        ("fp-kol-hdl", "NA", "NA", "1.20", "0.00"),  # 0 "no high limit" sent as 0: dropped, still a lab limit
+        ("fp-kol-hdl", "NA", "NA", "1", "0"),        # 1 same, plain spelling
+        ("l-blastit", "NA", "NA", "0.0", "0.0"),     # 2 a real 0-0 range: kept
+        ("pt-gfre", "NA", "NA", "0", "70"),          # 3 low 0: kept
+        ("b-hb", "NA", "NA", "117", "155"),          # 4 ordinary range: kept
+        ("p-crp", "NA", "NA", "NA", "0"),            # 5 high 0 without a low: kept
+        ("b-hb", "117-155", "NA", "NA", "NA"),       # 6 text fill still works
+    ])
+    out = ref_range.run(df)
+    got = list(zip(out["REFERENCE_RANGE_LOWER_VALUE"], out["REFERENCE_RANGE_UPPER_VALUE"], out["REFERENCE_RANGE_SOURCE"]))
+    assert got == [
+        ("1.20", "NA", "num"),
+        ("1", "NA", "num"),
+        ("0.0", "0.0", "num"),
+        ("0", "70", "num"),
+        ("117", "155", "num"),
+        ("NA", "0", "num"),
+        ("117", "155", "text"),
+    ]
+
+
 def test_inject_empty_chunk(limits_file):
     limits_file()
     out = ref_range.inject_text_limits(chunk([]))

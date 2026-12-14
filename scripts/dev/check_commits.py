@@ -95,7 +95,8 @@ def main(argv=None):
         if why:
             subject = git("log", "-1", "--format=%s", sha, repo=args.repo).strip()
             bad.append(f"{sha[:10]} {subject}\n    {why}")
-    print(f"{len(todo)} commit(s) checked ({base[:10]}..{args.head}), {len(bad)} break the rule")
+    short = lambda ref: git("rev-parse", "--short=10", ref, repo=args.repo).strip()
+    print(f"{len(todo)} commit(s) checked ({short(base)}..{short(args.head)}), {len(bad)} break the rule")
     for b in bad:
         print(b)
     if bad:

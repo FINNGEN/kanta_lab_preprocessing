@@ -14,7 +14,9 @@ column). Missing values are written as '' in every table.
   [out] summaryOutcomes      TEST_NAME, MEASUREMENT_UNIT, TEST_OUTCOME, n_TEST_OUTCOME, n_subjects
   [out] summaryReference     TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN (Adult-Male, Adult-Female, Minor-Male,
                              Minor-Female; minor = age < --adult-age), REFERENCE_RANGE_LOW_MEAN, REFERENCE_RANGE_HIGH_MEAN
-                             (means over the records with that limit), n_records (with any limit), n_subjects
+                             (means over the records with that limit; blank unless more than --min-subjects people
+                             have it and it is on >= --min-limit-share of the records; bins with neither mean are
+                             dropped), n_records (with any limit), n_subjects
 
   [cache] value_counts       TEST_NAME x unit x value -> records, for the deciles (row-level detail: not for export)
 
@@ -67,6 +69,9 @@ ap.add_argument('--out-cache', type=Path, default=config.TMP_ROOT / 'summaries',
                 help="Row-level and intermediate files, not for export; duckdb spills to <out-cache>/duckdb "
                      "(default: /mnt/disks/data/kanta/tmp/summaries)")
 ap.add_argument('--min-subjects', type=int, default=5, help="Keep only rows with more than this many people (default: 5)")
+ap.add_argument('--min-limit-share', type=float, default=0.1,
+                help="summaryReference: publish a limit's mean only if that limit is on at least this share of the "
+                     "bin's records with a limit (default: 0.1)")
 ap.add_argument('--adult-age', type=float, default=18, help="Age from which a record is Adult rather than Minor (default: 18)")
 ap.add_argument('--force', action='store_true', help="Rebuild every file")
 ap.add_argument('--memory-limit', default=f"{int(RAM_GB * 0.5)}GB",
@@ -163,19 +168,25 @@ build(F['UnitSource'], deps, counts(TU | {'unit_source': unit_source}, f"{unit} 
 build(F['ValuesSource'], deps, counts(TU | {'value_source': value_source}, f"{v} is not null"), TSV)
 build(RAW['Outcomes'], deps, counts(TU | {'TEST_OUTCOME': s('outcome')}, f"{s('outcome')} is not null", 'n_TEST_OUTCOME'), TSV)
 
-# --- Reference ranges: sums carried through the person stage so the means are over records
+# --- Reference ranges: sums carried through the person stage so the means are over records. A mean is kept only when
+# more than --min-subjects people have that limit and it is on at least --min-limit-share of the bin's records with a
+# limit (a one-sided test gets no mean for its rare other side); a bin left with neither mean is dropped, and mask()
+# then counts its records as left out.
+mean = lambda side: f"""case when count(*) filter (where n_{side} > 0) > {args.min_subjects}
+                                  and sum(n_{side}) >= {args.min_limit_share} * sum(n)
+                             then round(sum(sum_{side}) / sum(n_{side}), 6) end"""
 build(RAW['Reference'], deps, f"""
     with tf as (select {test} TEST_NAME, {unit} MEASUREMENT_UNIT, {demo} DEMOGRAPHICS_BIN, {person} f, count(*) n,
                        sum({num('ref_low')}) sum_low, count({num('ref_low')}) n_low,
                        sum({num('ref_high')}) sum_high, count({num('ref_high')}) n_high
                 from {src} where {s('f')} is not null and {demo} is not null
                                  and ({num('ref_low')} is not null or {num('ref_high')} is not null)
-                group by all)
-    select TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN,
-           round(sum(sum_low) / nullif(sum(n_low), 0), 6) REFERENCE_RANGE_LOW_MEAN,
-           round(sum(sum_high) / nullif(sum(n_high), 0), 6) REFERENCE_RANGE_HIGH_MEAN,
-           sum(n)::bigint n_records, count(*)::bigint n_subjects
-    from tf group by all having count(*) > {args.min_subjects}
+                group by all),
+         b as (select TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN,
+                      {mean('low')} REFERENCE_RANGE_LOW_MEAN, {mean('high')} REFERENCE_RANGE_HIGH_MEAN,
+                      sum(n)::bigint n_records, count(*)::bigint n_subjects
+               from tf group by all having count(*) > {args.min_subjects})
+    select * from b where REFERENCE_RANGE_LOW_MEAN is not null or REFERENCE_RANGE_HIGH_MEAN is not null
     order by TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN""", TSV)
 
 

@@ -46,7 +46,7 @@ source tables are not masked: their leftover only tells how records were process
 
 ### Main
 
-**`kanta.report.summaries`**: a Python/duckdb port of `old/summaries.R`. The WDL's `summaries` task runs it after each engine run (only this script goes into the Docker image, not `results/` or `old/`). `summaryReference` uses the engine's limit columns, so it includes the limits filled from the reference text.
+**`kanta.report.summaries`**: a Python/duckdb port of `old/summaries.R`. The WDL's `summaries` task runs it after each engine run (only this script goes into the Docker image, not `results/` or `old/`). `summaryReference` uses the engine's limit columns, so it includes the limits filled from the reference text. Each mean is published only when more than `--min-subjects` people have that limit and it is on at least `--min-limit-share` (default 0.1) of the bin's records with a limit, so a one-sided test (HDL, vitamin D, eGFR) gets no mean for the few stray limits on its other side; a bin with neither mean is left out.
 
 ```
 python -m kanta.report.summaries [--input <engine_output>.parquet] [--out DIR] [--min-subjects 5] [--test]
