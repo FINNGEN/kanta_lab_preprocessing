@@ -181,8 +181,11 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# Claude Code local state
-.claude/
+# Claude Code: the shared config is committed (settings.json, hooks/, skills/), local state is not
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
+!.claude/skills/
 
 # Local planning notes
 plans/
@@ -191,6 +194,6 @@ scripts/release/
 
 scripts/OID/
 
-# Claude Code project instructions (local only)
-/CLAUDE.md
+# Claude Code personal project instructions (CLAUDE.md is committed)
+/CLAUDE.local.md
 

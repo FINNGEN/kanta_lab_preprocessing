@@ -1,0 +1,40 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(**/*GOLDEN*)",
+      "Edit(**/src/kanta/refs/refs.lock.tsv)",
+      "Edit(**/src/kanta/refs/data/**)",
+      "Edit(**/published/**)"
+    ],
+    "ask": [
+      "Bash(*--update-goldens*)",
+      "Bash(*kanta.refs fetch*)",
+      "Edit(**/src/kanta/engine/data/**)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check_layers.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check_structure.sh",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

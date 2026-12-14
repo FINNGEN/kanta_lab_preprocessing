@@ -64,9 +64,11 @@ def kanta_imports(path: Path):
 
 
 def tracked(root: Path) -> list[Path]:
-    """The .py files under root that git tracks: local, gitignored folders (e.g. scripts/test/) aren't the code's."""
+    """The .py files under root that git tracks or would track (new files, not yet added): local, gitignored folders
+    (e.g. scripts/test/) aren't the code's."""
     try:
-        out = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z", "--", str(root.relative_to(REPO))],
+        out = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                              "--", str(root.relative_to(REPO))],
                              capture_output=True, text=True, check=True).stdout
         return sorted(REPO / f for f in out.split("\0") if f.endswith(".py"))
     except (OSError, subprocess.CalledProcessError):  # no git (a synced copy without .git, a source tarball)

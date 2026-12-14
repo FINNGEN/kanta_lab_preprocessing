@@ -17,11 +17,21 @@ Two modes:
 Writes <out>/pairs.tsv (one line per pair and transition, most rows first) and prints the summary. pairs.tsv lists test
 names with row counts: on real data it stays on the data side.
 
+Verdict (for checking an engine change against its plan): <out>/summary.json holds, per field, the rows and test names
+that changed (also printed with --json). With --expect and/or --expect-tests, every change outside them is listed as
+unexpected and the exit code is 1:
+  --expect unit,omop          only these fields may change (none: nothing may change, e.g. a refactor)
+  --expect-tests B-HB,P-CRP   changes only in these tests (TEST_NAME_ABBREVIATION)
+Fields: rows (rows only in one run, or a pair's row count), unit_post_inj (unit after primary injection), unit
+(cleaned MEASUREMENT_UNIT), omop (harmonization_omop::OMOP_ID), harmonised_unit, harmonised_value, factor (conversion
+factor), qc (QC_PASS), imputed_outcome (rows mode only).
+
 Example:
   compare_runs.py /mnt/disks/data/kanta/synthetic/engine_baseline/synthetic.parquet \\
                   /mnt/disks/data/kanta/synthetic/engine_new/synthetic.parquet --out /mnt/disks/data/kanta/synthetic/compare
 """
 import argparse
+import json
 from pathlib import Path
 
 import duckdb
@@ -38,6 +48,11 @@ ap.add_argument('--top', type=int, default=25, help='Pairs to print per section 
 ap.add_argument('--memory-limit', default='4GB', help='duckdb memory limit (default: 4GB)')
 ap.add_argument('--threads', type=int, default=4, help='duckdb threads (default: 4)')
 ap.add_argument('--tmp', type=Path, default=None, help='duckdb spill folder (default: <out>/tmp)')
+ap.add_argument('--expect', default=None,
+                help='Fields allowed to change, comma-separated, or none (see above); others make the exit code 1')
+ap.add_argument('--expect-tests', default=None,
+                help='Tests allowed to change, comma-separated; changes in other tests make the exit code 1')
+ap.add_argument('--json', action='store_true', help='Also print summary.json at the end')
 args = ap.parse_args()
 out = args.out or args.new.parent / 'compare'
 out.mkdir(parents=True, exist_ok=True)
@@ -140,6 +155,52 @@ else:
         cf_new, omop_change, hv_change, n_old, n_new n_rows, hv_old hv_rows_old, hv_new hv_rows_new, qc0_old, qc0_new
       from k2 order by n_rows desc, test""").df()
 
+FIELDS = ['rows', 'unit_post_inj', 'unit', 'omop', 'harmonised_unit', 'harmonised_value', 'factor', 'qc',
+          'imputed_outcome']
+if mode == 'rows':
+    joined = con.sql('select count(*) from k').fetchone()[0]
+    table, weight = 'k', '1'
+    cond = {'unit_post_inj': "post is distinct from post_new", 'unit': "unit_old is distinct from unit_new",
+            'omop': "omop_old is distinct from omop_new", 'harmonised_unit': "hu_old is distinct from hu_new",
+            'harmonised_value': "hv_change not in ('same', 'none')", 'factor': "cf_old is distinct from cf_new",
+            'qc': "qc_old is distinct from qc_new", 'imputed_outcome': "imp_old is distinct from imp_new"}
+else:
+    both = "n_old > 0 and n_new > 0 and "
+    table, weight = 'k2', 'greatest(n_old, n_new)'
+    cond = {'rows': "n_old <> n_new", 'unit_post_inj': "n_old = 0 or n_new = 0",
+            'unit': both + "unit_old is distinct from unit_new", 'omop': both + "omop_old <> omop_new",
+            'harmonised_unit': both + "hu_old is distinct from hu_new",
+            'harmonised_value': both + "hv_change in ('lost', 'gained', 'other factor')",
+            'factor': both + "cf_old is distinct from cf_new", 'qc': "qc0_old <> qc0_new"}
+changes = {}
+for field, where in cond.items():
+    t = con.sql(f"select test, sum({weight})::bigint n from {table} where {where} group by 1 order by 2 desc, 1").df()
+    if len(t):
+        changes[field] = {'rows': int(t.n.sum()), 'tests': t.test.tolist()}
+if mode == 'rows' and (n_old != joined or n_new != joined):  # rows that are in one run only (no test to name)
+    changes['rows'] = {'rows': int(n_old - joined + n_new - joined), 'tests': []}
+expect = None if args.expect is None else ([] if args.expect.strip().lower() == 'none'
+                                           else [f.strip() for f in args.expect.split(',') if f.strip()])
+expect_tests = None if args.expect_tests is None else [t.strip() for t in args.expect_tests.split(',') if t.strip()]
+unknown = sorted(set(expect or []) - set(FIELDS))
+if unknown:
+    raise SystemExit(f'--expect: unknown field(s) {unknown}; fields: {", ".join(FIELDS)}')
+unexpected = {}
+for field, ch in changes.items():
+    if expect is not None and field not in expect:
+        unexpected[field] = {'rows': ch['rows'], 'tests': ch['tests'][:50], 'why': 'field not expected'}
+    elif expect_tests is not None:
+        other = [t for t in ch['tests'] if t not in expect_tests]
+        if other or (field == 'rows' and not ch['tests']):
+            unexpected[field] = {'tests': other[:50], 'why': 'tests not expected' if other else 'rows in one run only'}
+checked = expect is not None or expect_tests is not None
+summary = {'mode': mode, 'rows_old': int(n_old), 'rows_new': int(n_new),
+           'changed': {f: {'rows': c['rows'], 'n_tests': len(c['tests']), 'tests': c['tests'][:50]}
+                       for f, c in changes.items()},
+           'expect': expect, 'expect_tests': expect_tests, 'unexpected': unexpected,
+           'status': ('unexpected' if unexpected else 'ok') if checked else 'not checked'}
+(out / 'summary.json').write_text(json.dumps(summary, indent=1) + '\n')
+
 pairs.to_csv(out / 'pairs.tsv', sep='\t', index=False)
 print(f'\nwrote {out / "pairs.tsv"} ({len(pairs):,} lines)')
 hv_moved = ['changed', 'lost', 'gained', 'other factor']
@@ -159,3 +220,15 @@ for kind in hv_moved:
 sub = pairs[pairs.unit_old.notna() & pairs.unit_new.notna() & (pairs.unit_old != pairs.unit_new)]
 print(f'\n-- cleaned unit differs (unit fixes old vs new): {len(sub):,} pairs (top {args.top})')
 print(sub.head(args.top)[['test', 'unit_post_inj', 'unit_old', 'unit_new', 'n_rows']].to_string(index=False))
+
+print(f"\n== verdict ({out / 'summary.json'})")
+for field in FIELDS:
+    if field in changes:
+        mark = '  UNEXPECTED' if field in unexpected else ''
+        print(f"  {field}: {changes[field]['rows']:,} rows, {len(changes[field]['tests']):,} tests{mark}")
+if not changes:
+    print('  no changes')
+print(f"status: {summary['status']}" + ('' if checked else ' (pass --expect / --expect-tests to check against a plan)'))
+if args.json:
+    print(json.dumps(summary, indent=1))
+raise SystemExit(1 if unexpected else 0)

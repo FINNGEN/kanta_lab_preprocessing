@@ -44,7 +44,7 @@ image only use the package (`python -m kanta.<...>`).
 | Where | What | Run |
 |---|---|---|
 | `kanta.config`, `kanta.runs` | every path (data root `KANTA_DATA_ROOT`, engine runs, reference files); finding the latest engine run, duckdb setup | |
-| `kanta.privacy` | the people gating for anything published (≥ 5 people, secondary suppression, shares) | |
+| `kanta.privacy` | the people gating for anything published (≥ 5 people, secondary suppression, shares), and the scan of files before they are committed | `python -m kanta.privacy scan [paths]` |
 | `kanta.sp` | the Service Provider rule: name and region of each SP | |
 | `kanta.intake`, `kanta.engine` | the pipeline (below); `engine/data/` holds the tables the engine reads | `python -m kanta.intake`, `python -m kanta.engine` |
 | `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv` | `python -m kanta.refs status\|check\|fetch` |
@@ -53,12 +53,27 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks |
 | `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run\|sp\|audit\|site` |
 | `published/` | what has left the secure environment (aggregates only): `published/summaries/` | |
-| `scripts/dev/`, `scripts/analysis/` | dev tooling (synthetic data) and research; never imported, never in a WDL | |
+| `scripts/dev/`, `scripts/analysis/` | dev tooling (synthetic data, run comparison, the commit-rule check) and research; never imported, never in a WDL | |
 
 Dependencies point one way, and `tests/test_layers.py` checks it: `scripts/` → `kanta`, never back; `learn`, `report`,
 `products`, `qc_portal` and `refs` never import each other; they and the pipeline share code only through the core
 (`config`, `runs`, `privacy`, `sp`, `log_utils`, `output`) and the engine's reference tables. Steps pass results to
 each other as files.
+
+### Tests and checks
+
+| Check | What | When |
+|---|---|---|
+| `pytest tests` | golden tests (mock rows through intake and engine, compared with `output_GOLDEN.json` column by column), unit tests, `test_layers` (the dependency rule), `test_structure` (paths, commands, WDL inputs, refs vs lock), `test_privacy_scan` (`published/` and the package's `data/` folders) | CI on every push and PR; before every commit |
+| `pytest <test> --update-goldens` | the only way to write a golden: prints the column diff, rewrites the file, reports the test as skipped | after the diff is approved; commit the golden on its own (`goldens: <reason>`) |
+| `python -m kanta.privacy scan [paths]` | counts under 5 in tables, JSON and pages, reported by position only | before committing anything derived from data |
+| `scripts/dev/check_commits.py` | goldens and data tables (`src/kanta/**/data/`, the refs lock, `published/`) change only in commits of their own | CI (`commit_rules`) |
+| `scripts/dev/synthetic/compare_runs.py --expect <fields>` | an engine change against its plan on synthetic data: exit 1 on any other change | every engine change |
+
+Agents read `AGENTS.md` (and a folder's own, e.g. `src/kanta/engine/AGENTS.md`). Claude Code also loads `CLAUDE.md`
+and the shared `.claude/`: skills `/engine-change`, `/learn-update` and `/refs-update`; hooks that run `test_layers`
+after each edit of a Python file and the quick checks before a turn ends; goldens and fetched files protected from
+direct edits. Personal setup goes in `CLAUDE.local.md` and `.claude/settings.local.json` (not in git).
 
 ### Quick queries
 

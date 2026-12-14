@@ -55,12 +55,12 @@ Turns reference-range texts into numeric limits for the engine. Rows whose unit 
    ```
    python -m kanta.learn.ref_text_limits --input <engine_output>.parquet [--out DIR] [--min-n 1000] [--test]
    ```
-   Writes `ref_text_table.tsv`, `ref_text_table_LIMITS.tsv` (every pair, with `approved` and the limits in use) `ref_text_table_UNDECIDED.tsv` (not approved, a decision could bring them in) and `ref_text_table_REJECTED.tsv` (out for good: `use` = no, or no limit in the text):
+   Writes `ref_text_table.tsv`, `ref_text_table_LIMITS.tsv` (every pair, with `approved` and the limits in use: the columns that may be committed), `ref_text_table_LIMITS_FULL.tsv` (the same pairs with every statistic and check, for review in the data environment only: never commit it), `ref_text_table_UNDECIDED.tsv` (not approved, a decision could bring them in) and `ref_text_table_REJECTED.tsv` (out for good: `use` = no, or no limit in the text):
    ```
-   test_name  ref_text     n       lower  upper  status  sex_text  value_check  flags
-   p-krea     50-90 umol/l 120000  50     90     range   F         value_ok
+   test_name  ref_text     n       people  lower  upper  status  sex_text  flags  approved
+   p-krea     50-90 umol/l 120000  31000   50     90     range   F                yes
    ```
-   Each run is reconciled with the curated table the engine uses (`kanta.config.REF_TEXT_LIMITS_FILE`, the `--curated` default): manual columns carried over, `NEW_ENTRY` / `PARSE_CHANGED` / `NOT_SEEN` marked. It never writes the table: review UNDECIDED, edit the manual columns (`use` yes/no, `lower_override`, `upper_override`, `NOTES`) in the LIMITS output and copy it over the table by hand. A pair is approved when parsed with no failed check, or with `use` = yes or an override; `use` = no keeps it out. The engine recomputes the approval when it loads the table (and refreshes the stored `approved` column), so a hand edit of `use` counts at once. The key (`ref_key`) and the rule (`approve`) are in `kanta.engine.reference_data`, shared with the engine; the script needs the kanta environment (the Docker image has it).
+   Each run is reconciled with the curated table the engine uses (`kanta.config.REF_TEXT_LIMITS_FILE`, the `--curated` default): manual columns carried over, `NEW_ENTRY` / `PARSE_CHANGED` / `NOT_SEEN` marked. It never writes the table: review UNDECIDED, edit the manual columns (`use` yes/no, `lower_override`, `upper_override`, `NOTES`) in the LIMITS output and copy it over the table by hand (check it with `python -m kanta.privacy scan` first; commit it on its own). A pair is approved when parsed with no failed check, or with `use` = yes or an override; `use` = no keeps it out. The engine recomputes the approval when it loads the table (and refreshes the stored `approved` column), so a hand edit of `use` counts at once. The key (`ref_key`) and the rule (`approve`) are in `kanta.engine.reference_data`, shared with the engine; the script needs the kanta environment (the Docker image has it).
 
    Run on a `--test` engine output (or with a low `--min-n`) only to check the loop: its checks run on few rows, so don't copy that LIMITS output into the engine.
 

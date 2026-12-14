@@ -126,6 +126,7 @@ workflow engine {
     File plusplus_summary_pasteable = pos_tables.plusplus_summary_pasteable
     File ref_text_table = extract_regions_limits.table
     File ref_text_limits = extract_regions_limits.limits
+    File ref_text_limits_full = extract_regions_limits.limits_full
     File ref_text_undecided = extract_regions_limits.undecided
     File ref_text_rejected = extract_regions_limits.rejected
     File coding_system_map = extract_regions_limits.coding_system_map
@@ -270,6 +271,7 @@ task extract_regions_limits {
   output {
     File table = "ref_text_table.tsv"
     File limits = "ref_text_table_LIMITS.tsv"
+    File limits_full = "ref_text_table_LIMITS_FULL.tsv"
     File undecided = "ref_text_table_UNDECIDED.tsv"
     File rejected = "ref_text_table_REJECTED.tsv"
     File coding_system_map = "coding_system_map.tsv"

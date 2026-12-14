@@ -1,10 +1,10 @@
 import json
 import subprocess
 import tempfile
-from itertools import zip_longest
 from pathlib import Path
 
 from tests import (
+    check_golden,
     fill_templates_with_mocks,
     generate_source_list,
     parquet_to_ppjson,
@@ -58,7 +58,7 @@ EXPECTED = {
 }
 
 
-def test_finngen_qc_e2e():
+def test_finngen_qc_e2e(update_goldens):
     """End-to-end test that the negpos and plus-plus free-text lookups set OUTCOME_POS_EXTRACTED"""
 
     # Get paths relative to test file
@@ -67,7 +67,6 @@ def test_finngen_qc_e2e():
     main_script = test_dir.parent.parent / "src" / "kanta" / "__main__.py"
 
     # Verify paths exist
-    assert golden_file.exists(), f"Golden output file not found at {golden_file}"
     assert main_script.exists(), f"Main script not found at {main_script}"
 
     # Create temporary output directory
@@ -105,9 +104,6 @@ def test_finngen_qc_e2e():
         with open(actual_release_ppjson_file, 'r', encoding='utf-8') as ff:
             actual_data = json.load(ff)
 
-        with open(golden_file, 'r', encoding='utf-8') as ff:
-            golden_data = json.load(ff)
-
         # Targeted checks on the lookup results
         rows_by_id = {row["FINNGENID"]: row for row in actual_data}
         failures = []
@@ -121,26 +117,7 @@ def test_finngen_qc_e2e():
                     failures.append(f"  {finngenid}: {field} is {row.get(field)!r}, expected {expected!r}")
         assert not failures, "Pos/neg free-text lookup broken:\n" + "\n".join(failures)
 
-        # Compare rows by rows
-        differences = []
-        for ii, (actual_row, golden_row) in enumerate(zip_longest(actual_data, golden_data), start=1):
-            if actual_row is None:
-                differences.append(f"  Actual data is missing row {ii}.")
-            elif golden_row is None:
-                differences.append(f"  Actual data has extra row {ii}.")
-            elif actual_row != golden_row:
-                differences.append(f"  Row {ii} differs from golden data.")
-
-        if differences:
-            error_msg = (
-                f"Output differs from golden file in {len(differences)} line(s) " +
-                "(showing max 10 lines):\n\n" +
-                "\n\n".join(differences[:10]) +  # Show first 10 differences
-                "\n\n" +
-                "Check diff with\n"
-                f"  diff {golden_file} {actual_release_ppjson_file}\n"
-            )
-            assert False, error_msg
+        check_golden(actual_release_ppjson_file, golden_file, update_goldens)
 
     except subprocess.CalledProcessError as ee:
         print(f"Failure in the pipeline itself. Temporary directory preserved at: {tmpdir.name}")

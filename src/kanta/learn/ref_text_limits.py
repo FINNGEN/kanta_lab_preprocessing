@@ -53,12 +53,17 @@ Then the checks, from the step 1 histograms:
   age_check    age_ok when >= --age-min-pct of the rows fall in [age_lo, age_hi) (an age bin counts when it overlaps it)
                and so does the median age (the bulk of the rows, not the tail), else age_mismatch; pct_age_in
 
-Writes --out/ref_text_table_LIMITS.tsv: the pairs with >= --min-n rows and >= --min-people people, with lower, upper,
-status (range / upper / lower / skip_* / unparsed / bad_order when lower > upper), rest (what was not read, for unparsed
-texts), sex_text, age_lo, age_hi, the checks, flags (the failed ones: unparsed, bad_order, value_off, sex_mismatch,
+Writes --out/ref_text_table_LIMITS.tsv: the pairs with >= --min-n rows and >= --min-people people, with n, people, lower,
+upper, status (range / upper / lower / skip_* / unparsed / bad_order when lower > upper), rest (what was not read, for
+unparsed texts), sex_text, age_lo, age_hi, flags (the failed checks: unparsed, bad_order, value_off, sex_mismatch,
 age_mismatch), and the curation columns: ratio_n, change, the verdict (approved, reason, final_lower, final_upper) and
 the manual columns use (yes / no / empty: yes whitelists a pair, no keeps it out), lower_override, upper_override, NOTES.
-This file is the one to edit and pass back as --curated on the next run.
+This file is the one to edit, pass back as --curated on the next run, and commit as the engine's table
+(src/kanta/engine/data/ref_text_limits.tsv, in a public repository): it holds no statistics, and its counts are above
+the floor (n >= 20 rows, people >= 5).
+--out/ref_text_table_LIMITS_FULL.tsv: the same pairs with every column, the statistics and checks too (pair_id, pct,
+pct_f, n_value, value and age quantiles, n_outcome, n_counted, pct_below / pct_in / pct_above, the *_check columns, ...):
+for review in the data environment only. Some of its counts are small and its shares can be differenced: never commit it.
 
 The verdict is the limits in use (what the engine fills): final_lower/final_upper = the override, else the parsed (or
 candidate) limit, filled only when the pair is approved:
@@ -133,6 +138,15 @@ AGE_PATTERNS = [  # (kind, regex); a is the lower age, b the upper
 AGE_WORDS = [(re.compile(r'(?<!\w)aik\w*'), 16, None), (re.compile(r'(?<!\w)laps\w*'), None, 16)]
 FLAGS = ('unparsed', 'bad_order', 'value_off', 'sex_mismatch', 'age_mismatch')  # failed checks: keep a pair out unless decided
 MANUAL = ['use', 'lower_override', 'upper_override', 'NOTES']  # written by hand, carried over by --curated
+# The LIMITS file is committed (a public repository): only what the engine and --curated read, plus the text-derived parse
+# and counts above the floor. Everything else (subset counts, shares, quantiles, the checks) stays in the _LIMITS_FULL file.
+COMMIT_COLS = ['test_name', 'ref_text', 'n', 'people', 'lower', 'upper', 'status', 'rest', 'sex_text', 'age_lo', 'age_hi',
+               'flags', 'ratio_n', 'change', *VERDICT, *MANUAL]
+
+
+def committed(d: pd.DataFrame) -> pd.DataFrame:
+    """The columns of a limits table that may be committed (COMMIT_COLS, in that order; a missing one is empty)."""
+    return d.reindex(columns=COMMIT_COLS, fill_value='')
 REVIEW = ('PARSE_CHANGED', 'OVERRIDE_CHECK')  # changes on approved pairs, printed for a look
 REVIEW_COLS = ['test_name', 'ref_text', 'n', 'n_value', 'n_outcome', 'reason', 'change', 'use', 'NOTES', 'ratio_n', 'status', 'lower', 'upper', 'v_p05', 'v_p25', 'v_p50', 'v_p75', 'v_p95',
                  'pct_below', 'pct_in', 'pct_above', 'pct_in_numeric', 'sex_text', 'pct_f', 'age_lo', 'age_hi', 'age_p05', 'age_p50', 'age_p95', 'pct_age_in', 'rest']
@@ -471,7 +485,7 @@ if __name__ == '__main__':
     CURATED = config.REF_TEXT_LIMITS_FILE  # the engine's copy
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--input', required=True, type=Path, help="Engine output (or release) parquet")
-    ap.add_argument('--out', type=Path, default=D, help=f"Output directory for the table, LIMITS, UNDECIDED and REJECTED files (default: {D})")
+    ap.add_argument('--out', type=Path, default=D, help=f"Output directory for the table, LIMITS, LIMITS_FULL, UNDECIDED and REJECTED files (default: {D})")
     ap.add_argument('--min-n', type=int, default=1000, help=f"Drop pairs with fewer rows than this, >= {FLOOR_N} (default: 1000)")
     ap.add_argument('--min-people', type=int, default=5, help=f"Drop pairs seen by fewer people than this, >= {FLOOR_PEOPLE} (default: 5)")
     ap.add_argument('--curated', type=Path, default=CURATED,
@@ -502,6 +516,7 @@ if __name__ == '__main__':
     files = {'table': Path(f"{cstem}_table.tsv"), 'value': Path(f"{cstem}_value_hist.parquet"),
              'outcome': Path(f"{cstem}_outcome_hist.parquet"), 'age': Path(f"{cstem}_age_hist.parquet"), 'meta': Path(f"{cstem}.json")}
     out = Path(f"{stem}_LIMITS.tsv")
+    out_full = Path(f"{stem}_LIMITS_FULL.tsv")
     out_rejected = Path(f"{stem}_REJECTED.tsv")
     out_undecided = Path(f"{stem}_UNDECIDED.tsv")
     t0 = time.time()
@@ -538,12 +553,11 @@ if __name__ == '__main__':
     df[table_cols].to_csv(stem.with_suffix('.tsv'), sep='\t', index=False, quoting=3, escapechar='\\')
     log(f"{len(df):,} of {floor_pairs:,} pairs have >= {args.min_n} rows and >= {args.min_people} people -> {stem.with_suffix('.tsv')}")
     if df.empty:  # a small input (e.g. the synthetic set): nothing to parse, the outputs exist with their headers only
-        lim_cols = (pd.read_csv(args.curated, sep='\t', nrows=0, quoting=3).columns
-                    if args.curated and Path(args.curated).exists() else table_cols)
-        pd.DataFrame(columns=lim_cols).to_csv(out, sep='\t', index=False, quoting=3, escapechar='\\')
+        pd.DataFrame(columns=COMMIT_COLS).to_csv(out, sep='\t', index=False, quoting=3, escapechar='\\')
+        pd.DataFrame(columns=table_cols).to_csv(out_full, sep='\t', index=False, quoting=3, escapechar='\\')
         for path in (out_undecided, out_rejected):
             pd.DataFrame(columns=REVIEW_COLS).to_csv(path, sep='\t', index=False, quoting=3, escapechar='\\')
-        log(f"No pair to parse: {out.name}, {out_undecided.name}, {out_rejected.name} written with their headers only")
+        log(f"No pair to parse: {out.name}, {out_full.name}, {out_undecided.name}, {out_rejected.name} written with their headers only")
         raise SystemExit(0)
     parsed = {t: parse(t) for t in df['ref_text'].unique()}  # a text repeats across test names
     new = ['lower', 'upper', 'status', 'rest', 'sex_text', 'age_lo', 'age_hi']
@@ -555,9 +569,10 @@ if __name__ == '__main__':
     df = approve(df)
     gone = approve(gone.reindex(columns=df.columns, fill_value='')) if len(gone) else gone.reindex(columns=df.columns)
     full = pd.concat([df, gone], ignore_index=True)
-    full.to_csv(out, sep='\t', index=False, quoting=3, escapechar='\\')
+    committed(full).to_csv(out, sep='\t', index=False, quoting=3, escapechar='\\')
+    full.to_csv(out_full, sep='\t', index=False, quoting=3, escapechar='\\')
     tot = df['n'].sum()
-    log(f"{len(df):,} pairs ({len(parsed):,} texts), {tot:,} rows" + (f", plus {len(gone):,} not seen" if len(gone) else '') + f" -> {out}")
+    log(f"{len(df):,} pairs ({len(parsed):,} texts), {tot:,} rows" + (f", plus {len(gone):,} not seen" if len(gone) else '') + f" -> {out} (committed columns), {out_full.name} (all)")
     ap_ = df['approved'] == 'yes'
     log(f"approved: {ap_.sum():,} pairs, {df.loc[ap_, 'n'].sum():,} rows ({100 * df.loc[ap_, 'n'].sum() / tot:.2f}%)")
     # the pairs not approved, split in two: still to decide on, and out for good
