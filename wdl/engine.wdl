@@ -84,6 +84,8 @@ workflow engine {
   call summaries {
     input:
     engine_parquet = run_engine.engine_parquet,
+    # the dated run name for upstreamSettings.yaml: get_date is volatile, so summaries reruns on each new day
+    run_name = get_date.release_name,
     docker = downstream_docker
   }
 
@@ -376,6 +378,7 @@ task release_diff {
 task summaries {
   input {
     File engine_parquet
+    String run_name
     String docker
   }
 
@@ -385,7 +388,7 @@ task summaries {
     # sex and age (summaryReference, with the limits filled from text), and upstreamSettings.yaml. Needs the main
     # output (post-injection unit). Ends with an independent privacy check (kanta.report.summaries_check) and fails
     # when it finds a problem.
-    python3 -m kanta.report.summaries --input ~{engine_parquet} --out . --out-cache cache
+    python3 -m kanta.report.summaries --input ~{engine_parquet} --run-name ~{run_name} --out . --out-cache cache
   >>>
 
   output {

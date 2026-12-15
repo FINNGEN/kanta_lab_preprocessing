@@ -91,6 +91,8 @@ ap.add_argument('--min-limit-share', type=float, default=0.1,
                 help="summaryReference: publish a limit's mean only if that limit is on at least this share of the "
                      "bin's records with a limit (default: 0.1)")
 ap.add_argument('--adult-age', type=float, default=18, help="Age from which a record is Adult rather than Minor (default: 18)")
+ap.add_argument('--run-name', help="Engine run name for upstreamSettings.yaml (default: the input's file name "
+                "without extension; the WDL passes <prefix>_<date>, since its parquet is named <prefix>.parquet)")
 ap.add_argument('--force', action='store_true', help="Rebuild every file")
 ap.add_argument('--memory-limit', default=f"{int(RAM_GB * 0.5)}GB",
                 help=f"duckdb memory limit; it spills beyond it (default: 50%% of RAM, here {int(RAM_GB * 0.5)}GB)")
@@ -371,7 +373,7 @@ if inj_match is False:
 m = args.min_subjects
 lines = [
     "# Written by kanta.report.summaries (kanta_lab_preprocessing): the settings behind the summary tables of this folder.",
-    f"source_run: {yaml_value(args.input.stem)}  # the engine run they were built from",
+    f"source_run: {yaml_value(args.run_name or args.input.stem)}  # the engine run they were built from",
     f"n_subjects_summary_threshold: {m}  # a row (summaryReference: a side) is published only with more than {m} people",
     f"n_subjects_values_threshold: {10 * (m + 1)}  # summaryValues: only test x unit with n_subjects // 10 > {m}",
     f"reference_min_limit_share: {yaml_value(args.min_limit_share)}  # summaryReference: a limit's mean only when the "

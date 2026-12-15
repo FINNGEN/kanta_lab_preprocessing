@@ -76,7 +76,8 @@ def test_reference_medians(tmp_path):
 
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "KANTA_DATA_ROOT": str(tmp_path)}
     r = subprocess.run([sys.executable, "-m", "kanta.report.summaries", "--input", str(tmp_path / "run.parquet"),
-                        "--out", str(tmp_path / "out"), "--out-cache", str(tmp_path / "cache"), "--threads", "2"],
+                        "--out", str(tmp_path / "out"), "--out-cache", str(tmp_path / "cache"), "--threads", "2",
+                        "--run-name", "run_2026_01_01"],
                        capture_output=True, text=True, env=env, cwd=tmp_path, timeout=120)
     assert r.returncode == 0, r.stderr[-2000:]
     assert "Privacy check: OK, no problems" in r.stdout, r.stdout[-3000:]
@@ -100,7 +101,7 @@ def test_reference_medians(tmp_path):
     # upstreamSettings.yaml: the thresholds of these tables and the injection's, from the refs lock
     settings = (tmp_path / "out" / "upstreamSettings.yaml").read_text()
     inj = lock.read_lock()["injection"]
-    for line in ("source_run: \"run\"", "n_subjects_summary_threshold: 5", "n_subjects_values_threshold: 60",
+    for line in ("source_run: \"run_2026_01_01\"", "n_subjects_summary_threshold: 5", "n_subjects_values_threshold: 60",
                  "reference_min_limit_share: 0.1", "reference_adult_age: 18", "reference_statistic: median",
                  f"results_sha256: \"{inj['sha256']}\"", "matches_engine_run_log: true"):
         assert line in settings, (line, settings)
