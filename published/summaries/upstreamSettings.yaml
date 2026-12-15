@@ -1,0 +1,23 @@
+# Written by kanta.report.summaries (kanta_lab_preprocessing): the settings behind the summary tables of this folder.
+source_run: "kanta_R15_dev_2026_12_14"  # the engine run they were built from
+n_subjects_summary_threshold: 5  # a row (summaryReference: a side) is published only with more than 5 people
+n_subjects_values_threshold: 60  # summaryValues: only test x unit with n_subjects // 10 > 5
+reference_min_limit_share: 0.1  # summaryReference: a limit's mean only when the limit is on at least this share of the bin's records with a limit
+reference_adult_age: 18  # summaryReference: Adult from this age, Minor below
+reference_statistic: median  # summaryReference: per side, the median limit over the side's records
+reference_rounding: "2 decimals; below 0.1, 2 significant digits"  # summaryReference medians
+masked_tables: [summaryOutcomes, summaryReference]  # secondary suppression against back-calculation from summaryTest (summaryReference: each side on its own)
+n_records_unit_injection_threshold: 1000  # unit injection: no-unit records a TEST_NAME needs to enter it (kanta_lab_injection --min-count)
+injection:  # the unit-injection results the engine used (refs lock, src/kanta/refs/refs.lock.tsv)
+  source: "https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/refs/heads/dev/data/injection_results.tsv"
+  commit: "1f9d405e852da4d8540a950eb121bf3e4d89f5ef"
+  results_sha256: "d8e85d63431e165a908a1abf80f9bc2872f4422f8aa549c4722bb2a6a8f503ca"
+  fetched: "2026-12-15"
+  matches_engine_run_log: true  # null: no engine log next to the input to check against
+  settings:
+    min_count: 1000
+    prevalence_threshold: 98
+    min_target_n: 30
+    min_subjects: 5
+    dip_threshold: 0.05
+    split_threshold: 0.15
