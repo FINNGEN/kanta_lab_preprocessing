@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Privacy scan before a commit that touches published/ or a data/ folder of the package (the repository is public: CI
+# runs the same scan only after a push). Scans the staged versions, so what is checked is what gets committed.
+# Turn on once per clone: git config core.hooksPath .githooks   (bypass: git commit --no-verify; CI still scans)
+set -u
+mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR -- published 'src/kanta/**/data/**' | grep -v '\.py$')
+[ ${#files[@]} -eq 0 ] && exit 0
+
+# the Python that has kanta: $KANTA_PYTHON, the repo's .venv, the README's ~/.venvs/kanta, or python3 if it has kanta
+py=""
+for c in "${KANTA_PYTHON:-}" .venv/bin/python "$HOME/.venvs/kanta/bin/python"; do
+  [ -n "$c" ] && [ -x "$c" ] && { py=$c; break; }
+done
+[ -z "$py" ] && python3 -c "import kanta" 2>/dev/null && py=python3
+if [ -z "$py" ]; then
+  echo "pre-commit: no Python with kanta found to run the privacy scan; set KANTA_PYTHON. Commit blocked." >&2
+  exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git checkout-index --prefix="$tmp/" -- "${files[@]}"
+if ! (cd "$tmp" && PYTHONDONTWRITEBYTECODE=1 "$py" -m kanta.privacy scan "${files[@]}"); then
+  echo "pre-commit: the privacy scan found counts under the threshold in the staged files above. Commit blocked." >&2
+  exit 1
+fi
+exit 0

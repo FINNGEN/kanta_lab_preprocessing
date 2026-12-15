@@ -67,6 +67,7 @@ each other as files.
 | `pytest tests` | golden tests (mock rows through intake and engine, compared with `output_GOLDEN.json` column by column), unit tests, `test_layers` (the dependency rule), `test_structure` (paths, commands, WDL inputs, refs vs lock), `test_privacy_scan` (`published/` and the package's `data/` folders) | CI on every push and PR; before every commit |
 | `pytest <test> --update-goldens` | the only way to write a golden: prints the column diff, rewrites the file, reports the test as skipped | after the diff is approved; commit the golden on its own (`goldens: <reason>`) |
 | `python -m kanta.privacy scan [paths]` | counts under 5 in tables, JSON and pages, reported by position only | before committing anything derived from data |
+| `.githooks/pre-commit` | the privacy scan on the staged versions of files in `published/` and the package's `data/` folders; blocks the commit on a finding | every commit, once turned on per clone: `git config core.hooksPath .githooks` |
 | `scripts/dev/check_commits.py` | goldens and data tables (`src/kanta/**/data/`, the refs lock, `published/`) change only in commits of their own | CI (`commit_rules`) |
 | `scripts/dev/synthetic/compare_runs.py --expect <fields>` | an engine change against its plan on synthetic data: exit 1 on any other change | every engine change |
 
