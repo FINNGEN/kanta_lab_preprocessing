@@ -13,19 +13,34 @@ column). Missing values are written as '' in every table.
                              at or below it); only test x unit combos with n_subjects // 10 > --min-subjects
   [out] summaryOutcomes      TEST_NAME, MEASUREMENT_UNIT, TEST_OUTCOME, n_TEST_OUTCOME, n_subjects
   [out] summaryReference     TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN (Adult-Male, Adult-Female, Minor-Male,
-                             Minor-Female; minor = age < --adult-age), REFERENCE_RANGE_LOW_MEAN, REFERENCE_RANGE_HIGH_MEAN
-                             (means over the records with that limit; blank unless more than --min-subjects people
-                             have it and it is on >= --min-limit-share of the records; bins with neither mean are
-                             dropped), n_records (with any limit), n_subjects
+                             Minor-Female; minor = age < --adult-age), then per side (low, high): REFERENCE_RANGE_<SIDE>_MEDIAN
+                             (median over the side's records: the smallest limit with >= half of them at or below it;
+                             rounded to 2 decimals, below 0.1 to 2 significant digits), n_records_<side>, n_subjects_<side>
+                             (the records and people behind that median). A side is published only when more than
+                             --min-subjects people have that limit and it is on >= --min-limit-share of the bin's
+                             records with a limit; otherwise its three cells are blank (its limits are noise). No row
+                             totals: with them, people with only one side could be computed. Bins with neither side are
+                             dropped.
+
+  [out] upstreamSettings.yaml the settings behind these tables (--min-subjects and what follows from it, --min-limit-share,
+                             --adult-age, the masked tables) and the unit injection's (commit, sha256 and settings of
+                             the injection results in the refs lock; checked against the sha256 the engine run logged,
+                             when its <run>.log is next to the input), for kanta_lab_harmonisation_public
 
   [cache] value_counts       TEST_NAME x unit x value -> records, for the deciles (row-level detail: not for export)
 
 summaryOutcomes and summaryReference are masked against back-calculation: per test x unit, the records left out of
 the published rows (no outcome / no range or no age-sex, or a category with too few people) can be computed as
 summaryTest's n_records minus the published ones, so they must cover nobody or more than --min-subjects people. Where
-they don't, the smallest published category is dropped too, until they do (secondary suppression). The two source
-tables are not masked: their leftover only says how records were processed (unit or value source), nothing about
-the people.
+they don't, the smallest published category is dropped too, until they do (secondary suppression). summaryReference
+is checked once per side (summaryTest minus the published low sides, then minus the published high sides): a side
+that is dropped loses its median and its counts together, and a bin left with neither side is dropped. Counts are
+never blanked on their own. The two source tables are not masked: their leftover only says how records were
+processed (unit or value source), nothing about the people.
+
+At the end, kanta.report.summaries_check checks the tables again from the run, with its own code (people counts,
+summaryReference counts, back-calculation against summaryTest per table and side); the run fails when it finds a
+problem.
 
 People are counted in two plain group-bys (key x person, then key), which spill to disk, instead of count(distinct).
 Each file is rebuilt when missing, older than the input, or with --force; --test uses everyone whose FINNGENID hashes to
@@ -38,11 +53,13 @@ Usage
 --input defaults to the most recent engine run in $KANTA_DATA_ROOT/engine (latest date in the folder name;
 KANTA_DATA_ROOT: see kanta.config).
 """
-import argparse, os, time
+import argparse, json, os, re, time
 from pathlib import Path
 import duckdb
 from kanta import config
-from kanta.runs import RAM_GB, latest_engine_output
+from kanta.refs import lock as refs_lock
+from kanta.report import summaries_check
+from kanta.runs import RAM_GB, latest_engine_output, run_file
 
 # short name -> (engine output column, release column)
 COLUMNS = {
@@ -104,13 +121,16 @@ RAW = {name: args.out_cache / f"summary{name}_unmasked{sfx}.tsv" for name in ('O
 TSV = "format csv, delimiter '\t', header true, nullstr ''"
 
 
-def stale(out, deps):
-    return args.force or not out.exists() or any(out.stat().st_mtime < d.stat().st_mtime for d in deps)
+def stale(out, deps, header=None):
+    """Rebuild when forced, missing, older than a dependency, or (header: a column it must have) in an older format."""
+    if args.force or not out.exists() or any(out.stat().st_mtime < d.stat().st_mtime for d in deps):
+        return True
+    return header is not None and header not in out.open().readline().rstrip('\n').split('\t')
 
 
-def build(out, deps, sql, options='format parquet'):
-    """Write `sql` to `out` unless it is newer than all `deps`."""
-    if not stale(out, deps):
+def build(out, deps, sql, options='format parquet', header=None):
+    """Write `sql` to `out` unless it is newer than all `deps` (and has the column `header`, when given)."""
+    if not stale(out, deps, header):
         log(f"Cached {out.name}")
         return
     part = out.with_name(out.name + '.part')
@@ -169,45 +189,64 @@ build(F['UnitSource'], deps, counts(TU | {'unit_source': unit_source}, f"{unit} 
 build(F['ValuesSource'], deps, counts(TU | {'value_source': value_source}, f"{v} is not null"), TSV)
 build(RAW['Outcomes'], deps, counts(TU | {'TEST_OUTCOME': s('outcome')}, f"{s('outcome')} is not null", 'n_TEST_OUTCOME'), TSV)
 
-# --- Reference ranges: sums carried through the person stage so the means are over records. A mean is kept only when
-# more than --min-subjects people have that limit and it is on at least --min-limit-share of the bin's records with a
-# limit (a one-sided test gets no mean for its rare other side); a bin left with neither mean is dropped, and mask()
-# then counts its records as left out.
-mean = lambda side: f"""case when count(*) filter (where n_{side} > 0) > {args.min_subjects}
-                                  and sum(n_{side}) >= {args.min_limit_share} * sum(n)
-                             then round(sum(sum_{side}) / sum(n_{side}), 6) end"""
-build(RAW['Reference'], deps, f"""
-    with tf as (select {test} TEST_NAME, {unit} MEASUREMENT_UNIT, {demo} DEMOGRAPHICS_BIN, {person} f, count(*) n,
-                       sum({num('ref_low')}) sum_low, count({num('ref_low')}) n_low,
-                       sum({num('ref_high')}) sum_high, count({num('ref_high')}) n_high
+# --- Reference ranges, per side (low, high) of each test x unit x bin. A side is published only when more than
+# --min-subjects people have that limit and it is on at least --min-limit-share of the bin's records with a limit (a
+# one-sided test's rare other side is noise); its median is over its records, from a small limit-value x records
+# table (no quantiles over the full data); a bin left with neither side is dropped, and mask() then counts its records
+# as left out. Keys are '' instead of null so the joins match them.
+REF_VC = args.out_cache / f"reference_values{sfx}.parquet"   # test x unit x bin x side x limit -> records (cache)
+key3 = f"coalesce({test}, '') t, coalesce({unit}, '') u, {demo} b"
+build(REF_VC, deps, f"""
+    select {key3}, 'low' side, {num('ref_low')} v, count(*) n from {src}
+    where {s('f')} is not null and {demo} is not null and {num('ref_low')} is not null group by all
+    union all
+    select {key3}, 'high' side, {num('ref_high')} v, count(*) n from {src}
+    where {s('f')} is not null and {demo} is not null and {num('ref_high')} is not null group by all""")
+# rounded to 2 decimals, below 0.1 to 2 significant digits (0.002087 -> 0.0021)
+rnd = lambda x: f"""case when {x} = 0 then 0 else round({x} * pow(10, greatest(2, 1 - floor(log10(abs({x})))))) /
+                                                pow(10, greatest(2, 1 - floor(log10(abs({x}))))) end"""
+side_cols = lambda side: f"""case when {side}_ok then {rnd(f'med_{side}')} end REFERENCE_RANGE_{side.upper()}_MEDIAN,
+                             case when {side}_ok then recs_{side} end n_records_{side},
+                             case when {side}_ok then people_{side} end n_subjects_{side}"""
+build(RAW['Reference'], [*deps, REF_VC], f"""
+    with tf as (select {key3}, {person} f, count(*) n, count({num('ref_low')}) n_low, count({num('ref_high')}) n_high
                 from {src} where {s('f')} is not null and {demo} is not null
                                  and ({num('ref_low')} is not null or {num('ref_high')} is not null)
                 group by all),
-         b as (select TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN,
-                      {mean('low')} REFERENCE_RANGE_LOW_MEAN, {mean('high')} REFERENCE_RANGE_HIGH_MEAN,
-                      sum(n)::bigint n_records, count(*)::bigint n_subjects
-               from tf group by all having count(*) > {args.min_subjects})
-    select * from b where REFERENCE_RANGE_LOW_MEAN is not null or REFERENCE_RANGE_HIGH_MEAN is not null
-    order by TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN""", TSV)
+         g as (select t, u, b, sum(n) recs,
+                      sum(n_low)::bigint recs_low, count(*) filter (where n_low > 0)::bigint people_low,
+                      sum(n_high)::bigint recs_high, count(*) filter (where n_high > 0)::bigint people_high
+               from tf group by all),
+         ok as (select *, people_low > {args.min_subjects} and recs_low >= {args.min_limit_share} * recs low_ok,
+                          people_high > {args.min_subjects} and recs_high >= {args.min_limit_share} * recs high_ok
+                from g),
+         c as (select *, sum(n) over (partition by t, u, b, side order by v rows unbounded preceding) cum,
+                         sum(n) over (partition by t, u, b, side) tot
+               from read_parquet('{REF_VC}')),
+         m as (select t, u, b, min(v) filter (where side = 'low' and cum * 2 >= tot) med_low,
+                      min(v) filter (where side = 'high' and cum * 2 >= tot) med_high
+               from c group by all)
+    select nullif(t, '') TEST_NAME, nullif(u, '') MEASUREMENT_UNIT, b DEMOGRAPHICS_BIN, {side_cols('low')},
+           {side_cols('high')}
+    from ok join m using (t, u, b) where low_ok or high_ok
+    order by TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN""", TSV, header='REFERENCE_RANGE_LOW_MEDIAN')
 
 
-def mask(name, cat_col, row_cat, n_col):
-    """Secondary suppression of F[name] (built unmasked in RAW[name]): per test x unit with published rows, the people
-    in the rows not published (row_cat null, or a category not in the table) must be 0 or > --min-subjects. Otherwise
-    drop the published category with the fewest people (then records, then name) and check again."""
-    out, raw = F[name], RAW[name]
-    if not stale(out, [raw]):
-        log(f"Cached {out.name}")
-        return
-    key = "coalesce(TEST_NAME, '') t, coalesce(MEASUREMENT_UNIT, '') u"
-    con.sql(f"""create or replace temp table pub as select {key}, {cat_col} c, n_subjects::bigint s, {n_col}::bigint n
-                from read_csv('{raw}', delim = '\t', header = true, all_varchar = true)""")
+def suppress(label, pub_sql, row_cat):
+    """Secondary suppression of one set of published categories. pub_sql gives them as (t, u, c, s people, n records);
+    rows (all of the input's) put each record in a category with row_cat (null: in none). Per test x unit with any
+    published category, the people in the records not published (row_cat null, or a category not in the set) must be 0
+    or > --min-subjects; otherwise the published category with the fewest people (then records, then name) is dropped
+    and the check repeated. Leaves the surviving categories in temp table pub_<label>; returns (groups masked,
+    categories dropped, rounds)."""
+    pub = f"pub_{label}"
+    con.sql(f"create or replace temp table {pub} as {pub_sql}")
     rows = f"""select coalesce({test}, '') t, coalesce({unit}, '') u, {row_cat} c, {person} f
                from {src} where {s('f')} is not null"""
     left = lambda base: f"""
         select t, u, count(*) people from (
-            select distinct r.t, r.u, r.f from ({base}) r semi join (select distinct t, u from pub) g using (t, u)
-            anti join pub p on r.t = p.t and r.u = p.u and r.c is not distinct from p.c)
+            select distinct r.t, r.u, r.f from ({base}) r semi join (select distinct t, u from {pub}) g using (t, u)
+            anti join {pub} p on r.t = p.t and r.u = p.u and r.c is not distinct from p.c)
         group by all having count(*) <= {args.min_subjects}"""
     # one pass over the input; then the rows of the flagged groups only, kept in memory while categories are dropped
     con.sql(f"create or replace temp table flag as {left(rows)}")
@@ -216,26 +255,51 @@ def mask(name, cat_col, row_cat, n_col):
         con.sql(f"""create or replace temp table k as select distinct r.* from ({rows}) r semi join flag using (t, u)""")
     while con.sql("select count(*) from flag").fetchone()[0]:
         rounds += 1
-        con.sql("""delete from pub using (select t, u, c from (
-                       select p.t, p.u, p.c, row_number() over (partition by p.t, p.u order by p.s, p.n, p.c) r
-                       from pub p semi join flag using (t, u)) where r = 1) d
-                   where pub.t = d.t and pub.u = d.u and pub.c = d.c""")
+        con.sql(f"""delete from {pub} using (select t, u, c from (
+                        select p.t, p.u, p.c, row_number() over (partition by p.t, p.u order by p.s, p.n, p.c) r
+                        from {pub} p semi join flag using (t, u)) where r = 1) d
+                    where {pub}.t = d.t and {pub}.u = d.u and {pub}.c = d.c""")
         dropped += con.sql("select count(*) from flag").fetchone()[0]
         con.sql(f"create or replace temp table flag as {left('select * from k')}")
-    raw_rows = con.sql(f"select count(*) from read_csv('{raw}', delim = '\t', header = true, all_varchar = true)").fetchone()[0]
+    return n_flag, dropped, rounds
+
+
+def mask(name, cat_col, sides):
+    """F[name] from RAW[name] (unmasked) with secondary suppression (suppress()) for each of `sides`: (label, its people
+    column, its records column, its columns, row_cat). A side's columns are kept where its category survives, blank
+    elsewhere; a row is kept where any side survives. summaryOutcomes has one side (the whole row), summaryReference
+    two (low, high: each checked against summaryTest on its own, as each can be subtracted from it on its own)."""
+    out, raw = F[name], RAW[name]
+    if not stale(out, [raw]):
+        log(f"Cached {out.name}")
+        return
+    rd = f"read_csv('{raw}', delim = '\t', header = true, all_varchar = true)"
+    key = "coalesce(TEST_NAME, '') t, coalesce(MEASUREMENT_UNIT, '') u"
+    raw_rows = con.sql(f"select count(*) from {rd}").fetchone()[0]
+    notes = []
+    for label, s_col, n_col, _, row_cat in sides:
+        n_flag, dropped, rounds = suppress(label, f"""
+            select {key}, {cat_col} c, {s_col}::bigint s, {n_col}::bigint n from {rd} where {s_col} is not null""", row_cat)
+        notes.append(f"{label}: {n_flag:,} test x unit groups masked, {dropped:,} categories dropped in {rounds} round(s)")
+    on = lambda l: (f"coalesce(r.TEST_NAME, '') = pub_{l}.t and coalesce(r.MEASUREMENT_UNIT, '') = pub_{l}.u "
+                    f"and r.{cat_col} = pub_{l}.c")
+    cols = ", ".join(f'case when pub_{l}.c is not null then r."{c}" end "{c}"' for l, _, _, cs, _ in sides for c in cs)
     part = out.with_name(out.name + '.part')
-    con.sql(f"""copy (select r.* from read_csv('{raw}', delim = '\t', header = true, all_varchar = true) r
-                      semi join pub p on coalesce(r.TEST_NAME, '') = p.t and coalesce(r.MEASUREMENT_UNIT, '') = p.u
-                                         and r.{cat_col} = p.c
+    con.sql(f"""copy (select r.TEST_NAME, r.MEASUREMENT_UNIT, r.{cat_col}, {cols} from {rd} r
+                      {' '.join(f'left join pub_{l} on {on(l)}' for l, *_ in sides)}
+                      where {' or '.join(f'pub_{l}.c is not null' for l, *_ in sides)}
                       order by all) to '{part}' ({TSV})""")
     os.replace(part, out)
-    log(f"Built {out.name}: {n_flag:,} test x unit groups masked, {dropped:,} more rows dropped "
-        f"({raw_rows:,} -> {raw_rows - dropped:,}) in {rounds} round(s)")
+    rows = con.sql(f"select count(*) from read_csv('{out}', delim = '\t', header = true)").fetchone()[0]
+    log(f"Built {out.name}: {'; '.join(notes)} ({raw_rows:,} -> {rows:,} rows)")
 
 
-mask('Outcomes', 'TEST_OUTCOME', s('outcome'), 'n_TEST_OUTCOME')
+mask('Outcomes', 'TEST_OUTCOME',
+     [('outcome', 'n_subjects', 'n_TEST_OUTCOME', ['n_TEST_OUTCOME', 'n_subjects'], s('outcome'))])
 mask('Reference', 'DEMOGRAPHICS_BIN',
-     f"case when {num('ref_low')} is not null or {num('ref_high')} is not null then {demo} end", 'n_records')
+     [(side, f'n_subjects_{side}', f'n_records_{side}',
+       [f'REFERENCE_RANGE_{side.upper()}_MEDIAN', f'n_records_{side}', f'n_subjects_{side}'],
+       f"case when {num('ref_' + side)} is not null then {demo} end") for side in ('low', 'high')])
 
 # --- Deciles from cumulative counts over the (much smaller) test x unit x value table; null keys are '' here so the
 # joins match them, and null again in the output
@@ -257,9 +321,87 @@ build(F['Values'], [*deps, VC], f"""
 
 # --- Check: no table has a row with too few people
 for name, path in F.items():
-    rows, low = con.sql(f"select count(*), count(*) filter (where try_cast(n_subjects as bigint) <= {args.min_subjects}) "
-                        f"from read_csv('{path}', delim = '\t', header = true, all_varchar = true)").fetchone()
+    rd = f"read_csv('{path}', delim = '\t', header = true, all_varchar = true)"
+    people = [c for c in con.sql(f"select * from {rd} limit 0").columns if c.startswith('n_subjects')]
+    small = ' or '.join(f"try_cast({c} as bigint) <= {args.min_subjects}" for c in people) or 'false'
+    rows, low = con.sql(f"select count(*), count(*) filter (where {small}) from {rd}").fetchone()
     print(f"  {path.name:30s} {rows:>10,} rows  {path.stat().st_size / 2**20:8.2f} MB")
     if low:
         raise SystemExit(f"{path}: {low} rows with n_subjects <= {args.min_subjects}")
+
+
+# --- upstreamSettings.yaml: the settings behind these tables, and the unit injection's (from the refs lock)
+def yaml_value(v):
+    """A scalar as YAML: numbers (also numbers written as text, as the lock's settings are) bare, text quoted."""
+    if v is None or v == '':
+        return 'null'
+    if isinstance(v, bool):
+        return str(v).lower()
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    if isinstance(v, (int, float)):
+        return repr(v)
+    try:
+        float(v)
+        return str(v)
+    except ValueError:
+        return json.dumps(str(v), ensure_ascii=False)
+
+
+def injection_in_run(sha):
+    """True / False: the engine run's log (<run>.log next to the input) names the same injection results (by the sha256
+    prefix it logs); None when there is no log to check (e.g. in the WDL, where only the parquet is localized)."""
+    log_file = run_file(args.input, f"{args.input.stem}.log")
+    if log_file is None:
+        return None
+    with open(log_file, errors='replace') as fh:
+        for line in fh:
+            m = re.search(r"Reference injection: pinned snapshot .*?sha256 ([0-9a-f]+)", line)
+            if m:
+                return bool(sha) and sha.startswith(m.group(1))
+    return None
+
+
+inj = refs_lock.read_lock().get('injection', {})
+inj_settings = refs_lock.parse_settings(inj.get('settings', ''))
+inj_match = injection_in_run(inj.get('sha256', ''))
+if inj_match is False:
+    print(f"WARNING: the refs lock's injection results (sha256 {inj.get('sha256', '')[:12]}) are not the ones the engine "
+          f"run logged: the injection settings in upstreamSettings{sfx}.yaml may not be this run's")
+m = args.min_subjects
+lines = [
+    "# Written by kanta.report.summaries (kanta_lab_preprocessing): the settings behind the summary tables of this folder.",
+    f"source_run: {yaml_value(args.input.stem)}  # the engine run they were built from",
+    f"n_subjects_summary_threshold: {m}  # a row (summaryReference: a side) is published only with more than {m} people",
+    f"n_subjects_values_threshold: {10 * (m + 1)}  # summaryValues: only test x unit with n_subjects // 10 > {m}",
+    f"reference_min_limit_share: {yaml_value(args.min_limit_share)}  # summaryReference: a limit's mean only when the "
+    "limit is on at least this share of the bin's records with a limit",
+    f"reference_adult_age: {yaml_value(args.adult_age)}  # summaryReference: Adult from this age, Minor below",
+    "reference_statistic: median  # summaryReference: per side, the median limit over the side's records",
+    "reference_rounding: \"2 decimals; below 0.1, 2 significant digits\"  # summaryReference medians",
+    "masked_tables: [summaryOutcomes, summaryReference]  # secondary suppression against back-calculation from summaryTest "
+    "(summaryReference: each side on its own)",
+    f"n_records_unit_injection_threshold: {yaml_value(inj_settings.get('min_count'))}  # unit injection: no-unit records "
+    "a TEST_NAME needs to enter it (kanta_lab_injection --min-count)",
+    "injection:  # the unit-injection results the engine used (refs lock, src/kanta/refs/refs.lock.tsv)",
+    f"  source: {yaml_value(inj.get('source'))}",
+    f"  commit: {yaml_value(inj.get('commit'))}",
+    f"  results_sha256: {yaml_value(inj.get('sha256'))}",
+    f"  fetched: {yaml_value(inj.get('fetched'))}",
+    f"  matches_engine_run_log: {yaml_value(inj_match)}  # null: no engine log next to the input to check against",
+    "  settings:" + ("" if inj_settings else " {}"),
+    *(f"    {k}: {yaml_value(v)}" for k, v in inj_settings.items()),
+]
+settings_file = args.out / f"upstreamSettings{sfx}.yaml"
+settings_file.write_text("\n".join(lines) + "\n")
+print(f"  {settings_file.name:30s} injection commit {inj.get('commit', '')[:12] or '-'}, "
+      f"min_count {inj_settings.get('min_count', '-')}, matches the run's log: {inj_match}")
+
+# --- Privacy check, independent of the masking above (kanta.report.summaries_check): fail rather than leave tables
+# that break the rules
+con.close()
+problems = summaries_check.check(args.input, args.out, args.out_cache, args.min_subjects, args.adult_age, args.test,
+                                 args.test_every, memory_limit=args.memory_limit, threads=args.threads, log=log)
+if problems:
+    raise SystemExit(f"Privacy check failed ({problems} problem(s)): the tables in {args.out} must not be exported")
 log("Done")

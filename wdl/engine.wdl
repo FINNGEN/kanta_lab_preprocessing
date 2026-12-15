@@ -145,6 +145,7 @@ workflow engine {
     File summary_values = summaries.values
     File summary_outcomes = summaries.outcomes
     File summary_reference = summaries.reference
+    File summary_settings = summaries.settings
   }
 }
 
@@ -380,8 +381,10 @@ task summaries {
 
   command <<<
     set -euxo pipefail
-    # Per test name x unit: counts, unit and value sources, value deciles, outcomes, mean reference limits per sex x
-    # age (summaryReference, now with the limits filled from text). Needs the main output (post-injection unit).
+    # Per test name x unit: counts, unit and value sources, value deciles, outcomes, median reference limits per side,
+    # sex and age (summaryReference, with the limits filled from text), and upstreamSettings.yaml. Needs the main
+    # output (post-injection unit). Ends with an independent privacy check (kanta.report.summaries_check) and fails
+    # when it finds a problem.
     python3 -m kanta.report.summaries --input ~{engine_parquet} --out . --out-cache cache
   >>>
 
@@ -392,13 +395,14 @@ task summaries {
     File values = "summaryValues.tsv"
     File outcomes = "summaryOutcomes.tsv"
     File reference = "summaryReference.tsv"
+    File settings = "upstreamSettings.yaml"
   }
 
   runtime {
     docker: docker
     cpu: 8
     memory: "32 GB"
-    disks: "local-disk ~{ceil(size(engine_parquet, 'GB') * 2) + 20} HDD"
+    disks: "local-disk ~{ceil(size(engine_parquet, 'GB') * 2) + 40} HDD"
   }
 }
 

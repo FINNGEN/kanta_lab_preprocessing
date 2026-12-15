@@ -316,10 +316,17 @@ def build(args):
     for k, g in s['Outcomes'].groupby(key, sort=False):
         outcomes[k] = (g['TEST_OUTCOME'].to_numpy(), g['n_TEST_OUTCOME'].astype(float).to_numpy())
     refs = {}
+    # summaryReference: per-side medians and counts (REFERENCE_RANGE_<SIDE>_MEDIAN, n_records_<side>), or the older
+    # means with one n_records per bin
+    stat = 'MEDIAN' if 'REFERENCE_RANGE_LOW_MEDIAN' in s['Reference'].columns else 'MEAN'
     for k, g in s['Reference'].groupby(key, sort=False):
-        w = dict(zip(g['DEMOGRAPHICS_BIN'], g['n_records'].astype(float)))
+        if 'n_records' in g:
+            recs = g['n_records'].astype(float)
+        else:
+            recs = g[['n_records_low', 'n_records_high']].apply(pd.to_numeric, errors='coerce').max(axis=1).fillna(0.0)
+        w = dict(zip(g['DEMOGRAPHICS_BIN'], recs))
         lim = {b: (float(lo or 'nan'), float(hi or 'nan'))
-               for b, lo, hi in zip(g['DEMOGRAPHICS_BIN'], g['REFERENCE_RANGE_LOW_MEAN'], g['REFERENCE_RANGE_HIGH_MEAN'])}
+               for b, lo, hi in zip(g['DEMOGRAPHICS_BIN'], g[f'REFERENCE_RANGE_LOW_{stat}'], g[f'REFERENCE_RANGE_HIGH_{stat}'])}
         refs[k] = (np.array([w.get(b, 0.0) for b in BINS]), lim)
     sampler = Sampler(s)
     old_spellings = unit_map.groupby('MEASUREMENT_UNIT')['OLD_UNIT'].apply(list).to_dict()
