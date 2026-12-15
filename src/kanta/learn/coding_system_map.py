@@ -1,9 +1,10 @@
 """Map each CODING_SYSTEM OID of an engine output to its organisation and region, via THL's sote register.
 
-Step 1, counts (cached): the distinct CODING_SYSTEM values of the engine output with their row counts and the
-engine's own organisation name (CODING_SYSTEM_MAP), keeping values with more than --min-count rows, are written to
-<out>/coding_system_counts.tsv (columns CODING_SYSTEM, CODING_SYSTEM_MAP, CNT). When that file exists the engine
-output isn't read again (--force recounts).
+Step 1, counts (one duckdb pass over the engine output, nothing cached): the distinct CODING_SYSTEM values with their
+row counts and the engine's own organisation name (CODING_SYSTEM_MAP). Only coding systems seen in at least
+kanta.privacy.MIN_N distinct people (FINNGENID) are kept: the table is committed, so each row it lists covers enough
+people. People are counted in two stages (coding system x person first), with no per-group distinct state. A dropped
+OID is still named by the engine when another OID of its organisation is listed (the organisation code fallback).
 
 Step 2, mapping, per coding system, in this order:
   1. not_org        NA and THL's national code lists (1.2.246.537.6.*): no organisation.
@@ -29,19 +30,20 @@ multi_region_lab / not_public / no_municipality, or the lookup outcome when unre
 Writes <out>/coding_system_map.tsv, one row per coding system; copied to src/kanta/engine/data/coding_system_map.tsv,
 it is the table kanta.engine maps CODING_SYSTEM with (to CODING_SYSTEM_MAP and CODING_SYSTEM_MAAKUNTA):
     CODING_SYSTEM  engine_org  code  how  sote_id  org_name  unit_name  sector  municipality  maakunta  hva
-    region_reason
-engine_org is the name the engine output being counted gave (CODING_SYSTEM_MAP), kept for comparison. The table holds
-no counts (it is committed to the repo): the rows are in descending row count, and the engine names an unlisted OID
-after its organisation code's first row. The counts stay in coding_system_counts.tsv, on the data side.
+    region_reason  people
+engine_org is the name the engine output being counted gave (CODING_SYSTEM_MAP), kept for comparison. people: the
+distinct people seen with the coding system (>= kanta.privacy.MIN_N, so `python -m kanta.privacy scan` checks the
+committed table); no row counts, which would add up to totals. The rows are in descending row count, and the engine
+names an unlisted OID after its organisation code's first row. Row counts are only printed in the log summary.
 
-    python -m kanta.learn.coding_system_map --input <engine_output>.parquet [--out DIR] [--min-count 5] [--force]
+    python -m kanta.learn.coding_system_map --input <engine_output>.parquet [--out DIR]
 """
 import argparse, csv, gzip, re
 from collections import defaultdict
 from pathlib import Path
-from kanta import config
+from kanta import config, privacy
 from kanta.refs import lock as refs_lock
-from kanta.runs import latest_engine_output
+from kanta.runs import default_threads, duckdb_connect, latest_engine_output, memory_limit
 
 SOTE = config.SOTE_REGISTER_FILE  # THL sote organisation register (';'-delimited, ISO-8859-1)
 MUNI_REGION = config.MUNICIPALITY_TO_REGION_FILE
@@ -65,28 +67,24 @@ MANUAL_ORGS = {
     '6538773': ('Pihlajalinna Etelä-Savo Oy', '2', None),
     '26771567': ('Negen Oy', '2', None),
 }
-COUNT_COLS = ['CODING_SYSTEM', 'CODING_SYSTEM_MAP', 'CNT']
-# no CNT: the table is committed, so it carries no counts from the data (only their order, most frequent first)
+# no CNT: row counts add up to totals published elsewhere, so the committed table has only their order (most frequent
+# first) and the people per coding system (>= privacy.MIN_N: the privacy scan checks it)
 OUT_COLS = ['CODING_SYSTEM', 'engine_org', 'code', 'how', 'sote_id', 'org_name', 'unit_name', 'sector',
-            'municipality', 'maakunta', 'hva', 'region_reason']
+            'municipality', 'maakunta', 'hva', 'region_reason', 'people']
 
 ENGINE_DIR = config.ENGINE_RUNS_DIR
 
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 ap.add_argument('--input', type=Path, default=latest_engine_output(),
-                help="Engine output parquet (CODING_SYSTEM or CODING_SYSTEM_OID column; only read when the counts cache "
-                     f"is missing or with --force) (default: the most recent run in {ENGINE_DIR}, now %(default)s)")
-ap.add_argument('--min-count', type=int, default=5, help="Keep coding systems with more than this many rows (default: 5)")
+                help="Engine output parquet (FINNGENID and a CODING_SYSTEM or CODING_SYSTEM_OID column) "
+                     f"(default: the most recent run in {ENGINE_DIR}, now %(default)s)")
 ap.add_argument('--out', type=Path, default=Path('.'),
-                help="Output directory: the counts cache coding_system_counts.tsv and coding_system_map.tsv go there "
-                     "(default: current directory)")
-ap.add_argument('--force', action='store_true', help="Recount from --input even if the counts cache exists")
+                help="Output directory for coding_system_map.tsv (default: current directory)")
 args = ap.parse_args()
 # the register and municipality tables are pinned snapshots (kanta.refs): stop if one doesn't match its lock
 refs_lock.verify(("sote", "municipality_to_region", "municipality_history"))
 args.out.mkdir(parents=True, exist_ok=True)
-counts_file = args.out / 'coding_system_counts.tsv'
 map_file = args.out / 'coding_system_map.tsv'
 
 
@@ -106,37 +104,39 @@ def norm_code(code):
     return code.lstrip('0')
 
 
-# --- Step 1: coding system counts, cached
-if args.force or not counts_file.exists():
-    if args.input is None:
-        raise SystemExit(f"{counts_file} not found and no engine output in {ENGINE_DIR}: pass --input <engine_output>.parquet")
-    print(f"Counting coding systems in {args.input}")
-    import duckdb
-    con = duckdb.connect()
-    P = f"read_parquet('{args.input}')"
-    cols = set(con.sql(f"select * from {P} limit 0").columns)
-    cs_col = next((c for c in ('CODING_SYSTEM', 'CODING_SYSTEM_OID') if c in cols), None)
-    if cs_col is None:
-        raise SystemExit(f"{args.input}: no CODING_SYSTEM / CODING_SYSTEM_OID column")
-    org_col = next((c for c in ('CODING_SYSTEM_MAP', 'CODING_SYSTEM_ORG') if c in cols), None)
-    org_expr = f'coalesce("{org_col}", \'NA\')' if org_col else "'NA'"
-    counts = con.sql(f"""select coalesce("{cs_col}", 'NA') cs, {org_expr} org, count(*)::bigint n from {P}
-                         group by all having count(*) > {args.min_count} order by n desc, cs""").fetchall()
-    with open(counts_file, 'w', encoding='utf-8', newline='') as f:
-        w = csv.writer(f, delimiter='\t', lineterminator='\n')
-        w.writerow(COUNT_COLS)
-        w.writerows(counts)
-    print(f"Wrote {counts_file}: {len(counts):,} (coding system, engine org) pairs with > {args.min_count} rows")
-else:
-    with open(counts_file, encoding='utf-8') as f:
-        counts = [(r['CODING_SYSTEM'], r.get('CODING_SYSTEM_MAP') or 'NA', int(r['CNT']))
-                  for r in csv.DictReader(f, delimiter='\t')]
-    counts = [c for c in counts if c[2] > args.min_count]
-    print(f"Loaded {counts_file} (--force to recount): {len(counts):,} pairs with > {args.min_count} rows")
+# --- Step 1: coding system counts, gated on people
+if args.input is None:
+    raise SystemExit(f"no engine output in {ENGINE_DIR}: pass --input <engine_output>.parquet")
+print(f"Counting coding systems in {args.input}")
+# about half the RAM and <= 8 threads (the data VM has 16 GB); the group-by spills to duckdb's default spill folder
+con = duckdb_connect(memory_limit(), default_threads())
+P = f"read_parquet('{args.input}')"
+cols = set(con.sql(f"select * from {P} limit 0").columns)
+cs_col = next((c for c in ('CODING_SYSTEM', 'CODING_SYSTEM_OID') if c in cols), None)
+if cs_col is None:
+    raise SystemExit(f"{args.input}: no CODING_SYSTEM / CODING_SYSTEM_OID column")
+if 'FINNGENID' not in cols:
+    raise SystemExit(f"{args.input}: no FINNGENID column (needed to count people per coding system)")
+org_col = next((c for c in ('CODING_SYSTEM_MAP', 'CODING_SYSTEM_ORG') if c in cols), None)
+org_expr = f'coalesce("{org_col}", \'NA\')' if org_col else "'NA'"
+# one row per coding system x engine name x person (a plain group-by that spills), then people per coding system
+# (rows without a person count as nobody)
+rows = con.sql(f"""
+    with d as (select coalesce("{cs_col}", 'NA') cs, {org_expr} org, FINNGENID f, count(*)::bigint n
+               from {P} group by all),
+         c as (select cs, org, sum(n)::bigint n from d group by all),
+         p as (select cs, count(f) people from (select distinct cs, f from d) group by cs)
+    select c.cs, c.org, c.n, p.people from c join p using (cs) order by c.n desc, c.cs, c.org""").fetchall()
+n_cs = len({r[0] for r in rows})
+counts = [c for c in rows if c[3] >= privacy.MIN_N]
+n_kept = len({c[0] for c in counts})
+print(f"{n_cs:,} coding systems; {n_kept:,} seen in >= {privacy.MIN_N} people are kept, {n_cs - n_kept:,} dropped")
 
 # one row per coding system: rows summed, the engine's name with the most rows kept
 per_cs = defaultdict(lambda: [0, None, 0])
-for cs, org, n in counts:
+people = {}
+for cs, org, n, k in counts:
+    people[cs] = k
     p = per_cs[cs]
     p[0] += n
     if n > p[2]:
@@ -230,7 +230,7 @@ out = []
 for cs, (n, engine_org, _) in sorted(per_cs.items(), key=lambda kv: (-kv[1][0], kv[0])):
     code, how, hit = resolve(cs)
     row = dict.fromkeys(OUT_COLS)  # CNT is for the summary below only: OUT_COLS leaves it out of the table
-    row.update(CODING_SYSTEM=cs, CNT=n, engine_org=engine_org, code=code, how=how)
+    row.update(CODING_SYSTEM=cs, CNT=n, engine_org=engine_org, code=code, how=how, people=people[cs])
     if how == 'manual':
         name, sector, mk = hit
         row.update(org_name=name, sector=sector)

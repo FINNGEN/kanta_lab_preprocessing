@@ -17,7 +17,7 @@ need passing to compare against other versions.
 
 Usage
 -----
-  python -m kanta.learn.posneg <engine_output>.parquet
+  python -m kanta.learn.posneg [<engine_output>.parquet]   (default: the latest run's main output)
 """
 import argparse
 import os
@@ -29,8 +29,9 @@ import polars as pl
 # Constants
 DEFAULT_TEST_LINES = 1_000_000
 
-from kanta import config
+from kanta import config, privacy
 from kanta.engine import reference_data
+from kanta.runs import latest_engine_output
 
 # The engine's own reference tables.
 DEFAULT_PN_ORIG = config.POSNEG_MAP_FILE
@@ -192,7 +193,7 @@ def process_data(input_file, map_file, pn_orig=None, plus_orig=None, test_lines=
     pl_cols = ['harmonization_omop::OMOP_ID', 'MEASUREMENT_FREE_TEXT', 'extracted::IS_POS', 'DESC', 'COUNT', 'ratio_COUNT', 'Npeople', 'ratio_Npeople', 'NOTES']
 
     pn_res = aggregate(lf, pl.col("text").str.contains("(?i)pos|neg"), ["text", "pos"])
-    pn_res = pn_res[pn_res['Npeople'] >= 5].sort_values('COUNT', ascending=False)
+    pn_res = pn_res[pn_res['Npeople'] >= privacy.MIN_N].sort_values('COUNT', ascending=False)
     pn_res = pn_res.rename(columns={'text': 'MEASUREMENT_FREE_TEXT', 'pos': 'extracted::IS_POS'})
     pn_res = apply_reconciliation(pn_res, pn_orig, ['MEASUREMENT_FREE_TEXT', 'extracted::IS_POS'])
 
@@ -201,7 +202,7 @@ def process_data(input_file, map_file, pn_orig=None, plus_orig=None, test_lines=
 
     plus_filter = pl.col("text").str.contains("+", literal=True) & (pl.col("omop") != "-1")
     pl_res = aggregate(lf, plus_filter, ["omop", "text", "pos"])
-    pl_res = pl_res[pl_res['Npeople'] >= 5].sort_values('COUNT', ascending=False)
+    pl_res = pl_res[pl_res['Npeople'] >= privacy.MIN_N].sort_values('COUNT', ascending=False)
     pl_res = pl_res.rename(columns={
         'omop': 'harmonization_omop::OMOP_ID',
         'text': 'MEASUREMENT_FREE_TEXT',
@@ -219,7 +220,9 @@ def process_data(input_file, map_file, pn_orig=None, plus_orig=None, test_lines=
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("input", help="Engine main output parquet (needs MEASUREMENT_FREE_TEXT)")
+    parser.add_argument("input", nargs="?", default=latest_engine_output(),
+                        help="Engine main output parquet (needs MEASUREMENT_FREE_TEXT) (default: the latest run's, "
+                             "now %(default)s)")
     parser.add_argument("--map", default=None,
                         help="harmonisationTable.tsv for OMOP concept names (default: the engine's harmonisation table)")
     parser.add_argument("--pn_orig", default=DEFAULT_PN_ORIG,
@@ -228,4 +231,6 @@ if __name__ == "__main__":
                         help="Existing plus table to compare against (default: %(default)s)")
     parser.add_argument("--test", nargs='?', const=DEFAULT_TEST_LINES, type=int)
     args = parser.parse_args()
+    if args.input is None:
+        sys.exit("no engine run found: pass the engine main output parquet")
     process_data(args.input, args.map, args.pn_orig, args.plus_orig, args.test)

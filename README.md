@@ -35,6 +35,9 @@ kpy -m kanta.report.summaries ...      # any kanta.<package>.<module> (see Repos
 kpy -m kanta.qc_portal run ...
 kpy scripts/<dev|analysis>/<folder>/<script>.py ...
 ```
+Scripts find the data under `/mnt/disks/data/kanta` (engine runs in `engine/`, the latest run being the default input).
+If your data is elsewhere, set `KANTA_DATA_ROOT` in your shell (e.g. `export KANTA_DATA_ROOT=/your/data/kanta` in
+`~/.bashrc`); nothing in the repository needs to change.
 
 ## Repository layout
 

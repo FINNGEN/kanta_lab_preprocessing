@@ -7,7 +7,17 @@ import numpy as np
 import duckdb
 from tqdm import tqdm
 
+from kanta import privacy
+from kanta.runs import latest_engine_output
 from kanta.engine import reference_data
+
+# Privacy (the table is committed): a concept is kept only when its rows cover >= privacy.MIN_N people, and a limit
+# only when >= privacy.MIN_N people have values at or beyond it (counted during the walk, every row included, labelled
+# or not); a limit that fails becomes BELOW (no limit: -inf / inf in the table). The table carries those people counts
+# (people, low_people, high_people) so that `python -m kanta.privacy scan` checks them too. pid: a person hash, -1 for
+# rows without a person (they count as nobody).
+BELOW = privacy.BELOW
+
 
 def get_high_low_percentiles(df, percentile=5):
     high_keys, low_keys = ['H', 'HH'], ['L', 'LL']
@@ -18,9 +28,14 @@ def get_high_low_percentiles(df, percentile=5):
     return str(lp), str(hp)
 
 def return_bound_vectorized(df_sorted, t_hold, n_lines, num_keys, den_keys):
+    """(limit, people): the limit as a string ("NA" none found, "<v>*" walk never settled, BELOW too few people at or
+    beyond it) and the people at or beyond it (None when there is no limit). Rows tied with the limit further along
+    the walk are not counted: the count can only be lower than the true one."""
     subset = df_sorted.head(n_lines)
-    if subset.empty: return "NA"
+    if subset.empty: return "NA", None
     vals, abnorm = subset['value'].values, subset['abnorm'].values
+    pid = subset['pid'].to_numpy()
+    people = np.cumsum(~subset['pid'].duplicated().to_numpy() & (pid >= 0))  # distinct people so far, at each row
     is_num = np.isin(abnorm, num_keys)
     is_den = np.isin(abnorm, den_keys)
     run_num = np.cumsum(is_num)
@@ -30,18 +45,24 @@ def return_bound_vectorized(df_sorted, t_hold, n_lines, num_keys, den_keys):
     bad_indices = np.where((ratios > t_hold) & meaningful_mask)[0]
     meaningful_indices = np.where(meaningful_mask)[0]
     
-    is_valid, res_val = False, "NA"
+    is_valid, res_val, at = False, "NA", None
     if meaningful_indices.size > 0:
         is_valid = (ratios[meaningful_indices[-1]] <= t_hold)
-        if bad_indices.size > 0: res_val = vals[bad_indices[-1]]
-
-    return str(res_val) if is_valid else f"{vals[-1]}*"
+        if bad_indices.size > 0: res_val, at = vals[bad_indices[-1]], bad_indices[-1]
+    if not is_valid:
+        res_val, at = f"{vals[-1]}*", len(vals) - 1
+    if at is None:
+        return "NA", None
+    k = int(people[at])
+    return (str(res_val), k) if k >= privacy.MIN_N else (BELOW, None)
 
 def process_group(omop_id, group, args):
     group['abnorm'] = group['abnorm'].fillna('NA')
     total_count = len(group)
     
-    if total_count < args.min_count and not args.test: return None
+    # the first query keeps only concepts with >= --min-count people; checked again here (the concept is not listed)
+    people = group.loc[group['pid'] >= 0, 'pid'].nunique()
+    if people < max(args.min_count, privacy.MIN_N): return None
 
     n_walk = int(total_count * args.max_walk)
     l_keys, l_den = ['A', 'AA', 'L', 'LL'], ['A', 'AA', 'L', 'LL', 'N', 'H', 'HH']
@@ -50,13 +71,14 @@ def process_group(omop_id, group, args):
     l_sort = group.sort_values(['value', 'abnorm'], ascending=[True, True])
     h_sort = group.sort_values(['value', 'abnorm'], ascending=[False, True])
     
-    low_ests = {t: return_bound_vectorized(l_sort, t, n_walk, l_keys, l_den) for t in args.thresholds}
-    high_ests = {t: return_bound_vectorized(h_sort, t, n_walk, h_keys, h_den) for t in args.thresholds}
+    low = {t: return_bound_vectorized(l_sort, t, n_walk, l_keys, l_den) for t in args.thresholds}
+    high = {t: return_bound_vectorized(h_sort, t, n_walk, h_keys, h_den) for t in args.thresholds}
     lp, hp = get_high_low_percentiles(group, args.percentile)
-    
+
     return {
-        'ID': str(omop_id), 'ENTRIES': total_count, 
-        'LOW_EST': low_ests, 'HIGH_EST': high_ests, 
+        'ID': str(omop_id), 'ENTRIES': total_count, 'PEOPLE': people,
+        'LOW_EST': {t: v for t, (v, _) in low.items()}, 'HIGH_EST': {t: v for t, (v, _) in high.items()},
+        'LOW_PEOPLE': {t: k for t, (_, k) in low.items()}, 'HIGH_PEOPLE': {t: k for t, (_, k) in high.items()},
         'LOW_P': lp, 'HIGH_P': hp, 'COUNTS': group['abnorm'].value_counts().to_dict()
     }
 
@@ -101,21 +123,30 @@ def main(args):
     con.execute(f"SET temp_directory='{temp_dir}'")
     
     # Only rows that didn't fail QC (QC_PASS: 0 failed, 1 passed, 2 unchecked)
-    print(f"Scanning Parquet to identify IDs with at least {args.min_count} entries (QC_PASS > 0)...")
+    if args.parquet_file is None:
+        raise SystemExit("no engine run found: pass --parquet_file <run>_RELEASE.parquet")
+    if args.min_count < privacy.MIN_N:
+        raise SystemExit(f"--min-count must be >= {privacy.MIN_N} (people: the table is committed)")
+    print(f"Scanning {args.parquet_file} for IDs seen in at least {args.min_count} people (QC_PASS > 0)...")
     
     t_filt = f"AND OMOP_CONCEPT_ID IN (3008486, 3009201, 3027238, 3032333, 3023199, 3020460, 3018572)" if args.test else ""
     
-    # Get IDs WITH their row counts for dynamic batching
+    # IDs seen in >= --min-count people, with their row counts for dynamic batching. People in two stages (one row per
+    # ID x person first, a plain group-by that spills; rows without a person count as nobody): no per-group distinct.
     count_query = f"""
-        SELECT CAST(OMOP_CONCEPT_ID AS INTEGER) as omop_id, COUNT(*) as row_count
-        FROM read_parquet('{args.parquet_file}')
-        WHERE OMOP_CONCEPT_ID IS NOT NULL
-          AND MEASUREMENT_VALUE_HARMONIZED IS NOT NULL
-          AND QC_PASS > 0
-          {t_filt}
-        GROUP BY OMOP_CONCEPT_ID
-        HAVING COUNT(*) >= {args.min_count}
-        ORDER BY OMOP_CONCEPT_ID
+        WITH d AS (
+            SELECT OMOP_CONCEPT_ID AS c, FINNGENID AS f, COUNT(*) AS n
+            FROM read_parquet('{args.parquet_file}')
+            WHERE OMOP_CONCEPT_ID IS NOT NULL
+              AND MEASUREMENT_VALUE_HARMONIZED IS NOT NULL
+              AND QC_PASS > 0
+              {t_filt}
+            GROUP BY ALL)
+        SELECT CAST(c AS INTEGER) as omop_id, SUM(n)::BIGINT as row_count
+        FROM d
+        GROUP BY c
+        HAVING COUNT(f) >= {args.min_count}
+        ORDER BY c
     """
     
     all_ids_with_counts = con.execute(count_query).fetchall()
@@ -125,7 +156,7 @@ def main(args):
         print("No IDs found matching the criteria. Exiting.")
         return
 
-    print(f"Found {num_ids} IDs to process (meeting min_count={args.min_count}).")
+    print(f"Found {num_ids} IDs seen in >= {args.min_count} people to process.")
     
     # Dynamic batching: group IDs until total row count threshold
     max_rows_per_batch = args.batch_size * 1_000_000  # Convert M to rows
@@ -149,6 +180,7 @@ def main(args):
     print(f"Created {len(batches)} dynamic batches")
     
     results = []
+    dropped = 0  # concepts under --min-count people (none: the first query keeps only those with enough)
     
     for batch_idx, batch_ids in tqdm(enumerate(batches), desc="Processing ID batches", total=len(batches), unit="batch"):
         id_list = ','.join(map(str, batch_ids))
@@ -158,7 +190,8 @@ def main(args):
             SELECT 
                 CAST(OMOP_CONCEPT_ID AS INTEGER) as omop_id,
                 CAST(MEASUREMENT_VALUE_HARMONIZED AS DOUBLE) as value,
-                CAST(TEST_OUTCOME AS VARCHAR) as abnorm
+                CAST(TEST_OUTCOME AS VARCHAR) as abnorm,
+                CASE WHEN FINNGENID IS NULL THEN -1 ELSE (hash(FINNGENID) >> 1)::BIGINT END as pid
             FROM read_parquet('{args.parquet_file}')
             WHERE OMOP_CONCEPT_ID IN ({id_list})
               AND MEASUREMENT_VALUE_HARMONIZED IS NOT NULL
@@ -173,6 +206,9 @@ def main(args):
             res = process_group(omop_id, group.drop(columns=['omop_id']), args)
             if res:
                 results.append(res)
+            else:
+                dropped += 1
+    print(f"{len(results):,} concepts kept, {dropped:,} dropped by the people check in the walk (expected 0)")
     
     # Most-measured OMOP IDs first (ties by numeric ID), so `head` shows the most relevant ones
     results.sort(key=lambda r: (-r['ENTRIES'], int(r['ID'])))
@@ -195,18 +231,18 @@ def main(args):
             # Add LOWER estimates for each threshold
             for t in sorted(args.thresholds):
                 val = r['LOW_EST'][t]
-                # Convert NA to "NA", remove asterisks
-                if val == "NA":
-                    row_data.append("NA")
+                # NA / BELOW as they are, remove asterisks
+                if val in ("NA", BELOW):
+                    row_data.append(val)
                 else:
                     row_data.append(str(float(val.replace('*', ''))))
             
             # Add UPPER estimates for each threshold
             for t in sorted(args.thresholds):
                 val = r['HIGH_EST'][t]
-                # Convert NA to "NA", remove asterisks
-                if val == "NA":
-                    row_data.append("NA")
+                # NA / BELOW as they are, remove asterisks
+                if val in ("NA", BELOW):
+                    row_data.append(val)
                 else:
                     row_data.append(str(float(val.replace('*', ''))))
             
@@ -225,43 +261,42 @@ def main(args):
             f.write('\t'.join(row_data) + '\n')
     
     # --- SAVE SIMPLIFIED TSV (--ab_table) ---
+    # people: the concept's; low_people / high_people: at or beyond the limit (empty when there is no limit). All
+    # >= privacy.MIN_N, so `python -m kanta.privacy scan` can check the committed table.
+    n_below = {'low': 0, 'high': 0}
     with open(args.ab_table, 'wt') as f:
-        # Write header
-        f.write('\t'.join(['ID', 'LOW_LIMIT', 'HIGH_LIMIT', 'LOW_PROBLEM', 'HIGH_PROBLEM', 'NAME']) + '\n')
+        f.write('\t'.join(['ID', 'LOW_LIMIT', 'HIGH_LIMIT', 'LOW_PROBLEM', 'HIGH_PROBLEM',
+                           'people', 'low_people', 'high_people', 'NAME']) + '\n')
         
         for r in results:
             entries = r['ENTRIES']
+            # Select threshold based on entry count: the highest (.99) above 100k entries, else .95
+            selected_threshold = max(args.thresholds) if entries > 100000 else 0.95
+
+            def pick(est, ppl):
+                """(limit, people) at the selected threshold; for smaller datasets .99 when .95 is problematic and
+                .99 is not (a .99 under the people threshold is taken like a .99 "NA": no limit on that side)."""
+                v, k = est[selected_threshold], ppl[selected_threshold]
+                if entries <= 100000 and '*' in v:
+                    t2 = max(args.thresholds)
+                    v2 = est.get(t2, v)
+                    if '*' not in v2:
+                        v, k = v2, ppl.get(t2)
+                return v, k
+
+            sides = {}
+            for side, inf in (('low', -np.inf), ('high', np.inf)):
+                v, k = pick(r[f'{side.upper()}_EST'], r[f'{side.upper()}_PEOPLE'])
+                n_below[side] += v == BELOW
+                none = v in ("NA", BELOW)  # no limit: +/- inf
+                sides[side] = (inf if none else float(v.replace('*', '')), 1 if '*' in v else 0, '' if none else k)
+            (low_res, low_problem, low_k), (high_res, high_problem, high_k) = sides['low'], sides['high']
             
-            # Select threshold based on entry count
-            if entries > 100000:
-                selected_threshold = max(args.thresholds)  # Use highest (.99)
-            else:
-                selected_threshold = 0.95  # Use .95 as starter
-            
-            # Get the estimates for selected threshold
-            low_col = r['LOW_EST'][selected_threshold]
-            high_col = r['HIGH_EST'][selected_threshold]
-            
-            # For smaller datasets, try .99 if .95 is problematic
-            if entries <= 100000:
-                if '*' in low_col:
-                    new_low = r['LOW_EST'].get(max(args.thresholds), low_col)
-                    low_col = new_low if '*' not in new_low else low_col
-                if '*' in high_col:
-                    new_high = r['HIGH_EST'].get(max(args.thresholds), high_col)
-                    high_col = new_high if '*' not in new_high else high_col
-            
-            # Check if problematic (has asterisk)
-            low_problem = 1 if '*' in low_col else 0
-            high_problem = 1 if '*' in high_col else 0
-            
-            # Map NAs to +/- inf and remove asterisks
-            low_res = -np.inf if low_col == "NA" else float(low_col.replace('*', ''))
-            high_res = np.inf if high_col == "NA" else float(high_col.replace('*', ''))
-            
-            # Write results
-            row = [r['ID'], low_res, high_res, low_problem, high_problem, omop_names.get(r['ID'], 'NA')]
+            row = [r['ID'], low_res, high_res, low_problem, high_problem, r['PEOPLE'], low_k, high_k,
+                   omop_names.get(r['ID'], 'NA')]
             f.write('\t'.join(map(str, row)) + '\n')
+    print(f"Limits set to none (fewer than {privacy.MIN_N} people at or beyond them): "
+          f"{n_below['low']:,} low, {n_below['high']:,} high")
             
     print(f"\nDone. {len(results)} IDs processed.")
     print(f"Simplified results saved to {args.ab_table}.")
@@ -269,13 +304,15 @@ def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Estimate abnormality bounds from medical measurement data")
-    parser.add_argument('--parquet_file', required=True, help="Path to input Parquet file")
+    parser.add_argument('--parquet_file', default=latest_engine_output(suffix="_RELEASE"),
+                        help="Engine release parquet (OMOP_CONCEPT_ID, MEASUREMENT_VALUE_HARMONIZED, TEST_OUTCOME, "
+                             "QC_PASS, FINNGENID) (default: the latest run's, now %(default)s)")
     parser.add_argument('--ab_table', default="abnormality_estimation.table.tsv",
                         help="Filename for simplified results (default: abnormality_estimation.table.tsv)")
     parser.add_argument('--ab_ranges', default="abnormality_estimation.txt",
                         help="Filename for detailed results (default: abnormality_estimation.txt)")
-    parser.add_argument('--min-count', default=1, type=int, 
-                        help="Minimum number of entries per ID (default: 1)")
+    parser.add_argument('--min-count', default=privacy.MIN_N, type=int,
+                        help=f"Minimum number of people per ID, >= {privacy.MIN_N} (default: {privacy.MIN_N})")
     parser.add_argument('--percentile', default=5, type=int,
                         help="Percentile for bounds calculation (default: 5)")
     parser.add_argument('--max-walk', default=.5, type=float,

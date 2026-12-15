@@ -5,7 +5,7 @@ import json
 import pandas as pd
 import pytest
 
-from kanta import privacy
+from kanta import config, privacy
 
 # Committed files with a known finding, each waiting for a decision. strict: the test fails once the file is fixed,
 # so the entry is removed then.
@@ -87,3 +87,24 @@ def test_committed_file_passes_the_scan(path):
     """published/ and every data/ folder of the package: what is in the public repository."""
     found = privacy.scan_file(path)
     assert not found, "\n".join(found)
+
+
+# The tables the learners (kanta.learn) write for the engine: each must carry a people count on every row, so the scan
+# above checks that every row covers >= MIN_N people (a table without one would pass the scan with nothing checked).
+LEARNED = {"abnormality": config.AB_LIMITS_FILE, "coding_system_map": config.CODING_SYSTEM_MAP_FILE,
+           "posneg": config.POSNEG_MAP_FILE, "plusplus": config.PLUS_AB_MAP_FILE,
+           "ref_text_limits": config.REF_TEXT_LIMITS_FILE}
+# Committed before their learner counted people: strict, so the test fails once the table is regenerated and the
+# entry is removed then.
+NO_PEOPLE_YET: dict[str, str] = {}  # table name -> what to regenerate it with
+
+
+@pytest.mark.parametrize("name", [
+    pytest.param(n, marks=pytest.mark.xfail(reason=NO_PEOPLE_YET[n], strict=True)) if n in NO_PEOPLE_YET else n
+    for n in LEARNED])
+def test_learned_table_has_people_on_every_row(name):
+    df = pd.read_csv(LEARNED[name], sep="\t", dtype=str, keep_default_na=False, quoting=3)
+    cols = [c for c in df.columns if privacy.is_count_column(c) and "people" in c.lower()]
+    assert cols, f"{LEARNED[name].name}: no people count column"
+    per_row = pd.to_numeric(df[cols[0]], errors="coerce")
+    assert (per_row >= privacy.MIN_N).all(), f"{LEARNED[name].name}: column {cols[0]} not >= {privacy.MIN_N} on every row"

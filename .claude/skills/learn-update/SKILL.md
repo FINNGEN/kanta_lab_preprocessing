@@ -1,6 +1,6 @@
 ---
 name: learn-update
-description: Update a learned table in src/kanta/engine/data (abnormality, posneg, ref_text_limits, coding_system_map) from a real engine run. The learner runs on the data side and proposes a table; check it passes the privacy scan, show what changed, check the engine on synthetic data, and commit the table on its own.
+description: Update a learned table in src/kanta/engine/data (abnormality, posneg, ref_text_limits, coding_system_map) from a real engine run, or change a learner's code (src/kanta/learn). The learner runs on the data side and proposes a table; check it passes the privacy scan, show what changed, check the engine on synthetic data, and commit the table on its own. A learner code change is first run on synthetic data with privacy traps and scanned.
 argument-hint: <table or learner, e.g. coding_system_map>
 ---
 
@@ -8,6 +8,19 @@ argument-hint: <table or learner, e.g. coding_system_map>
 
 The learners (`src/kanta/learn/`, see its README) read a real engine run, so they run only in the data environment. They
 write a proposed table into an output folder and never into `engine/data/` themselves. A person commits it.
+
+## 0. When a learner's code changes
+Every change to a learner (`src/kanta/learn/*.py`), however small, before it is used on real data:
+1. Run it on synthetic data only: an engine run on the small synthetic set (`CLAUDE.local.md` says where), plus a
+   small parquet made up for the change with planted traps: groups of 2-4 people (one person with many rows, rows
+   without a FINNGENID, a tail of a few people at the edge of a distribution). Inputs and outputs go to the scratch
+   folder, never the repo.
+2. `python -m kanta.privacy scan <every output meant for the repo>`: no finding, and each trap must be gone from the
+   output (check by key, not only by the scan: the scan sees counts, not people behind a value).
+3. Each learned table carries a people count on every row (`tests/test_privacy_scan.py`,
+   `test_learned_table_has_people_on_every_row`): a learner that writes a new table adds one.
+4. `pytest -p no:cacheprovider tests/test_learn_*.py tests/test_privacy_scan.py`.
+Report the trap results, then go on with the steps below when a table is to be updated.
 
 ## 1. Which learner, which table
 Find the learner and its output in `src/kanta/learn/README.md`. Check that the latest engine run is the one to learn

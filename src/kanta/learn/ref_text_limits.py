@@ -100,8 +100,8 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from kanta import config
-from kanta.runs import RAM_GB
+from kanta import config, privacy
+from kanta.runs import RAM_GB, latest_engine_output
 from kanta.engine.reference_data import REF_TEXT_OK_STATUSES as OK, REF_TEXT_VERDICT as VERDICT, approve as approve_pairs, ref_key
 
 NUM = r'(?:\d+(?:\.\d+)?|\.\d+)'  # also .5
@@ -165,7 +165,7 @@ COLUMNS = {
 OPTIONAL = {'outcome'}  # left null when the input lacks it
 NULL = '\x1fnull\x1f'  # stands for a missing text/group in the key join (SQL '=' never matches null)
 CACHE_VERSION = 6  # bump when step 1's outputs change, so old caches are rebuilt
-FLOOR_N, FLOOR_PEOPLE = 20, 5  # step 1 keeps pairs above this floor; --min-n / --min-people filter in step 2
+FLOOR_N, FLOOR_PEOPLE = 20, privacy.MIN_N  # step 1 keeps pairs above this floor; --min-n / --min-people filter in step 2
 TEST_ROWS = 10_000_000
 V_PROBS = {'v_p05': .05, 'v_p25': .25, 'v_p50': .5, 'v_p75': .75, 'v_p95': .95}
 AGE_PROBS = {'age_p05': .05, 'age_p50': .5, 'age_p95': .95}
@@ -484,10 +484,11 @@ if __name__ == '__main__':
     D = config.DATA_ROOT / 'ref' / 'limits'
     CURATED = config.REF_TEXT_LIMITS_FILE  # the engine's copy
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--input', required=True, type=Path, help="Engine output (or release) parquet")
+    ap.add_argument('--input', type=Path, default=latest_engine_output(),
+                    help="Engine output (or release) parquet (default: the latest run's main output, now %(default)s)")
     ap.add_argument('--out', type=Path, default=D, help=f"Output directory for the table, LIMITS, LIMITS_FULL, UNDECIDED and REJECTED files (default: {D})")
     ap.add_argument('--min-n', type=int, default=1000, help=f"Drop pairs with fewer rows than this, >= {FLOOR_N} (default: 1000)")
-    ap.add_argument('--min-people', type=int, default=5, help=f"Drop pairs seen by fewer people than this, >= {FLOOR_PEOPLE} (default: 5)")
+    ap.add_argument('--min-people', type=int, default=FLOOR_PEOPLE, help=f"Drop pairs seen by fewer people than this, >= {FLOOR_PEOPLE} (default: {FLOOR_PEOPLE})")
     ap.add_argument('--curated', type=Path, default=CURATED,
                     help="A LIMITS file from an earlier run (possibly edited by hand) to reconcile with: manual columns carried over, "
                          f"NEW_ENTRY / PARSE_CHANGED / OVERRIDE_CHECK / NOT_SEEN marked (default: the current curated table, {CURATED.name})")
@@ -504,6 +505,8 @@ if __name__ == '__main__':
                     help=f"duckdb memory limit; it spills to --tmp beyond it (default: 50%% of RAM, here {int(RAM_GB * 0.5)}GB)")
     ap.add_argument('--threads', type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads; fewer threads lower peak memory (default: min(8, cores))")
     args = ap.parse_args()
+    if args.input is None:
+        raise SystemExit("no engine run found: pass --input <engine output>.parquet")
     if args.min_n < FLOOR_N or args.min_people < FLOOR_PEOPLE:
         raise SystemExit(f"--min-n must be >= {FLOOR_N} and --min-people >= {FLOOR_PEOPLE} (step 1 keeps only pairs above that floor)")
     if args.curated and not args.curated.exists():

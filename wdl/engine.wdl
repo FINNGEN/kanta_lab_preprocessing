@@ -125,7 +125,6 @@ workflow engine {
     File release_parquet = release.release_parquet
     File log = release.log
     File abnormality_table = abnormality.table
-    File abnormality_ranges = abnormality.ranges
     File pos_neg_summary = pos_tables.pos_neg_summary
     File pos_neg_summary_pasteable = pos_tables.pos_neg_summary_pasteable
     File plusplus_summary = pos_tables.plusplus_summary
@@ -136,7 +135,6 @@ workflow engine {
     File ref_text_undecided = extract_regions_limits.undecided
     File ref_text_rejected = extract_regions_limits.rejected
     File coding_system_map = extract_regions_limits.coding_system_map
-    File coding_system_counts = extract_regions_limits.coding_system_counts
     File service_provider_names = sp_names.names
     File metabolomics_biomarkers = release.metabolomics_biomarkers
     File metabolomics_risks = release.metabolomics_risks
@@ -209,11 +207,12 @@ task abnormality {
     # Per-OMOP_ID abnormality limits (engine's abnormality_estimation.table.tsv), estimated
     # from TEST_OUTCOME on QC_PASS > 0 rows. DuckDB spills to the working directory.
     python3 -m kanta.learn.abnormality --parquet_file ~{release_parquet}
+    # the table is committed: fail the task on any count under the privacy threshold (people, low_people, high_people)
+    python3 -m kanta.privacy scan abnormality_estimation.table.tsv
   >>>
 
   output {
     File table = "abnormality_estimation.table.tsv"
-    File ranges = "abnormality_estimation.txt"
   }
 
   runtime {
@@ -236,6 +235,8 @@ task pos_tables {
     # Free-text pos/neg and "+" summaries vs. the engine's negpos_mapping.tsv /
     # kanta_plusplus_abnormality.tsv. Needs the main output: _RELEASE has no free text.
     python3 -m kanta.learn.posneg ~{engine_parquet}
+    # the tables are curated into committed ones: fail the task on any count under the privacy threshold
+    python3 -m kanta.privacy scan pos_neg_summary.tsv pos_neg_summary_pasteable.tsv plusplus_summary.tsv plusplus_summary_pasteable.tsv
   >>>
 
   output {
@@ -265,9 +266,11 @@ task extract_regions_limits {
     # Rows per test name x reference text, the limits parsed from each text, and the value/sex/age checks.
     # Step 1 is one duckdb pass; its cache and spill files go to ./tmp on the local disk.
     python3 -m kanta.learn.ref_text_limits --input ~{engine_parquet} --out . --tmp tmp
-    # Coding systems with more than 5 rows -> organisation and maakunta, from THL's sote register (bundled in the
-    # image, kanta/refs/data): coding_system_counts.tsv (counts) and coding_system_map.tsv (the engine's table)
+    # Coding systems seen in >= 5 people -> organisation and maakunta, from THL's sote register (bundled in the
+    # image, kanta/refs/data): coding_system_map.tsv (the engine's table, no counts)
     python3 -m kanta.learn.coding_system_map --input ~{engine_parquet} --out .
+    # the tables to commit: fail the task on any count under the privacy threshold (LIMITS_FULL stays on the data side)
+    python3 -m kanta.privacy scan ref_text_table_LIMITS.tsv coding_system_map.tsv
   >>>
 
   output {
@@ -277,7 +280,6 @@ task extract_regions_limits {
     File undecided = "ref_text_table_UNDECIDED.tsv"
     File rejected = "ref_text_table_REJECTED.tsv"
     File coding_system_map = "coding_system_map.tsv"
-    File coding_system_counts = "coding_system_counts.tsv"
   }
 
   runtime {
