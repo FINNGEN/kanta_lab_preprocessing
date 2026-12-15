@@ -49,7 +49,7 @@ Pos/neg and `+` free-text tallies, to curate the engine's mapping tables.
 python -m kanta.learn.posneg [<engine_output>.parquet] [--test]
 ```
 
-Writes `pos_neg_summary.tsv` and `plusplus_summary.tsv`, plus `*_pasteable.tsv` versions that are safe to paste into Sheets:
+Writes `pos_neg_summary.tsv` and `plusplus_summary.tsv` (only tests with an OMOP concept: not `NA` or `0`), plus `*_pasteable.tsv` versions that are safe to paste into Sheets:
 
 ```
 MEASUREMENT_FREE_TEXT  extracted::IS_POS  COUNT  ratio_COUNT  Npeople  ratio_Npeople  NOTES

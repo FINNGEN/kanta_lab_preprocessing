@@ -4,7 +4,7 @@
 Reads the engine's main output parquet (not _RELEASE, which has no MEASUREMENT_FREE_TEXT) and
 writes, in the current directory:
   pos_neg_summary.tsv / pos_neg_summary_pasteable.tsv     free texts containing pos/neg
-  plusplus_summary.tsv / plusplus_summary_pasteable.tsv   free texts containing "+", per OMOP_ID
+  plusplus_summary.tsv / plusplus_summary_pasteable.tsv   free texts containing "+", per OMOP_ID (mapped tests only)
 each compared against the existing mapping table (ratio_COUNT/ratio_Npeople/NOTES, new entries
 flagged), so the results can be curated and dropped back in as negpos_mapping.tsv /
 kanta_plusplus_abnormality.tsv.
@@ -200,7 +200,8 @@ def process_data(input_file, map_file, pn_orig=None, plus_orig=None, test_lines=
     pn_res[pn_cols].to_csv("pos_neg_summary.tsv", sep='\t', index=False)
     pn_res[pn_cols].map(escape_sheets).to_csv("pos_neg_summary_pasteable.tsv", sep='\t', index=False)
 
-    plus_filter = pl.col("text").str.contains("+", literal=True) & (pl.col("omop") != "-1")
+    # only tests with a concept: the engine writes "NA" (unmapped) or "0" (matched, not approved); "-1" in older outputs
+    plus_filter = pl.col("text").str.contains("+", literal=True) & ~pl.col("omop").is_in(["NA", "0", "-1"])
     pl_res = aggregate(lf, plus_filter, ["omop", "text", "pos"])
     pl_res = pl_res[pl_res['Npeople'] >= privacy.MIN_N].sort_values('COUNT', ascending=False)
     pl_res = pl_res.rename(columns={
