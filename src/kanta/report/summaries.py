@@ -88,7 +88,7 @@ ap.add_argument('--out-cache', type=Path, default=config.TMP_ROOT / 'summaries',
                      f"(default: {config.TMP_ROOT / 'summaries'})")
 ap.add_argument('--min-subjects', type=int, default=5, help="Keep only rows with more than this many people (default: 5)")
 ap.add_argument('--min-limit-share', type=float, default=0.1,
-                help="summaryReference: publish a limit's mean only if that limit is on at least this share of the "
+                help="summaryReference: publish a side's median (low or high limit) only if that side is on at least this share of the "
                      "bin's records with a limit (default: 0.1)")
 ap.add_argument('--adult-age', type=float, default=18, help="Age from which a record is Adult rather than Minor (default: 18)")
 ap.add_argument('--run-name', help="Engine run name for upstreamSettings.yaml (default: the input's file name "
@@ -376,8 +376,8 @@ lines = [
     f"source_run: {yaml_value(args.run_name or args.input.stem)}  # the engine run they were built from",
     f"n_subjects_summary_threshold: {m}  # a row (summaryReference: a side) is published only with more than {m} people",
     f"n_subjects_values_threshold: {10 * (m + 1)}  # summaryValues: only test x unit with n_subjects // 10 > {m}",
-    f"reference_min_limit_share: {yaml_value(args.min_limit_share)}  # summaryReference: a limit's mean only when the "
-    "limit is on at least this share of the bin's records with a limit",
+    f"reference_min_limit_share: {yaml_value(args.min_limit_share)}  # summaryReference: a side's median only when the "
+    "side's limit is on at least this share of the bin's records with a limit",
     f"reference_adult_age: {yaml_value(args.adult_age)}  # summaryReference: Adult from this age, Minor below",
     "reference_statistic: median  # summaryReference: per side, the median limit over the side's records",
     "reference_rounding: \"2 decimals; below 0.1, 2 significant digits\"  # summaryReference medians",
