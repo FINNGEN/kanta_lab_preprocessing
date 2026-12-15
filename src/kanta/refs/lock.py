@@ -1,7 +1,9 @@
 """The refs lock (config.REFS_LOCK_FILE): one row per external reference file, with where it came from, its sha256, when
-it was fetched and the date after which it is frozen for the release.
+it was fetched, the date after which it is frozen for the release, and for the files fetched from GitHub the commit
+they came from; for the injection results, the settings they were made with (from the injection repo's
+data/injection_metadata.json at that commit, as `key=value;...`).
 
-    name  path  source  sha256  fetched  freeze_after
+    name  path  source  sha256  fetched  freeze_after  commit  settings
 
 `path` is relative to the kanta package. The engine and the learners only read the committed files: verify() checks
 them against the lock, so a run can't use a file nobody fetched on purpose.
@@ -13,7 +15,7 @@ from pathlib import Path
 
 from kanta import config
 
-FIELDS = ["name", "path", "source", "sha256", "fetched", "freeze_after"]
+FIELDS = ["name", "path", "source", "sha256", "fetched", "freeze_after", "commit", "settings"]
 PACKAGE_DIR = Path(config.__file__).parent
 
 
@@ -45,6 +47,15 @@ def write_lock(entries: dict[str, dict[str, str]], path: Path | None = None) -> 
         for name in entries:
             w.writerow({k: entries[name].get(k, "") for k in FIELDS})
     tmp.replace(path)
+
+
+def parse_settings(text: str) -> dict[str, str]:
+    """A lock row's settings ('min_count=1000;prevalence_threshold=98') -> {key: value}; values stay text."""
+    return dict(kv.split("=", 1) for kv in text.split(";") if "=" in kv)
+
+
+def format_settings(settings: dict) -> str:
+    return ";".join(f"{k}={v}" for k, v in settings.items())
 
 
 def file_of(entry: dict[str, str]) -> Path:

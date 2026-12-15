@@ -3,7 +3,11 @@ new download is compared with the committed copy (only what matters to the pipel
 
 import csv
 import gzip
+import hashlib
 import io
+import json
+import re
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Callable
@@ -12,12 +16,13 @@ import numpy as np
 import pandas as pd
 
 from kanta import config
+from kanta.refs.lock import format_settings
 
 USER_AGENT = "kanta-lab-preprocessing/refs"
 
 
-def download(url: str, timeout: float = 120) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+def download(url: str, timeout: float = 120, headers: dict | None = None) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data, ctype = r.read(), r.headers.get("Content-Type", "")
     if "text/html" in ctype or data.lstrip()[:15].lower().startswith((b"<!doctype html", b"<html")):
@@ -145,6 +150,59 @@ def diff_municipality(old: bytes, new: bytes):
     return keyed_diff(_tsv(old), _tsv(new), ["MunicipalityCode"])
 
 
+# --- GitHub sources: the commit a download came from, and the injection settings -----------------------------------
+
+_RAW = r"^https://raw\.githubusercontent\.com/(?P<owner>[^/]+)/(?P<repo>[^/]+)/(?:refs/heads/)?(?P<ref>.+)/{path}$"
+INJECTION_METADATA = "data/injection_metadata.json"
+
+
+def github_ref(url: str, repo_path: str) -> tuple[str, str, str] | None:
+    """(owner, repo, branch or commit) of a raw.githubusercontent.com URL of repo_path, else None."""
+    m = re.match(_RAW.format(path=re.escape(repo_path)), url or "")
+    return (m["owner"], m["repo"], m["ref"]) if m else None
+
+
+def github_commit(owner: str, repo: str, ref: str) -> str:
+    """The commit a branch (or commit) points to now, from GitHub's API."""
+    sha = download(f"https://api.github.com/repos/{owner}/{repo}/commits/{ref}", timeout=30,
+                   headers={"Accept": "application/vnd.github.sha"}).decode().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError(f"GitHub returned no commit for {owner}/{repo}@{ref}")
+    return sha
+
+
+def github_extra(repo_path: str, metadata: str | None = None) -> Callable:
+    """Extra lock fields of a file downloaded from GitHub: the commit its branch points to and, with `metadata` (a
+    json in the same repo that describes the file: injection_metadata.json), the settings it was made with. The
+    metadata is read at that commit and must name the downloaded file by its sha256, so a push between the two
+    downloads can't pair a file with another file's settings."""
+    def extra(entry: dict, data: bytes) -> tuple[dict, list[str]]:
+        ref = github_ref(entry["source"], repo_path)
+        if ref is None:
+            return {"commit": "", "settings": ""}, [f"not a GitHub raw URL of {repo_path}: commit and settings left empty"]
+        owner, repo, branch = ref
+        commit = github_commit(owner, repo, branch)
+        lines = [f"commit {commit} ({owner}/{repo}@{branch})"]
+        if metadata is None:
+            return {"commit": commit}, lines
+        url = f"https://raw.githubusercontent.com/{owner}/{repo}/{commit}/{metadata}"
+        try:
+            meta = json.loads(download(url, timeout=30))
+        except urllib.error.HTTPError as x:
+            if x.code != 404:
+                raise
+            return {"commit": commit, "settings": ""}, lines + [f"WARNING: no {metadata} at that commit: settings empty"]
+        sha = hashlib.sha256(data).hexdigest()
+        if meta.get("results_sha256") != sha:
+            raise ValueError(f"{metadata} at {commit[:12]} describes another file (results_sha256 "
+                             f"{str(meta.get('results_sha256'))[:12]}…, downloaded {sha[:12]}…): fetch again")
+        settings = meta.get("settings") or {}
+        text = format_settings(settings)
+        note = f" ({meta.get('source')}, from {meta.get('input_engine_run')})" if meta.get("source") else ""
+        return {"commit": commit, "settings": text}, lines + [f"settings {text}{note}"]
+    return extra
+
+
 @dataclass
 class Source:
     name: str
@@ -155,6 +213,8 @@ class Source:
     default_source: str
     # after a fetch: what to do next
     then: str = ""
+    # (lock entry with its resolved source, downloaded bytes) -> (more lock fields, lines to print)
+    extra: Callable | None = None
 
 
 def _url(entry, opts):
@@ -171,12 +231,14 @@ SOURCES = {
         "injection", "unit-injection results of FINNGEN/kanta_lab_injection (data/injection_results.tsv)",
         lambda e, o: download(_url(e, o)), diff_injection,
         config.INJECTION_REPO_URL_TEMPLATE.format(branch=config.DEFAULT_INJECTION_BRANCH),
-        then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
+        then="run the golden tests and a synthetic engine run, then commit the file and the lock",
+        extra=github_extra("data/injection_results.tsv", INJECTION_METADATA)),
     "harmonisation": Source(
         "harmonisation", "harmonisation table of FINNGEN/kanta_lab_harmonisation_public",
         lambda e, o: download(_url(e, o)), diff_harmonisation,
         config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch=config.DEFAULT_HARMONIZATION_BRANCH),
-        then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
+        then="run the golden tests and a synthetic engine run, then commit the file and the lock",
+        extra=github_extra("DATA/4_BuildHarmonisationTable/harmonisationTable.tsv")),
     "thl": Source(
         "thl", "THL's national lab code list (Laboratoriotutkimusnimikkeistö, test names of national codes)",
         lambda e, o: download(_url(e, o)), diff_thl, config.THL_LAB_ID_ABBREVIATION_URL,

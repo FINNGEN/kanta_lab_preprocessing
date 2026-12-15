@@ -10,6 +10,10 @@ checked against the refs lock (src/kanta/refs/refs.lock.tsv).
                                               the file's freeze date it refuses, unless --next-release DATE makes the
                                               update explicitly for the next release (and sets that freeze date).
 
+For the files on GitHub (injection, harmonisation) check and fetch also resolve the branch to its commit, and for the
+injection results read the settings they were made with (the injection repo's data/injection_metadata.json at that
+commit, which must name the downloaded file by its sha256); fetch records both in the lock (commit, settings).
+
 Names: injection, harmonisation, thl, sote, municipality_history, municipality_to_region (by hand only). The THL files
 (thl, sote) are on koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: run check / fetch
 from a machine that can reach it. An update is a data commit: the file and the lock together, after the golden tests
@@ -43,7 +47,9 @@ def cmd_status(args, lock):
         frozen = e["freeze_after"] and today > e["freeze_after"]
         state = "MISMATCH" if name in bad else "ok"
         print(f"{name:24} {state:8} fetched {e['fetched'] or '?':10}  freeze_after {e['freeze_after'] or '-':10}"
-              f"{'  (frozen)' if frozen else ''}\n{'':24} {e['path']}  sha256 {e['sha256'][:12]}…\n{'':24} {e['source']}")
+              f"{'  (frozen)' if frozen else ''}\n{'':24} {e['path']}  sha256 {e['sha256'][:12]}…\n{'':24} {e['source']}"
+              + (f"\n{'':24} commit {e['commit']}" if e["commit"] else "")
+              + (f"\n{'':24} settings {e['settings']}" if e["settings"] else ""))
     return 1 if bad else 0
 
 
@@ -62,6 +68,15 @@ def _download(name, entry, opts):
                          f"run `python -m kanta.refs fetch {name} --from-file FILE` to record it")
     e = dict(entry, source=_source_url(name, entry, opts))
     return src.get(e, opts), e["source"]
+
+
+def _extra(name, entry, url, data):
+    """The extra lock fields of a download (commit, settings) and lines describing them; ({}, []) when the source has
+    none."""
+    extra = SOURCES[name].extra
+    if extra is None:
+        return {}, []
+    return extra(dict(entry, source=url), data)
 
 
 def _show(name, old: bytes, new: bytes, show_rows: int):
@@ -87,8 +102,17 @@ def cmd_check(args, lock):
             print(f"  WARNING: could not download {_source_url(name, e, vars(args))} ({x}); nothing compared")
             continue
         old = L.file_of(e).read_bytes()
+        try:
+            fields, lines = _extra(name, e, url, new)
+        except Exception as x:
+            fields, lines = {}, [f"WARNING: commit / settings not read ({type(x).__name__}: {x})"]
+        for line in lines:
+            print(f"  {line}")
+        moved = [k for k, v in fields.items() if v != e.get(k, "")]
+        if moved:
+            print(f"  lock differs in {', '.join(moved)} (lock: " + "; ".join(f"{k} {e.get(k) or '-'}" for k in moved) + ")")
         if L.sha256_bytes(new) == e["sha256"] and old == new:
-            print("  same file as the committed one")
+            print("  same file as the committed one" + (" (fetch records the new " + ", ".join(moved) + ")" if moved else ""))
             continue
         try:
             _, changes = _show(name, old, new, args.show)
@@ -111,16 +135,20 @@ def cmd_fetch(args, lock):
                          f"this release. For the next release, pass --next-release YYYY-MM-DD (its freeze date).")
     if args.from_file:
         new, url = Path(args.from_file).read_bytes(), args.url or e["source"]
+        fields, lines = {"commit": "", "settings": ""} if SOURCES[name].extra else {}, []
     else:
         new, url = _download(name, e, vars(args))
+        fields, lines = _extra(name, e, url, new)
     path = L.file_of(e)
     if path.suffix == ".gz" and new[:2] != b"\x1f\x8b":  # a file downloaded by hand: stored gzipped, as committed
         from kanta.refs.sources import gzip_bytes
         new = gzip_bytes(new)
     print(f"== {name}: {url}")
+    for line in lines:
+        print(f"  {line}")
     _show(name, path.read_bytes(), new, args.show)
     path.write_bytes(new)
-    e.update(source=url, sha256=L.sha256(path), fetched=today)
+    e.update(source=url, sha256=L.sha256(path), fetched=today, **fields)
     if args.next_release:
         e["freeze_after"] = args.next_release
     elif args.freeze_after:

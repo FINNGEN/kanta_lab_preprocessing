@@ -75,3 +75,98 @@ def test_download_uses_the_source_it_reports(monkeypatch, name, template, defaul
         assert got[-1] == url == template.format(branch=branch)
     _, url = refs_cli._download(name, dict(entry, source=""), {})
     assert got[-1] == url == template.format(branch=default)
+
+
+# --- GitHub sources: commit and injection settings ----------------------------------------------------------------
+
+COMMIT = "a" * 40
+INJ_URL = config.INJECTION_REPO_URL_TEMPLATE.format(branch="dev")
+META_URL = f"https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/{COMMIT}/{sources.INJECTION_METADATA}"
+RESULTS = b"TEST_NAME\tSUB_DIST\tUNIT\nb-eryt\tall\te12/l\n"
+SETTINGS = {"min_count": 1000, "prevalence_threshold": 98, "min_subjects": 5}
+
+
+def fake_github(monkeypatch, meta=None, missing=False):
+    """download() answering GitHub's commit API and the injection metadata at COMMIT; returns the URLs asked for."""
+    import json
+    import urllib.error
+    asked = []
+
+    def download(url, timeout=120, headers=None):
+        asked.append(url)
+        if url.startswith("https://api.github.com/repos/FINNGEN/kanta_lab_injection/commits/"):
+            assert headers == {"Accept": "application/vnd.github.sha"}
+            return COMMIT.encode()
+        if url == META_URL:
+            if missing:
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            return json.dumps(meta).encode()
+        if url == INJ_URL:
+            return RESULTS
+        raise AssertionError(f"unexpected download {url}")
+    monkeypatch.setattr(sources, "download", download)
+    return asked
+
+
+@pytest.mark.parametrize("url,path,expect", [
+    (config.INJECTION_REPO_URL_TEMPLATE.format(branch="dev"), "data/injection_results.tsv",
+     ("FINNGEN", "kanta_lab_injection", "dev")),
+    (config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch="kanta_v4_x"),
+     "DATA/4_BuildHarmonisationTable/harmonisationTable.tsv", ("FINNGEN", "kanta_lab_harmonisation_public", "kanta_v4_x")),
+    (f"https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/{COMMIT}/data/injection_results.tsv",
+     "data/injection_results.tsv", ("FINNGEN", "kanta_lab_injection", COMMIT)),
+    ("https://example.org/injection_results.tsv", "data/injection_results.tsv", None)])
+def test_github_ref(url, path, expect):
+    assert sources.github_ref(url, path) == expect
+
+
+def test_injection_extra_reads_the_settings_at_the_commit(monkeypatch):
+    sha = sources.hashlib.sha256(RESULTS).hexdigest()
+    asked = fake_github(monkeypatch, {"results_sha256": sha, "settings": SETTINGS, "source": "release",
+                                      "input_engine_run": "kanta_R15_x"})
+    fields, lines = sources.SOURCES["injection"].extra({"name": "injection", "source": INJ_URL}, RESULTS)
+    assert fields == {"commit": COMMIT, "settings": "min_count=1000;prevalence_threshold=98;min_subjects=5"}
+    assert META_URL in asked  # read at the commit, not at the branch
+    assert lock_mod().parse_settings(fields["settings"]) == {k: str(v) for k, v in SETTINGS.items()}
+
+
+def test_injection_extra_refuses_metadata_of_another_file(monkeypatch):
+    fake_github(monkeypatch, {"results_sha256": "0" * 64, "settings": SETTINGS})
+    with pytest.raises(ValueError, match="describes another file"):
+        sources.SOURCES["injection"].extra({"name": "injection", "source": INJ_URL}, RESULTS)
+
+
+def test_injection_extra_without_metadata(monkeypatch):
+    fake_github(monkeypatch, missing=True)
+    fields, lines = sources.SOURCES["injection"].extra({"name": "injection", "source": INJ_URL}, RESULTS)
+    assert fields == {"commit": COMMIT, "settings": ""} and any("no data/injection_metadata.json" in x for x in lines)
+
+
+def test_extra_of_a_url_not_on_github():
+    fields, lines = sources.SOURCES["injection"].extra({"name": "injection", "source": "https://example.org/x.tsv"}, b"")
+    assert fields == {"commit": "", "settings": ""}
+
+
+def lock_mod():
+    from kanta.refs import lock
+    return lock
+
+
+def test_fetch_records_commit_and_settings(monkeypatch, tmp_path):
+    """fetch writes the file and a lock row with the commit and settings (on copies in tmp_path)."""
+    L = lock_mod()
+    sha = sources.hashlib.sha256(RESULTS).hexdigest()
+    fake_github(monkeypatch, {"results_sha256": sha, "settings": SETTINGS})
+    lock_file, data = tmp_path / "refs.lock.tsv", tmp_path / "injection_results.tsv"
+    data.write_bytes(b"TEST_NAME\tSUB_DIST\tUNIT\n")
+    # an old lock, without the commit and settings columns
+    lock_file.write_text("name\tpath\tsource\tsha256\tfetched\tfreeze_after\n"
+                         f"injection\t{data}\t{INJ_URL}\t{L.sha256(data)}\t2026-01-01\t\n")
+    monkeypatch.setattr(config, "REFS_LOCK_FILE", lock_file)
+    monkeypatch.setattr(L, "file_of", lambda entry: data)
+    assert L.read_lock()["injection"]["commit"] == ""
+    assert refs_cli.main(["fetch", "injection"]) == 0
+    row = L.read_lock()["injection"]
+    assert data.read_bytes() == RESULTS and row["sha256"] == sha
+    assert row["commit"] == COMMIT and row["settings"] == "min_count=1000;prevalence_threshold=98;min_subjects=5"
+    assert lock_file.read_text().splitlines()[0].split("\t") == L.FIELDS
