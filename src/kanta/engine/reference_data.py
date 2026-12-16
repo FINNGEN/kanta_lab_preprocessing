@@ -552,59 +552,36 @@ def concept_names(table_file: Path | str | None = None) -> dict[str, str]:
 
 
 @lru_cache(maxsize=1)
-def get_posneg_table(verbose: bool = False) -> dict[str, str]:
-    """MEASUREMENT_FREE_TEXT -> extracted::IS_POS ("0"/"1") lookup.
-
-    MEASUREMENT_FREE_TEXT  ->  extracted::IS_POS
-    "NEGAT"                ->  "0"
-    "Posit."               ->  "1"
-
-    Built as a plain dict so a duplicate key can never fan out a row in df.
-    """
-
-    def compute():
-        df = pd.read_csv(
-            config.POSNEG_MAP_FILE,
-            sep="\t",
-            usecols=["MEASUREMENT_FREE_TEXT", "extracted::IS_POS"],
-            dtype=str,
-        ).dropna(subset=["extracted::IS_POS"])
-        return dict(zip(df["MEASUREMENT_FREE_TEXT"].drop_duplicates(keep="first"), df["extracted::IS_POS"]))
-
-    result = _cached("posneg_table", compute)
-    if verbose:
-        logger.info(f"[reference_data] posneg_table: {len(result)} entries loaded, sample {_sample_dict(result)}")
-    return result
-
-
-@lru_cache(maxsize=1)
-def get_plus_ab_table(verbose: bool = False) -> pd.Series:
-    """(MEASUREMENT_FREE_TEXT, OMOP_ID) -> extracted::IS_POS ("0"/"1") lookup for "+"-style
-    results, indexed by the pair since the same text means different things per test.
+def get_pos_text_table(verbose: bool = False) -> pd.Series:
+    """(MEASUREMENT_FREE_TEXT, OMOP_ID) -> extracted::IS_POS ("0"/"1") lookup. OMOP_ID config.POS_TEXT_ANY_TEST ("*")
+    means any test; a specific OMOP_ID is for texts whose meaning depends on the test.
 
     MEASUREMENT_FREE_TEXT  OMOP_ID   ->  extracted::IS_POS
+    "NEGAT"                *         ->  "0"
     "+"                    3011397   ->  "1"
-    "++"                   3014051   ->  "1"
 
-    Rows whose IS_POS isn't "0"/"1" are dropped; duplicate keys keep the first entry so a
-    lookup can never fan out a row in df.
+    Rows whose IS_POS isn't "0"/"1" are dropped; duplicate keys keep the first entry so a lookup can never fan out a
+    row in df. Read literally (no NA tokens, no quoting), as the table is written.
     """
 
     def compute():
         df = pd.read_csv(
-            config.PLUS_AB_MAP_FILE,
+            config.POS_TEXT_MAP_FILE,
             sep="\t",
             usecols=["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID", "extracted::IS_POS"],
             dtype=str,
             keep_default_na=False,
+            quoting=csv.QUOTE_NONE,
         )
         df = df[df["extracted::IS_POS"].isin(["0", "1"])]
         df = df.drop_duplicates(subset=["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID"], keep="first")
         return df.set_index(["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID"])["extracted::IS_POS"]
 
-    result = _cached("plus_ab_table", compute)
+    result = _cached("pos_text_table", compute)
     if verbose:
-        logger.info(f"[reference_data] plus_ab_table: {len(result)} (free text, OMOP_ID) entries loaded")
+        n_any = int((result.index.get_level_values(1) == config.POS_TEXT_ANY_TEST).sum())
+        logger.info(f"[reference_data] pos_text_table: {len(result)} entries loaded "
+                    f"({n_any} on any test, {len(result) - n_any} test-specific)")
     return result
 
 
@@ -913,8 +890,7 @@ def warm_all(verbose: bool = True) -> None:
     get_concept_conversion(verbose=verbose)
     get_concept_info(verbose=verbose)
     get_convertible_units(verbose=verbose)
-    get_posneg_table(verbose=verbose)
-    get_plus_ab_table(verbose=verbose)
+    get_pos_text_table(verbose=verbose)
     get_ab_limits(verbose=verbose)
     get_text_limits(verbose=verbose)
     get_omop_qc(verbose=verbose)

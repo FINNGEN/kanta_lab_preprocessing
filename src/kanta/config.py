@@ -364,12 +364,12 @@ FREE_TEXT_UNIT_MIN_RECORDS = 100
 # mean "over"/"under" and get normalized to ">"/"<").
 STATUS_INDICATORS = ("<", ">", "yli", "alle")
 
-# Free-text -> pos/neg (extracted::IS_POS) mapping, e.g. "NEGAT" -> "0".
-POSNEG_MAP_FILE = DATA_DIR / "negpos_mapping.tsv"
-
-# (free text, OMOP_ID) -> pos/neg mapping for "+"-style results (e.g. "+", "++", "3+" on urine
-# test strips), where the meaning depends on the test. Only rows with IS_POS "0"/"1" are used.
-PLUS_AB_MAP_FILE = DATA_DIR / "kanta_plusplus_abnormality.tsv"
+# (OMOP_ID, free text) -> pos/neg (extracted::IS_POS) mapping, reviewed by hand. OMOP_ID "*" (POS_TEXT_ANY_TEST): the
+# text means the same on every test (pos/neg texts, e.g. "NEGAT" -> "0"). A specific OMOP_ID: the meaning depends on
+# the test ("+"-style results, e.g. "+" on a urine test strip -> "1"). Only rows with IS_POS "0"/"1" are used; an NA
+# row was reviewed and left without a value.
+POS_TEXT_MAP_FILE = DATA_DIR / "pos_text_mapping.tsv"
+POS_TEXT_ANY_TEST = "*"
 
 # Per-OMOP_ID abnormality reference range: LOW_LIMIT/HIGH_LIMIT plus LOW_PROBLEM/HIGH_PROBLEM
 # flags (whether crossing that limit is itself a problem, e.g. "L*" vs "L").

@@ -10,13 +10,13 @@ from tests import (
     parquet_to_ppjson,
 )
 
-# One row per pos/neg lookup table, each using that table's top entry by COUNT so the expected
-# result is very unlikely to change when the tables get curated:
-# - negpos_mapping.tsv: free text "NEGAT" -> IS_POS 0
-# - kanta_plusplus_abnormality.tsv: "+" on OMOP 3011397 (Hemoglobin [Presence] in Urine by Test
-#   strip, reached via the APPROVED u-hb-o mapping in harmonisationTable.tsv) -> IS_POS 1
-# plus a control: "+" on an unmapped test must NOT match, since the plus table is keyed on the
-# (free text, OMOP_ID) pair.
+# One row per scope of pos_text_mapping.tsv, each using that scope's top entry by COUNT so the
+# expected result is very unlikely to change when the table gets curated:
+# - any test ("*"): free text "NEGAT" -> IS_POS 0
+# - test-specific: "+" on OMOP 3011397 (Hemoglobin [Presence] in Urine by Test strip, reached via
+#   the APPROVED u-hb-o mapping in harmonisationTable.tsv) -> IS_POS 1
+# plus a control: "+" on an unmapped test must NOT match, since "+" has only test-specific
+# entries.
 MOCK_MAIN = [
     {
         "FINNGENID": "FAKE_NEGPOS",

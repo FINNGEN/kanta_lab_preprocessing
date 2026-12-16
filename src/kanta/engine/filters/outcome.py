@@ -6,17 +6,6 @@ from kanta.engine import reference_data
 from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
-def extract_positive(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    """Assign extracted::IS_POS ("0"/"1") from a free-text positive/negative lookup table."""
-    posneg_table = reference_data.get_posneg_table()
-    df["extracted::IS_POS"] = df["MEASUREMENT_FREE_TEXT"].map(posneg_table).fillna("NA")
-
-    if verbose:
-        counts = df["extracted::IS_POS"].value_counts().to_dict()
-        print(f"[outcome] extract_positive: {counts}")
-    return df
-
-
 def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     """Extract a "<comparator><value><unit>" string (e.g. "<5.2mmol/l") from free-text
     out-of-range results into extracted::TEST_OUTCOME_TEXT ("NA" if nothing is extracted).
@@ -89,24 +78,27 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     return df
 
 
-def extract_plus_ab(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    """Override extracted::IS_POS and extracted::TEST_OUTCOME_TEXT for "+"-style results
-    (e.g. "+", "++", "3+") using the (free text, OMOP_ID)-keyed lookup table.
+def extract_pos(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+    """Assign extracted::IS_POS ("0"/"1", else "NA") from the hand-reviewed (free text, OMOP_ID) table.
 
-    Matched rows get IS_POS from the table and the free text itself as TEST_OUTCOME_TEXT.
-    Must run after extract_positive/extract_outcome (it overrides them) and after
-    harmonization (it needs OMOP_ID).
+    A test-specific entry (text, OMOP_ID) wins; otherwise the text's any-test entry (text, "*") applies. Rows matched
+    on a test-specific entry ("+"-style results, e.g. "++" on a urine test strip) also get the free text itself as
+    extracted::TEST_OUTCOME_TEXT, overriding extract_outcome; any-test matches don't. Must run after extract_outcome
+    and after harmonization (it needs OMOP_ID).
     """
-    plus_table = reference_data.get_plus_ab_table()
-    keys = pd.MultiIndex.from_frame(df[["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID"]])
-    matched = pd.Series(plus_table.reindex(keys).to_numpy(), index=df.index)
-    is_matched = matched.notna()
+    table = reference_data.get_pos_text_table()
+    text = df["MEASUREMENT_FREE_TEXT"]
+    keys = pd.MultiIndex.from_arrays([text, df["harmonization_omop::OMOP_ID"]])
+    on_test = pd.Series(table.reindex(keys).to_numpy(), index=df.index)
+    any_test = text.map(table.xs(config.POS_TEXT_ANY_TEST, level=1))
 
-    df.loc[is_matched, "extracted::IS_POS"] = matched.loc[is_matched]
-    df.loc[is_matched, "extracted::TEST_OUTCOME_TEXT"] = df.loc[is_matched, "MEASUREMENT_FREE_TEXT"]
+    df["extracted::IS_POS"] = on_test.fillna(any_test).fillna("NA")
+    is_on_test = on_test.notna()
+    df.loc[is_on_test, "extracted::TEST_OUTCOME_TEXT"] = text.loc[is_on_test]
 
     if verbose:
-        print(f"[outcome] extract_plus_ab: {int(is_matched.sum())}/{len(df)} rows matched")
+        counts = df["extracted::IS_POS"].value_counts().to_dict()
+        print(f"[outcome] extract_pos: {counts}; {int(is_on_test.sum())}/{len(df)} rows matched on a test-specific entry")
     return df
 
 
@@ -145,9 +137,8 @@ def impute_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
 
 def run(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     df = (
-        df.pipe(extract_positive, verbose)
-        .pipe(extract_outcome, verbose)
-        .pipe(extract_plus_ab, verbose)
+        df.pipe(extract_outcome, verbose)
+        .pipe(extract_pos, verbose)
         .pipe(impute_outcome, verbose)
     )
     return df

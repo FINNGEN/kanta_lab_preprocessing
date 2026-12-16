@@ -33,9 +33,10 @@ from kanta import config, privacy
 from kanta.engine import reference_data
 from kanta.runs import latest_engine_output
 
-# The engine's own reference tables.
-DEFAULT_PN_ORIG = config.POSNEG_MAP_FILE
-DEFAULT_PLUS_ORIG = config.PLUS_AB_MAP_FILE
+# No default comparison table: the engine's two tables were merged into config.POS_TEXT_MAP_FILE, and this learner is
+# about to become a plain tally (the skill compares it with the table). Until then, pass old-layout tables to compare.
+DEFAULT_PN_ORIG = None
+DEFAULT_PLUS_ORIG = None
 
 # Tokens pandas.read_csv turns into NaN by default. The original TSV version of this script read
 # with pandas and then filled NaN back with "NA", so the same tokens are normalized to "NA" here.

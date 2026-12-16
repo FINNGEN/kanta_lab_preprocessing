@@ -92,7 +92,7 @@ def test_committed_file_passes_the_scan(path):
 # The tables the learners (kanta.learn) write for the engine: each must carry a people count on every row, so the scan
 # above checks that every row covers >= MIN_N people (a table without one would pass the scan with nothing checked).
 LEARNED = {"abnormality": config.AB_LIMITS_FILE, "coding_system_map": config.CODING_SYSTEM_MAP_FILE,
-           "posneg": config.POSNEG_MAP_FILE, "plusplus": config.PLUS_AB_MAP_FILE,
+           "pos_text": config.POS_TEXT_MAP_FILE,
            "ref_text_limits": config.REF_TEXT_LIMITS_FILE}
 # Committed before their learner counted people: strict, so the test fails once the table is regenerated and the
 # entry is removed then.

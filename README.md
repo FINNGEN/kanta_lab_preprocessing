@@ -131,7 +131,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `TEST_OUTCOME` | `TEST_OUTCOME` | Outcome sent by the lab (H high, L low, N normal, A abnormal, ...) | AR/LABRA exception codes ([AR/LABRA - Poikkeustilanneviestit](https://91.202.112.142/codeserver/pages/publication-view-page.xhtml?distributionKey=10329&versionKey=324&returnLink=fromVersionPublicationList), following HL7 v2 table 0078); `<` and `>` are rewritten to `L` and `H`. N.B. clinicians report it is generated automatically and not always reliable, e.g. on panels it can apply to the whole panel while the free text differs per test. Conflicts with `OUTCOME_POS_EXTRACTED` are flagged in `QC_NOTES`; in general prefer the extracted columns. |
 | `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if it is a known unit (as for `IS_UNIT_EXTRACTED`). For `+`-style results (`+`, `++`, `3+`, mostly urine strips) the whitelisted text itself. |
 | `imputed::TEST_OUTCOME` | `TEST_OUTCOME_IMPUTED` | Outcome imputed from the harmonized value | `L` / `H` / `N` from per-OMOP limits in [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv), learned from rows that have both a value and a lab outcome (WDL `abnormality`), in the harmonized units of the run they were learned from: rebuild them when the target units change. `*` (`L*`, `H*`): the limit was hard to estimate, use with caution. See the [handbook](https://docs.finngen.fi/finngen-data-specifics/red-library-data-individual-level-data/what-phenotype-files-are-available-in-sandbox-1/kanta-lab-values/data). |
-| `extracted::IS_POS` | `OUTCOME_POS_EXTRACTED` | Positive (`1`) or negative (`0`) result from the free text | Free texts containing `pos`/`neg`, each checked by hand, in [`negpos_mapping.tsv`](/src/kanta/engine/data/negpos_mapping.tsv) (RH pos/neg skipped). `+`-style results by free text and OMOP concept in [`kanta_plusplus_abnormality.tsv`](/src/kanta/engine/data/kanta_plusplus_abnormality.tsv). |
+| `extracted::IS_POS` | `OUTCOME_POS_EXTRACTED` | Positive (`1`) or negative (`0`) result from the free text | Free texts checked by hand, in [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv): texts containing `pos`/`neg` on any test (OMOP `*`; RH pos/neg skipped), `+`-style results per OMOP concept. |
 | `QC_PASS` | `QC_PASS` | Numeric QC status | `2`: unchecked; `1`: the concept has QC rules and the row passed; `0`: failed a rule in [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv) (impossible/implausible values, unresolvable units; each threshold is written in a unit and converted into the concept's harmonized unit through the harmonisation table when loaded, and a rule with no conversion is skipped with a warning) or has an outcome conflict. These are the filters used for GWAS and downstream analyses; check them against your own needs. |
 | `QC_NOTES` | `QC_NOTES` | Why a row was flagged | `;`-separated: the failed rule's note (e.g. `IMPLAUSIBLE_VALUE`), `OUTCOME_EXTRACT_CONFLICT` (`TEST_OUTCOME` N with a positive extraction, or A with a negative one), `bimodal_split (...)` (unit injected where the units' value ranges overlap). |
 | `CODING_SYSTEM` | `CODING_SYSTEM_OID` | Coding system (OID) of the test, kept as sent | Embeds the business ID (Y-tunnus) of the organization that owns it. |
@@ -340,11 +340,12 @@ earlier release:
 - new release columns `OMOP_CONCEPT_NAME`, `GROUP_CONCEPT_ID` and `GROUP_CONCEPT_NAME`.
 
 ## [OUTCOME](/src/kanta/engine/filters/outcome.py)
-- `OUTCOME_POS_EXTRACTED`: free texts containing `pos`/`neg`, mapped by hand to 1/0 ([table](/src/kanta/engine/data/negpos_mapping.tsv))
+- `OUTCOME_POS_EXTRACTED`: free texts mapped by hand to 1/0 ([table](/src/kanta/engine/data/pos_text_mapping.tsv)): texts
+  containing `pos`/`neg` on any test (OMOP `*`), `+`-style results per OMOP concept (a test-specific entry wins)
 - `TEST_OUTCOME_TEXT_EXTRACTED`: out-of-range results from the free text (`<`, `>`, `yli`, `alle`), standardised to
   `<comparator><value><unit>`
-- `+`-style results (`+`, `++`, `3+`, mostly urine strips): mapped by free text and OMOP concept
-  ([table](/src/kanta/engine/data/kanta_plusplus_abnormality.tsv)); they override the two columns above
+- `+`-style results (`+`, `++`, `3+`, mostly urine strips), matched on a test-specific entry of the same table: the
+  free text also becomes `TEST_OUTCOME_TEXT_EXTRACTED`
 - `TEST_OUTCOME_IMPUTED`: the harmonized value against the concept's limits
   ([table](/src/kanta/engine/data/abnormality_estimation.table.tsv)), learned from rows with both a value and a
   lab outcome
@@ -397,8 +398,7 @@ below all start from its tidied parquet.
 3. **OMOP feedback loop.** With the updated mapping, rerun and check the results with the phenotype team; repeat until
    the OMOP mapping is set.
 4. **Run on the final OMOP mapping** to build the OMOP-dependent tables: `pos_tables` (for
-   [`negpos_mapping.tsv`](/src/kanta/engine/data/negpos_mapping.tsv) and
-   [`kanta_plusplus_abnormality.tsv`](/src/kanta/engine/data/kanta_plusplus_abnormality.tsv)) and `abnormality` (for
+   [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)) and `abnormality` (for
    [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv)). Review them and plug
    them back in. Also refine the QC limits, rerunning as needed: [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv)
    is for now a standalone table edited by hand, with no WDL task producing it.
@@ -439,7 +439,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 |---|---|
 | `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log |
 | `abnormality` | Per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)) |
-| `pos_tables` | Free-text pos/neg and `+` summaries, for `negpos_mapping.tsv` / `kanta_plusplus_abnormality.tsv` ([`kanta.learn.posneg`](/src/kanta/learn/README.md)) |
+| `pos_tables` | Free-text pos/neg and `+` summaries, for `pos_text_mapping.tsv` ([`kanta.learn.posneg`](/src/kanta/learn/README.md)) |
 | `extract_regions_limits` | Reference limits from text (LIMITS / UNDECIDED / REJECTED, for `ref_text_limits.tsv`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) and `coding_system_map.tsv` ([`kanta.learn.coding_system_map`](/src/kanta/learn/README.md)) |
 | `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
 | `release_diff` | `release_diff.html`: what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded ([`kanta.report.release_diff`](/src/kanta/report/README.md)) |
