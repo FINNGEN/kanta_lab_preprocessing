@@ -30,25 +30,16 @@ workflow engine {
     chunk_size = chunk_size
   }
 
-  # QC tables built from this run's output, for curating the engine's reference data
-  call abnormality {
+  # Per-OMOP abnormality limits from this run's outcomes (the learned abnormality_estimation.table.tsv, /learn-update)
+  call learn_abnormality {
     input:
     release_parquet = run_engine.release_parquet,
     docker = downstream_docker
   }
 
-  call pos_tables {
-    input:
-    engine_parquet = run_engine.engine_parquet,
-    docker = downstream_docker
-  }
-
-  # Reference tables for the next run, built from this run's output:
-  # - reference-range texts -> numeric limits, checked against the rows: ref_text_tally.tsv, reviewed with /update-ref
-  #   into the next run's ref_text_limits.tsv
-  # - coding system -> organisation and maakunta from THL's sote register (coding_system_map.tsv, to copy into
-  #   src/kanta/engine/data/ for the next run)
-  call extract_regions_limits {
+  # Tallies for the review skills: pos/neg and "+" texts (/update-posneg into pos_text_mapping.tsv) and reference
+  # texts with their checks (/update-ref into ref_text_limits.tsv), for the next run
+  call learn_tallies {
     input:
     engine_parquet = run_engine.engine_parquet,
     docker = downstream_docker
@@ -56,21 +47,21 @@ workflow engine {
 
   # Service provider -> name (coding-system organisation, or its region for private / multi-region labs), the naming
   # the QC reports use (python -m kanta.qc_portal ... --sp-names takes this table; region_people reads it too)
-  call sp_names {
+  call report_sp_names {
     input:
     engine_parquet = run_engine.engine_parquet,
     docker = downstream_docker
   }
 
   # Nightingale metabolomics panel + risk scores, unpacked from free text into their own tables
-  call metabolomics {
+  call products_metabolomics {
     input:
     engine_parquet = run_engine.engine_parquet,
     docker = downstream_docker
   }
 
   # What changed since the earlier run, and why: one self-contained HTML report (figures and tables embedded)
-  call release_diff {
+  call report_release_diff {
     input:
     new_parquet = run_engine.engine_parquet,
     new_errors_parquet = run_engine.errors_parquet,
@@ -80,7 +71,7 @@ workflow engine {
   }
 
   # Javier's summary tables per test name x unit (for the OMOP mapping), every row > 5 people
-  call summaries {
+  call report_summaries {
     input:
     engine_parquet = run_engine.engine_parquet,
     # the dated run name for upstreamSettings.yaml: get_date is volatile, so summaries reruns on each new day
@@ -89,7 +80,7 @@ workflow engine {
   }
 
   # unit_mapping.txt rule by rule, with what each rule changed in this run (for reviewing the unit rules)
-  call unit_review {
+  call report_unit_review {
     input:
     engine_parquet = run_engine.engine_parquet,
     docker = downstream_docker
@@ -105,14 +96,14 @@ workflow engine {
     unit_lookup_path = "~{run_engine.unit_lookup}",
     release_parquet_path = "~{run_engine.release_parquet}",
     log_path = "~{run_engine.log}",
-    metabolomics_biomarkers_path = "~{metabolomics.biomarkers}",
-    metabolomics_risks_path = "~{metabolomics.risks}",
-    unit_mapping_review_path = "~{unit_review.unit_mapping_review}",
+    metabolomics_biomarkers_path = "~{products_metabolomics.biomarkers}",
+    metabolomics_risks_path = "~{products_metabolomics.risks}",
+    unit_mapping_review_path = "~{report_unit_review.unit_mapping_review}",
     # every copied file lands on the local disk
     disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet,
                          run_engine.unit_lookup, run_engine.release_parquet, run_engine.log,
-                         metabolomics.biomarkers, metabolomics.risks,
-                         unit_review.unit_mapping_review], "GB")) + 20
+                         products_metabolomics.biomarkers, products_metabolomics.risks,
+                         report_unit_review.unit_mapping_review], "GB")) + 20
   }
 
   output {
@@ -123,21 +114,20 @@ workflow engine {
     File unit_mapping_review = release.unit_mapping_review
     File release_parquet = release.release_parquet
     File log = release.log
-    File abnormality_table = abnormality.table
-    File pos_text_tally = pos_tables.pos_text_tally
-    File ref_text_tally = extract_regions_limits.ref_text_tally
-    File coding_system_map = extract_regions_limits.coding_system_map
-    File service_provider_names = sp_names.names
+    File abnormality_table = learn_abnormality.table
+    File pos_text_tally = learn_tallies.pos_text_tally
+    File ref_text_tally = learn_tallies.ref_text_tally
+    File service_provider_names = report_sp_names.names
     File metabolomics_biomarkers = release.metabolomics_biomarkers
     File metabolomics_risks = release.metabolomics_risks
-    File release_diff_report = release_diff.report
-    File summary_test = summaries.test
-    File summary_unit_source = summaries.unit_source
-    File summary_values_source = summaries.values_source
-    File summary_values = summaries.values
-    File summary_outcomes = summaries.outcomes
-    File summary_reference = summaries.reference
-    File summary_settings = summaries.settings
+    File release_diff_report = report_release_diff.report
+    File summary_test = report_summaries.test
+    File summary_unit_source = report_summaries.unit_source
+    File summary_values_source = report_summaries.values_source
+    File summary_values = report_summaries.values
+    File summary_outcomes = report_summaries.outcomes
+    File summary_reference = report_summaries.reference
+    File summary_settings = report_summaries.settings
   }
 }
 
@@ -155,7 +145,8 @@ task run_engine {
   command <<<
     set -euxo pipefail
     echo "cpus: $(nproc) ~{cpus}"
-    # The reference tables (injection results, harmonisation table, THL list) are the snapshots in the image, pinned in
+    # The reference tables (injection results, harmonisation table, THL list, organisation codes) are the snapshots in
+    # the image, pinned in
     # src/kanta/refs/refs.lock.tsv: no download during the run. Update them with python -m kanta.refs fetch, then rebuild.
     # The engine writes its chunk files under tempfile.mkdtemp(), i.e. /tmp by default,
     # which lives on the boot disk in Cromwell. Point it at the sized local disk instead.
@@ -188,7 +179,7 @@ task run_engine {
 }
 
 
-task abnormality {
+task learn_abnormality {
   input {
     File release_parquet
     String docker
@@ -216,7 +207,7 @@ task abnormality {
 }
 
 
-task pos_tables {
+task learn_tallies {
   input {
     File engine_parquet
     String docker
@@ -224,48 +215,20 @@ task pos_tables {
 
   command <<<
     set -euxo pipefail
-    # Tally of the free texts pos_text_mapping.tsv can map (pos/neg on any test, "+" per test), for the
-    # /update-posneg review. Needs the main output: _RELEASE has no free text.
+    # The tallies the review skills read (nothing here is copied into the engine as is):
+    # - the free texts pos_text_mapping.tsv can map (pos/neg on any test, "+" per test), for /update-posneg
     python3 -m kanta.learn.posneg ~{engine_parquet}
-    # the review copies its counts into the committed table: fail the task on any count under the privacy threshold
-    python3 -m kanta.privacy scan pos_text_tally.tsv
+    # - per test name x reference text: the limits parsed from each text, the value/sex/age checks and their
+    #   people-gated evidence, for /update-ref. Step 1 is one duckdb pass; its cache (row-level, never an output) and
+    #   spill files go to ./tmp on the local disk.
+    python3 -m kanta.learn.ref_text_limits --input ~{engine_parquet} --out . --tmp tmp
+    # both leave the data side: fail the task on any count under the privacy threshold
+    python3 -m kanta.privacy scan pos_text_tally.tsv ref_text_tally.tsv
   >>>
 
   output {
     File pos_text_tally = "pos_text_tally.tsv"
-  }
-
-  runtime {
-    docker: docker
-    cpu: 8
-    memory: "32 GB"
-    disks: "local-disk ~{ceil(size(engine_parquet, 'GB') * 2) + 20} HDD"
-  }
-}
-
-
-task extract_regions_limits {
-  input {
-    File engine_parquet
-    String docker
-  }
-
-  command <<<
-    set -euxo pipefail
-    # Tally per test name x reference text: the limits parsed from each text, the value/sex/age checks and their
-    # people-gated evidence, for /update-ref. Step 1 is one duckdb pass; its cache (row-level, never an output) and
-    # spill files go to ./tmp on the local disk.
-    python3 -m kanta.learn.ref_text_limits --input ~{engine_parquet} --out . --tmp tmp
-    # Coding systems seen in >= 5 people -> organisation and maakunta, from THL's sote register (bundled in the
-    # image, kanta/refs/data): coding_system_map.tsv (the engine's table, no counts)
-    python3 -m kanta.learn.coding_system_map --input ~{engine_parquet} --out .
-    # both leave the data side: fail the task on any count under the privacy threshold
-    python3 -m kanta.privacy scan ref_text_tally.tsv coding_system_map.tsv
-  >>>
-
-  output {
     File ref_text_tally = "ref_text_tally.tsv"
-    File coding_system_map = "coding_system_map.tsv"
   }
 
   runtime {
@@ -277,7 +240,7 @@ task extract_regions_limits {
 }
 
 
-task sp_names {
+task report_sp_names {
   input {
     File engine_parquet
     String docker
@@ -302,7 +265,7 @@ task sp_names {
 }
 
 
-task metabolomics {
+task products_metabolomics {
   input {
     File engine_parquet
     String docker
@@ -329,7 +292,7 @@ task metabolomics {
 }
 
 
-task release_diff {
+task report_release_diff {
   input {
     File new_parquet
     File new_errors_parquet
@@ -363,7 +326,7 @@ task release_diff {
 }
 
 
-task summaries {
+task report_summaries {
   input {
     File engine_parquet
     String run_name
@@ -398,7 +361,7 @@ task summaries {
 }
 
 
-task unit_review {
+task report_unit_review {
   input {
     File engine_parquet
     String docker

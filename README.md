@@ -50,7 +50,7 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.privacy` | the people gating for anything published (≥ 5 people, secondary suppression, shares), and the scan of files before they are committed | `python -m kanta.privacy scan [paths]` |
 | `kanta.sp` | the Service Provider rule: name and region of each SP | |
 | `kanta.intake`, `kanta.engine` | the pipeline (below); `engine/data/` holds the tables the engine reads | `python -m kanta.intake`, `python -m kanta.engine` |
-| `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv` | `python -m kanta.refs status\|check\|fetch` |
+| `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv`; builds the organisation codes (`org_codes.tsv.gz`) from the register | `python -m kanta.refs status\|check\|fetch` |
 | `kanta.learn` | tables the engine reads, learned from a run (abnormality limits, pos/neg, reference-text limits, coding systems): proposals to review and commit | WDL tasks |
 | `kanta.report` | counts, summaries, unit-rule review, SP names | WDL tasks |
 | `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks |
@@ -71,6 +71,7 @@ each other as files.
 | `pytest <test> --update-goldens` | the only way to write a golden: prints the column diff, rewrites the file, reports the test as skipped | after the diff is approved; commit the golden on its own (`goldens: <reason>`) |
 | `python -m kanta.privacy scan [paths]` | counts under 5 in tables, JSON and pages, reported by position only | before committing anything derived from data |
 | `.githooks/pre-commit` | the privacy scan on the staged versions of files in `published/` and the package's `data/` folders; blocks the commit on a finding | every commit, once turned on per clone: `git config core.hooksPath .githooks` |
+| `.gitattributes` (`*.gz diff=gz`) | `git diff` / `git log -p` show the gzipped tables (`org_codes.tsv.gz`, `sote.txt.gz`) as text | once per clone: `git config diff.gz.textconv zcat` |
 | `scripts/dev/check_commits.py` | goldens and data tables (`src/kanta/**/data/`, the refs lock, `published/`) change only in commits of their own | CI (`commit_rules`) |
 | `scripts/dev/synthetic/compare_runs.py --expect <fields>` | an engine change against its plan on synthetic data: exit 1 on any other change | every engine change |
 
@@ -135,7 +136,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `QC_PASS` | `QC_PASS` | Numeric QC status | `2`: unchecked; `1`: the concept has QC rules and the row passed; `0`: failed a rule in [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv) (impossible/implausible values, unresolvable units; each threshold is written in a unit and converted into the concept's harmonized unit through the harmonisation table when loaded, and a rule with no conversion is skipped with a warning) or has an outcome conflict. These are the filters used for GWAS and downstream analyses; check them against your own needs. |
 | `QC_NOTES` | `QC_NOTES` | Why a row was flagged | `;`-separated: the failed rule's note (e.g. `IMPLAUSIBLE_VALUE`), `OUTCOME_EXTRACT_CONFLICT` (`TEST_OUTCOME` N with a positive extraction, or A with a negative one), `bimodal_split (...)` (unit injected where the units' value ranges overlap). |
 | `CODING_SYSTEM` | `CODING_SYSTEM_OID` | Coding system (OID) of the test, kept as sent | Embeds the business ID (Y-tunnus) of the organization that owns it. |
-| `CODING_SYSTEM_MAP` | `CODING_SYSTEM_ORG` | Name of that organization | From THL's sote organization register, looked up in [`coding_system_map.tsv`](/src/kanta/engine/data/coding_system_map.tsv): by the full OID, else by the organization code in it (for CGI-hosted systems, the customer embedded in the OID). Built by [`kanta.learn.coding_system_map`](/src/kanta/learn/README.md) (WDL `extract_regions_limits`). |
+| `CODING_SYSTEM_MAP` | `CODING_SYSTEM_ORG` | Name of that organization | The organization code in the OID (for CGI-hosted systems, the customer embedded in it) looked up in [`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz): every organization of THL's sote register, built from the register by [`kanta.refs`](/src/kanta/refs/orgs.py) when it is fetched (no data goes in). |
 | `CODING_SYSTEM_MAAKUNTA` | NA | Maakunta of that organization | Same table. `NA` for private organizations and labs serving several regions. |
 | `MEASUREMENT_STATUS` | `MEASUREMENT_STATUS` | Status of the result | Rows with status K, W, X, I, D or P are dropped (logged in `_errors.parquet`). See [AR/LABRA - Tutkimusvastauksien tulkintakoodit 1997](https://koodistopalvelu.kanta.fi/codeserver/pages/publication-view-page.xhtml?distributionKey=2637&versionKey=321&returnLink=fromVersionPublicationList). |
 | `MEASUREMENT_METHOD` | `MEASUREMENT_METHOD` | How the test was done | `LAB` (laboratory), `POC` (point of care), `SELF` (self-measured). |
@@ -202,7 +203,7 @@ flowchart TD
   tidyup -->|tidied parquet| run_engine
   subgraph engine["engine.wdl"]
     run_engine["run_engine<br/>engine output, release file,<br/>errors, unit lookup"]
-    run_engine --> learn["kanta.learn<br/>abnormality, pos_tables,<br/>extract_regions_limits"]
+    run_engine --> learn["kanta.learn<br/>learn_abnormality,<br/>learn_tallies"]
     run_engine --> report["kanta.report<br/>summaries, sp_names,<br/>release_diff, unit_review"]
     run_engine --> products["kanta.products<br/>metabolomics"]
     run_engine --> release["release<br/>files named with the release name"]
@@ -276,9 +277,9 @@ The engine ([`kanta.engine`](/src/kanta/engine/)) runs the following steps on ea
 - rows with a problematic measurement status (K, W, X, I, D, P) are dropped (and logged)
 - `TEST_ID` and `TEST_ID_IS_NATIONAL` are derived from the national and local lab IDs
 - `TEST_NAME_ABBREVIATION` is mapped for national IDs [through the THL table](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt)
-- `CODING_SYSTEM_MAP` (organization name) and `CODING_SYSTEM_MAAKUNTA` (its maakunta) are looked up from the OID in
-  [`coding_system_map.tsv`](/src/kanta/engine/data/coding_system_map.tsv) (see
-  [`kanta.learn.coding_system_map`](/src/kanta/learn/README.md))
+- `CODING_SYSTEM_MAP` (organization name) and `CODING_SYSTEM_MAAKUNTA` (its maakunta) are looked up by the
+  organization code in the OID in [`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz), built from THL's sote
+  register by [`kanta.refs.orgs`](/src/kanta/refs/orgs.py)
 - test names with problematic characters are edited (`ABBREVIATION_DELETION_PATTERNS` / `ABBREVIATION_REPLACEMENTS`
   in the config; logged)
 - `MEASUREMENT_METHOD` codes are mapped to `LAB` / `POC` / `SELF`
@@ -385,20 +386,20 @@ below all start from its tidied parquet.
    `_unit_lookup.tsv` and `unit_review` output ([`kanta.report.unit_review`](/src/kanta/report/README.md)), and the free-text extraction
    (values, units and time points, e.g. which tests got a `-<n>min` name and which free texts still have no value):
    the injection learns from the cleaned units and the extracted values, under the final test names, so a rule change
-   means a new dry run first. From the same run, plug back in the
-   reference limits and the coding systems, both from `extract_regions_limits`:
-   - reference limits: review `ref_text_tally.tsv` with `/update-ref` (new, changed and undecided pairs, one at a
-     time), which writes [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
-   - coding systems need no review unless the numbers are massively off compared with the previous table: copy
-     `coding_system_map.tsv` over [the engine's](/src/kanta/engine/data/coding_system_map.tsv).
+   means a new dry run first. From the same run, plug back in the reference limits: review `ref_text_tally.tsv`
+   (from `learn_tallies`) with `/update-ref` (new, changed and undecided pairs, one at a time), which writes
+   [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv). The coding systems need nothing: their
+   organisations come from THL's register ([`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz)), which
+   changes only with `/refs-update sote`.
 2. **Dry run with the new injection** and the reference limits of step 1. Its `summaries` outputs go to the OMOP
    mapping (`summaryReference` carries the mean reference limits per test × unit, the ones filled from
    `ref_text_limits.tsv` included)
    ([FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)).
 3. **OMOP feedback loop.** With the updated mapping, rerun and check the results with the phenotype team; repeat until
    the OMOP mapping is set.
-4. **Run on the final OMOP mapping** to build the OMOP-dependent tables: `pos_tables` (for
-   [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)) and `abnormality` (for
+4. **Run on the final OMOP mapping** to build the OMOP-dependent tables: `learn_tallies` (`pos_text_tally.tsv`,
+   reviewed with `/update-posneg` into [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)) and
+   `learn_abnormality` (for
    [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv)). Review them and plug
    them back in. Also refine the QC limits, rerunning as needed: [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv)
    is for now a standalone table edited by hand, with no WDL task producing it.
@@ -409,7 +410,7 @@ flowchart TD
   run1["1. Dry run"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
   uval -->|rules changed:<br/>rerun| run1
   uval -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
-  run1 -->|reference limits,<br/>coding systems| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
+  run1 -->|reference limits| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   data -->|reference limits<br/>plugged in| run2
   inj -->|refs fetch injection| run2["2. Dry run"]
   run2 -->|summaries, incl.<br/>reference limits| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
@@ -423,10 +424,11 @@ flowchart TD
 
 Every table the engine reads is bundled in the image from [`src/kanta/engine/data/`](/src/kanta/engine/data/):
 - **External** (injection results, harmonisation table with the OMOP mapping, the secondary injection and the
-  conversions; THL's lab list): `python -m kanta.refs fetch <name> [--branch B]`, which updates the refs lock. After the
-  freeze date of a release it refuses (`--next-release DATE` for the next one).
-- **Learned or curated** (reference limits, coding systems, pos/neg and abnormality tables, QC rules): copy the reviewed
-  table there.
+  conversions; THL's lab list; the organisation codes, built from THL's sote register): `python -m kanta.refs fetch
+  <name> [--branch B]`, which updates the refs lock (fetching `sote` rebuilds `org_codes.tsv.gz`). After the freeze
+  date of a release it refuses (`--next-release DATE` for the next one).
+- **Learned or curated** (reference limits, pos/neg and abnormality tables, QC rules): the review skills write them
+  (`/update-ref`, `/update-posneg`, `/learn-update`); `omop_qc.tsv` is edited by hand.
 
 Then commit and rebuild the engine image (`docker/build_docker.py`) before the next run.
 
@@ -438,15 +440,14 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | Task | What it produces |
 |---|---|
 | `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log |
-| `abnormality` | Per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)) |
-| `pos_tables` | Tally of the free texts `pos_text_mapping.tsv` can map, reviewed with `/update-posneg` ([`kanta.learn.posneg`](/src/kanta/learn/README.md)) |
-| `extract_regions_limits` | Reference limits from text (`ref_text_tally.tsv`, reviewed into `ref_text_limits.tsv` with `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) and `coding_system_map.tsv` ([`kanta.learn.coding_system_map`](/src/kanta/learn/README.md)) |
-| `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
-| `release_diff` | `release_diff.html`: what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded ([`kanta.report.release_diff`](/src/kanta/report/README.md)) |
-| `summaries` | Summary tables per test name × unit, for the OMOP mappings ([`kanta.report.summaries`](/src/kanta/report/README.md); the published ones are in [`published/summaries/`](/published/summaries/)) |
-| `sp_names` | `kanta_sp_names.tsv`: each Service Provider's name and maakunta (the SP rule in `kanta.sp`), read by the QC portal and `region_people` ([`kanta.report.sp_names`](/src/kanta/report/README.md)) |
-| `unit_review` | `<release>_unit_mapping_review.tsv`: `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) ([`kanta.report.unit_review`](/src/kanta/report/README.md)) |
+| `learn_abnormality` | Per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)) |
+| `learn_tallies` | The two tallies the review skills read: `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
+| `products_metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
+| `report_release_diff` | `release_diff.html`: what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded ([`kanta.report.release_diff`](/src/kanta/report/README.md)) |
+| `report_summaries` | Summary tables per test name × unit, for the OMOP mappings ([`kanta.report.summaries`](/src/kanta/report/README.md); the published ones are in [`published/summaries/`](/published/summaries/)) |
+| `report_sp_names` | `kanta_sp_names.tsv`: each Service Provider's name and maakunta (the SP rule in `kanta.sp`), read by the QC portal and `region_people` ([`kanta.report.sp_names`](/src/kanta/report/README.md)) |
+| `report_unit_review` | `<release>_unit_mapping_review.tsv`: `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) ([`kanta.report.unit_review`](/src/kanta/report/README.md)) |
 | `release` | The engine outputs, the metabolomics tables and the unit review, named with the release name (`<prefix>_<YYYY_MM_DD>`) |
 
-The reference tables these tasks produce are reviewed and copied into `src/kanta/engine/data/` by hand; the engine
-never writes them.
+The tallies and tables these tasks produce are reviewed into `src/kanta/engine/data/` by the review skills; the
+engine never writes them.

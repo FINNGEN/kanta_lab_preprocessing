@@ -43,7 +43,7 @@ def wdl_modules():
 
 def package_commands():
     """Every module of the package with a command line: a __main__.py, an `if __name__ == "__main__"` block, or (the
-    older scripts that run at import: learn.coding_system_map, report.summaries, report.unit_review) a module-level
+    older scripts that run at import: report.summaries, report.unit_review) a module-level
     parse_args()."""
     src = REPO / "src"
     mods = set()

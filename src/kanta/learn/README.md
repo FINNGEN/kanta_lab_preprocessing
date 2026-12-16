@@ -75,17 +75,3 @@ Turns reference-range texts into numeric limits for the engine. Rows whose unit 
    Every number follows the people rule (the file leaves the data side; the WDL scans it): a share is `BELOW_THRESHOLD` when its part or its rest has 1-4 people (the three value shares together), quantiles when fewer than 20 people are behind them. The row-level files it counts people from stay in `--tmp`. It doesn't read the engine's table: the `/update-ref` skill compares the tally with `ref_text_limits.tsv`, asks about each new, changed or undecided pair (the checks are the proposal) and writes `use` (yes / no / empty = undecided), the overrides and `NOTES`. The key (`ref_key`) is in `kanta.engine.reference_data`, shared with the engine; the script needs the kanta environment (the Docker image has it).
 
    Run on a `--test` engine output (or with a low `--min-n`) only to check the loop: its checks run on few rows.
-
-## coding_system_map
-
-Coding system (OID) -> organisation and maakunta, from THL's sote register (`kanta.refs`: `src/kanta/refs/data/sote.txt.gz`, municipality tables next to it).
-
-**`kanta.learn.coding_system_map`**: maps each `CODING_SYSTEM` OID of an engine output to its organisation and region using `sote.txt.gz`.
-- **Counts:** one pass over the engine output counts rows per coding system and the people (`FINNGENID`) seen in each, in two stages (coding system × person first). Only coding systems seen in at least `kanta.privacy.MIN_N` (5) people are kept: the table is committed. Nothing is cached. A dropped OID is still named by the engine when another OID of its organisation is listed (the organisation-code fallback).
-- **Lookup order:** national code lists and `NA` have no organisation. CGI-hosted systems are decoded to their customer's Y-tunnus (customers that don't decode are `cgi_undecoded`). The org code is then looked up as the exact register unit (`node`), then the `<code>.10.0` entry (`org_root`), then the register's `A:Y-Tunnus` column (`ytunnus`), then a short manual list (`manual`). The name is the organisation's register `LongName`; for a `node` hit the unit's name goes in `unit_name`.
-- **Region:** an organisation gets one only if it is public, is not a lab serving several regions (NordLab, ISLAB), and its municipality maps to a maakunta.
-- **Output:** `<out>/coding_system_map.tsv`, one row per coding system. Its only count is `people` per coding system (no row counts, which add up to totals): rows are in descending row count, and the engine names an OID the table doesn't list after its organisation code's first row. The counts appear only in the log summary. `--out` is a folder (default: the current directory). To update the engine's mapping, copy the table to `src/kanta/engine/data/coding_system_map.tsv` and commit it. That's the table the engine maps `CODING_SYSTEM` with (to `CODING_SYSTEM_MAP`, released as `CODING_SYSTEM_ORG`, and the engine-only `CODING_SYSTEM_MAAKUNTA`).
-- **In the pipeline:** `wdl/engine.wdl`'s `extract_regions_limits` task runs it on each engine output, next to the reference-limit extraction, and returns `coding_system_map.tsv` (to commit) for the next release. The register is in the package (`src/kanta/refs/data/sote.txt.gz`, pinned in the refs lock): when THL publishes a new one, take it with `python -m kanta.refs fetch sote`, rerun this learner, and commit both.
-```
-python -m kanta.learn.coding_system_map [--input <engine_output>.parquet] [--out DIR]
-```
