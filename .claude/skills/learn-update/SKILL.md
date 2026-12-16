@@ -1,6 +1,6 @@
 ---
 name: learn-update
-description: Update a learned table in src/kanta/engine/data (abnormality, posneg, ref_text_limits, coding_system_map) from a real engine run, or change a learner's code (src/kanta/learn). The learner runs on the data side and proposes a table; check it passes the privacy scan, show what changed, check the engine on synthetic data, and commit the table on its own. A learner code change is first run on synthetic data with privacy traps and scanned.
+description: Update a learned table in src/kanta/engine/data (abnormality, ref_text_limits, coding_system_map) from a real engine run, or change a learner's code (src/kanta/learn; the pos/neg table itself is reviewed with /update-posneg). The learner runs on the data side and proposes a table; check it passes the privacy scan, show what changed, check the engine on synthetic data, and commit the table on its own. A learner code change is first run on synthetic data with privacy traps and scanned.
 argument-hint: <table or learner, e.g. coding_system_map>
 ---
 
@@ -23,7 +23,9 @@ Every change to a learner (`src/kanta/learn/*.py`), however small, before it is 
 Report the trap results, then go on with the steps below when a table is to be updated.
 
 ## 1. Which learner, which table
-Find the learner and its output in `src/kanta/learn/README.md`. Check that the latest engine run is the one to learn
+Find the learner and its output in `src/kanta/learn/README.md`. The pos/neg table (`pos_text_mapping.tsv`) is not
+proposed by a learner: `kanta.learn.posneg` writes a tally and `/update-posneg` reviews the table with it. Use that
+skill for the table; this one only for a change to `posneg.py` (step 0). Check that the latest engine run is the one to learn
 from (the user says which, or the default latest run).
 
 ## 2. Command for the data environment
