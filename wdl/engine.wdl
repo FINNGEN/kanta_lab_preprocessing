@@ -44,9 +44,8 @@ workflow engine {
   }
 
   # Reference tables for the next run, built from this run's output:
-  # - reference-range texts -> numeric limits, checked against the rows; LIMITS feeds the next run's reference
-  #   extraction (approved + final limits), UNDECIDED (still to decide on) and REJECTED (out for good) split the pairs
-  #   not approved
+  # - reference-range texts -> numeric limits, checked against the rows: ref_text_tally.tsv, reviewed with /update-ref
+  #   into the next run's ref_text_limits.tsv
   # - coding system -> organisation and maakunta from THL's sote register (coding_system_map.tsv, to copy into
   #   src/kanta/engine/data/ for the next run)
   call extract_regions_limits {
@@ -126,11 +125,7 @@ workflow engine {
     File log = release.log
     File abnormality_table = abnormality.table
     File pos_text_tally = pos_tables.pos_text_tally
-    File ref_text_table = extract_regions_limits.table
-    File ref_text_limits = extract_regions_limits.limits
-    File ref_text_limits_full = extract_regions_limits.limits_full
-    File ref_text_undecided = extract_regions_limits.undecided
-    File ref_text_rejected = extract_regions_limits.rejected
+    File ref_text_tally = extract_regions_limits.ref_text_tally
     File coding_system_map = extract_regions_limits.coding_system_map
     File service_provider_names = sp_names.names
     File metabolomics_biomarkers = release.metabolomics_biomarkers
@@ -257,22 +252,19 @@ task extract_regions_limits {
 
   command <<<
     set -euxo pipefail
-    # Rows per test name x reference text, the limits parsed from each text, and the value/sex/age checks.
-    # Step 1 is one duckdb pass; its cache and spill files go to ./tmp on the local disk.
+    # Tally per test name x reference text: the limits parsed from each text, the value/sex/age checks and their
+    # people-gated evidence, for /update-ref. Step 1 is one duckdb pass; its cache (row-level, never an output) and
+    # spill files go to ./tmp on the local disk.
     python3 -m kanta.learn.ref_text_limits --input ~{engine_parquet} --out . --tmp tmp
     # Coding systems seen in >= 5 people -> organisation and maakunta, from THL's sote register (bundled in the
     # image, kanta/refs/data): coding_system_map.tsv (the engine's table, no counts)
     python3 -m kanta.learn.coding_system_map --input ~{engine_parquet} --out .
-    # the tables to commit: fail the task on any count under the privacy threshold (LIMITS_FULL stays on the data side)
-    python3 -m kanta.privacy scan ref_text_table_LIMITS.tsv coding_system_map.tsv
+    # both leave the data side: fail the task on any count under the privacy threshold
+    python3 -m kanta.privacy scan ref_text_tally.tsv coding_system_map.tsv
   >>>
 
   output {
-    File table = "ref_text_table.tsv"
-    File limits = "ref_text_table_LIMITS.tsv"
-    File limits_full = "ref_text_table_LIMITS_FULL.tsv"
-    File undecided = "ref_text_table_UNDECIDED.tsv"
-    File rejected = "ref_text_table_REJECTED.tsv"
+    File ref_text_tally = "ref_text_tally.tsv"
     File coding_system_map = "coding_system_map.tsv"
   }
 
