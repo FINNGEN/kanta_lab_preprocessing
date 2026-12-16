@@ -208,10 +208,10 @@ MEASUREMENT_METHOD_MAP = {
     "3": "SELF",
 }
 
-# CODING_SYSTEM OID -> organization name and maakunta, from THL's sote organization register, used to
-# derive CODING_SYSTEM_MAP and CODING_SYSTEM_MAAKUNTA. Written by kanta.learn.coding_system_map;
-# the engine reads its CODING_SYSTEM, code, org_name and maakunta columns.
-CODING_SYSTEM_MAP_FILE = DATA_DIR / "coding_system_map.tsv"
+# Organisation code (in a CODING_SYSTEM OID) -> organisation name and maakunta, for CODING_SYSTEM_MAP and
+# CODING_SYSTEM_MAAKUNTA. Built from the sote register and the municipality tables by kanta.refs.orgs (no data goes
+# in), pinned in the refs lock; the engine reads its code, org_name and maakunta columns.
+ORG_CODES_FILE = DATA_DIR / "org_codes.tsv.gz"
 
 # Regex fragments (joined with "|") for characters/patterns stripped from
 # TEST_NAME_ABBREVIATION.

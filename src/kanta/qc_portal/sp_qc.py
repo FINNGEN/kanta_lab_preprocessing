@@ -2226,7 +2226,7 @@ def build_parser():
                    help="kanta_sp_names.tsv from kanta.sp (e.g. the pipeline's) for the SP names; "
                         "default: the run's own, next to --input or in its lookups/, else counted over --input")
     p.add_argument("--org-map", type=Path, default=ORG_MAP,
-                   help="The engine's coding_system_map.tsv: fallback SP names when SERVICE_PROVIDER is a real OID (names come "
+                   help="The engine's org_codes.tsv.gz: fallback SP names when SERVICE_PROVIDER is a real OID (names come "
                         "from the rows' CODING_SYSTEM_MAP)")
     p.add_argument("--harmonisation-table", type=Path, default=None,
                    help="harmonisationTable.tsv for concept names (default: the engine's local snapshot); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities")

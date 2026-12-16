@@ -26,7 +26,7 @@ def main():
     ap.add_argument("--out", type=Path, default=config.DATA_ROOT / "service-provider" / "region",
                     help="Output directory (kanta_sp_names.tsv)")
     ap.add_argument("--org-map", type=Path, default=ORG_MAP,
-                    help="coding_system_map.tsv, to name real OIDs by their organisation code (skipped if missing)")
+                    help="org_codes.tsv.gz (organisation code -> name), to name real OIDs by their organisation code (skipped if missing)")
     ap.add_argument("--region-min", type=float, default=Labels.REGION_MIN,
                     help="Regional rows' share of an SP's rows with an organisation for it to have a region")
     ap.add_argument("--memory-limit", default=None, help="duckdb memory limit, e.g. 12GB")

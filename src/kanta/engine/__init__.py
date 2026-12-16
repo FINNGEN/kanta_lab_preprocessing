@@ -15,7 +15,7 @@ from kanta.refs import lock as refs_lock
 logger = logging.getLogger(__name__)
 
 # the external tables the engine reads (kanta.refs manages them)
-ENGINE_REFS = ("injection", "harmonisation", "thl")
+ENGINE_REFS = ("injection", "harmonisation", "thl", "org_codes")
 
 
 def main(

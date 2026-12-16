@@ -78,6 +78,42 @@ def log(msg):
     print(f'[{time.strftime("%H:%M:%S")}] {msg}', flush=True)
 
 
+# the 30 most frequent local coding systems with an organisation (in that order), as the engine's former
+# coding_system_map.tsv listed them; frozen here so the synthetic set doesn't depend on a learned table
+LAB_CODING_SYSTEMS = [
+    '1.2.246.10.23925196.6.3.2016',
+    '1.2.246.10.15675350.6.3.2006',
+    '1.2.246.537.10.3575029.12.2.10.1102012566.6.17',
+    '1.2.246.537.10.3575029.12.2.10.1101714953.6.17',
+    '1.2.246.537.10.3575029.12.2.10.1102048198.6.17',
+    '1.2.246.537.10.3575029.12.2.10.1102096026.6.17',
+    '1.2.246.537.10.15675350.6.3.2019',
+    '1.2.246.10.32210651.6.3.2025',
+    '1.2.246.537.10.15675350.6.3.2020',
+    '1.2.246.10.15675350.6.3.2017',
+    '1.2.246.10.32210651.6.3.2024',
+    '1.2.246.537.10.15675350.6.3.2018',
+    '1.2.246.10.19275565.6.3.2009',
+    '1.2.246.10.32210651.6.3.2023',
+    '1.2.246.10.32213166.6.3.2023',
+    '1.2.246.10.3493883.10.0.6.3.2025',
+    '1.2.246.10.32213166.6.3.2025',
+    '1.2.246.10.32213166.6.3.2024',
+    '1.2.246.10.32210651.6.3.2026',
+    '1.2.246.10.32213086.6.3.2025',
+    '1.2.246.10.10938633.6.3.2009',
+    '1.2.246.10.32213182.10.0.6.3.2025',
+    '1.2.246.10.32213182.10.0.6.3.2024',
+    '1.2.246.10.32213086.6.3.2024',
+    '1.2.246.10.7259015.10.0.6.3.2022',
+    '1.2.246.10.7259015.10.0.6.3.2023',
+    '1.2.246.10.32213086.6.3.2023',
+    '1.2.246.10.3493883.10.0.6.3.2026',
+    '1.2.246.10.7259015.10.0.6.3.2021',
+    '1.2.246.10.2116752.6.3.2022',
+]
+
+
 def read_tsv(path):
     return pd.read_csv(path, sep='\t', dtype=str, keep_default_na=False)
 
@@ -142,8 +178,7 @@ def load_inputs(args):
     else:
         log('no harmonisation table: only summaryTest pairs')
     unit_map = read_tsv(DATA / 'unit_mapping.txt')
-    coding = read_tsv(DATA / 'coding_system_map.tsv')
-    return s, harm, unit_map, coding
+    return s, harm, unit_map
 
 
 def build_pairs(s, harm, args):
@@ -293,7 +328,7 @@ class PersonPool:
 
 def build(args):
     rng = np.random.default_rng(args.seed)
-    s, harm, unit_map, coding = load_inputs(args)
+    s, harm, unit_map = load_inputs(args)
     pairs = build_pairs(s, harm, args)
     if pairs.empty:
         sys.exit('No pairs selected: check --tests / --max-pairs')
@@ -331,10 +366,9 @@ def build(args):
     sampler = Sampler(s)
     old_spellings = unit_map.groupby('MEASUREMENT_UNIT')['OLD_UNIT'].apply(list).to_dict()
 
-    # labs: the 30 most frequent local coding systems with an organisation (the table has no counts, only their order:
-    # most frequent first), weighted 1/rank; one fake SP hash each
-    labs = coding[(coding['engine_org'] != 'NA') & (coding['CODING_SYSTEM'] != 'NA')].head(30)
-    lab_cs = labs['CODING_SYSTEM'].to_numpy()
+    # labs: LAB_CODING_SYSTEMS, weighted 1/rank; one fake SP hash each
+    labs = LAB_CODING_SYSTEMS
+    lab_cs = np.array(labs, dtype=object)
     lab_w = 1.0 / np.arange(1, len(labs) + 1)
     lab_w /= lab_w.sum()
     lab_sp = np.array([f'{rng.integers(16**15):015x}{i:02d}{rng.integers(16**15):015x}' for i in range(len(labs))])

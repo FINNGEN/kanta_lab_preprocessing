@@ -96,43 +96,21 @@ def get_thl_lab_map(verbose: bool = False) -> FallbackToKeyDict:
 
 
 @lru_cache(maxsize=1)
-def get_coding_system_map(
-    verbose: bool = False,
-) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]]]:
-    """CODING_SYSTEM -> (organization name, maakunta), from config.CODING_SYSTEM_MAP_FILE.
-
-    Returns two dicts with the same (name, maakunta) values, "NA" for an unknown maakunta:
-    - by_oid: keyed by the full CODING_SYSTEM OID, for the values the table lists;
-    - by_code: keyed by the organization code (Y-tunnus digits) embedded in the OID, for OIDs the
-      table doesn't list (e.g. a newer code list year); per code, its first row's values (the table lists
-      the coding systems most frequent first, without counts).
-    Rows without an organization name (national code lists, undecodable CGI customers, codes not
-    found in the register) are left out, so their OIDs map to "NA".
-    """
+def get_org_codes(verbose: bool = False) -> dict[str, tuple[str, str]]:
+    """Organisation code -> (organisation name, maakunta), from config.ORG_CODES_FILE: every organisation of THL's sote
+    register, built by kanta.refs.orgs (pinned in the refs lock; updated only through `python -m kanta.refs fetch
+    sote`). "NA" for an unknown maakunta (private organisations, labs serving several regions)."""
 
     def compute():
-        df = pd.read_csv(
-            config.CODING_SYSTEM_MAP_FILE,
-            sep="\t",
-            usecols=["CODING_SYSTEM", "code", "org_name", "maakunta"],
-            dtype=str,
-            keep_default_na=False,
-        )
-        df = df[df["org_name"] != ""].copy()
-        df["maakunta"] = df["maakunta"].replace("", "NA")
-        values = list(zip(df["org_name"], df["maakunta"]))
-        by_oid = dict(zip(df["CODING_SYSTEM"], values))
-        top = df[df["code"] != ""].drop_duplicates("code")  # first = most frequent (the table's order)
-        by_code = dict(zip(top["code"], zip(top["org_name"], top["maakunta"])))
-        return by_oid, by_code
+        df = pd.read_csv(config.ORG_CODES_FILE, sep="\t", usecols=["code", "org_name", "maakunta"], dtype=str,
+                         keep_default_na=False)
+        df = df[df["org_name"] != ""]
+        return dict(zip(df["code"], zip(df["org_name"], df["maakunta"].replace("", "NA"))))
 
-    by_oid, by_code = _cached("coding_system_map", compute)
+    by_code = _cached("org_codes", compute)
     if verbose:
-        logger.info(
-            f"[reference_data] coding_system_map: {len(by_oid)} OIDs, {len(by_code)} org codes loaded, "
-            f"sample {_sample_dict(by_oid)}"
-        )
-    return by_oid, by_code
+        logger.info(f"[reference_data] org_codes: {len(by_code)} organisation codes loaded, sample {_sample_dict(by_code)}")
+    return by_code
 
 
 @lru_cache(maxsize=1)
@@ -848,7 +826,7 @@ def warm_all(verbose: bool = True) -> None:
     """
     get_unit_lookup(verbose=verbose)
     get_thl_lab_map(verbose=verbose)
-    get_coding_system_map(verbose=verbose)
+    get_org_codes(verbose=verbose)
     get_unit_map(verbose=verbose)
     get_injection_table(verbose=verbose)
     get_harmonisation_table(verbose=verbose)

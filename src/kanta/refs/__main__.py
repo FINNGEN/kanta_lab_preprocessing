@@ -14,7 +14,10 @@ For the files on GitHub (injection, harmonisation) check and fetch also resolve 
 injection results read the settings they were made with (the injection repo's data/injection_metadata.json at that
 commit, which must name the downloaded file by its sha256); fetch records both in the lock (commit, settings).
 
-Names: injection, harmonisation, thl, sote, municipality_history, municipality_to_region (by hand only). The THL files
+Names: injection, harmonisation, thl, sote, municipality_history, municipality_to_region (by hand only), and org_codes:
+the engine's organisation-code table, built from sote and the municipality tables (kanta.refs.orgs), never downloaded.
+Fetching one of its inputs rebuilds it; `fetch org_codes` rebuilds it alone (after a change to kanta.refs.orgs), and
+verify also checks it matches a rebuild. The THL files
 (thl, sote) are on koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: run check / fetch
 from a machine that can reach it. An update is a data commit: the file and the lock together, after the golden tests
 and a synthetic engine run.
@@ -27,7 +30,7 @@ from pathlib import Path
 
 from kanta import config
 from kanta.refs import lock as L
-from kanta.refs.sources import SOURCES
+from kanta.refs.sources import PATHS, SOURCES
 
 
 def _source_url(name, entry, opts):
@@ -53,8 +56,19 @@ def cmd_status(args, lock):
     return 1 if bad else 0
 
 
+def stale_built(lock) -> list[str]:
+    """Built tables (org_codes) that differ from a rebuild of their committed inputs."""
+    out = []
+    for name, src in SOURCES.items():
+        if src.built_from and name in lock and not L.problems([name], lock=lock) \
+                and not L.problems(list(src.built_from), lock=lock) and src.get(lock[name], {}) != L.file_of(lock[name]).read_bytes():
+            out.append(f"{name}: differs from a rebuild of {', '.join(src.built_from)} "
+                       f"(rebuild it with `python -m kanta.refs fetch {name}`)")
+    return out
+
+
 def cmd_verify(args, lock):
-    bad = L.problems(lock=lock)
+    bad = L.problems(lock=lock) + stale_built(lock)
     for p in bad:
         print(p)
     print("refs lock: " + ("MISMATCH" if bad else f"all {len(lock)} files match"))
@@ -91,7 +105,7 @@ def _show(name, old: bytes, new: bytes, show_rows: int):
 def cmd_check(args, lock):
     changed = errors = 0
     for name in args.names or [n for n in lock if SOURCES[n].get is not None]:
-        e = lock[name]
+        e = _entry(name, lock)
         print(f"== {name}: {SOURCES[name].describe}")
         try:
             new, url = _download(name, e, vars(args))
@@ -101,7 +115,7 @@ def cmd_check(args, lock):
         except Exception as x:  # offline, blocked, TLS: only a warning
             print(f"  WARNING: could not download {_source_url(name, e, vars(args))} ({x}); nothing compared")
             continue
-        old = L.file_of(e).read_bytes()
+        old = L.file_of(e).read_bytes() if L.file_of(e).exists() else b""
         try:
             fields, lines = _extra(name, e, url, new)
         except Exception as x:
@@ -126,36 +140,73 @@ def cmd_check(args, lock):
     return 1 if errors or (args.strict and changed) else 0
 
 
+def _entry(name, lock):
+    """The lock row of `name`; a new one (path from PATHS, nothing else yet) for a file not in the lock."""
+    if name in lock:
+        return lock[name]
+    rel = PATHS[name].resolve().relative_to(L.PACKAGE_DIR.resolve()).as_posix()
+    return dict.fromkeys(L.FIELDS, "") | {"name": name, "path": rel}
+
+
+def _write(name, e, new, url, fields, lock, args):
+    """Show the changes, write the file and its lock row (in memory: the caller writes the lock)."""
+    path = L.file_of(e)
+    print(f"== {name}: {url}")
+    _show(name, path.read_bytes() if path.exists() else b"", new, args.show)
+    path.write_bytes(new)
+    e.update(source=url, sha256=L.sha256(path), fetched=date.today().isoformat(), **fields)
+    lock[name] = e
+    return path
+
+
+def _rebuild_built_from(names, lock, args):
+    """Rebuild every table built from one of `names` (org_codes from sote and the municipality tables)."""
+    out = []
+    for name, src in SOURCES.items():
+        if src.built_from and set(names) & set(src.built_from):
+            L.write_lock(lock)  # the builder checks its inputs against the lock on disk
+            e = _entry(name, lock)
+            out.append(_write(name, e, src.get(e, {}), _built_source(name, lock), {}, lock, args))
+    return out
+
+
+def _built_source(name, lock):
+    return __import__("kanta.refs.orgs", fromlist=["x"]).source_text(lock) if name == "org_codes" else name
+
+
 def cmd_fetch(args, lock):
     name = args.name
-    e = lock[name]
+    e = _entry(name, lock)
     today = date.today().isoformat()
+    built = bool(SOURCES[name].built_from)
     if e["freeze_after"] and today > e["freeze_after"] and not args.next_release:
         raise SystemExit(f"{name} is frozen since {e['freeze_after']} (the release's freeze date): it won't change for "
                          f"this release. For the next release, pass --next-release YYYY-MM-DD (its freeze date).")
-    if args.from_file:
+    if built and args.from_file:
+        raise SystemExit(f"{name} is built from {', '.join(SOURCES[name].built_from)}, not taken from a file")
+    if built:
+        new, url, fields = SOURCES[name].get(e, {}), _built_source(name, lock), {}
+    elif args.from_file:
         new, url = Path(args.from_file).read_bytes(), args.url or e["source"]
-        fields, lines = {"commit": "", "settings": ""} if SOURCES[name].extra else {}, []
+        fields = {"commit": "", "settings": ""} if SOURCES[name].extra else {}
     else:
         new, url = _download(name, e, vars(args))
         fields, lines = _extra(name, e, url, new)
+        for line in lines:
+            print(f"  {line}")
     path = L.file_of(e)
     if path.suffix == ".gz" and new[:2] != b"\x1f\x8b":  # a file downloaded by hand: stored gzipped, as committed
         from kanta.refs.sources import gzip_bytes
         new = gzip_bytes(new)
-    print(f"== {name}: {url}")
-    for line in lines:
-        print(f"  {line}")
-    _show(name, path.read_bytes(), new, args.show)
-    path.write_bytes(new)
-    e.update(source=url, sha256=L.sha256(path), fetched=today, **fields)
     if args.next_release:
         e["freeze_after"] = args.next_release
     elif args.freeze_after:
         e["freeze_after"] = args.freeze_after
-    lock[name] = e
+    written = [_write(name, e, new, url, fields, lock, args)]
+    written += _rebuild_built_from([name], lock, args)
     L.write_lock(lock)
-    print(f"Wrote {path} and updated {config.REFS_LOCK_FILE.name}. Next: {SOURCES[name].then or 'commit both'}.")
+    print(f"Wrote {', '.join(str(p) for p in written)} and updated {config.REFS_LOCK_FILE.name}. "
+          f"Next: {SOURCES[name].then or 'commit them together'}.")
     return 0
 
 

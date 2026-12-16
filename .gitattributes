@@ -1,0 +1,3 @@
+# show gzipped tables (org_codes.tsv.gz, sote.txt.gz) as text in git diff / log -p, once per clone:
+#   git config diff.gz.textconv zcat
+*.gz diff=gz

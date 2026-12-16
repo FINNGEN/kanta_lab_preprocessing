@@ -2,11 +2,11 @@
 """The Service Provider (SP) rule: name each SERVICE_PROVIDER, and give it its region, by the coding systems its rows carry.
 
 SERVICE_PROVIDER is a pseudonym, so an SP is named after the organisation most of its rows' coding systems belong to
-(CODING_SYSTEM_MAP in the engine output, from src/kanta/engine/data/coding_system_map.tsv),
+(CODING_SYSTEM_MAP in the engine output, from src/kanta/engine/data/org_codes.tsv.gz),
 e.g. HUS-yhtymä, HELSINGIN KAUPUNKI. Except: when that organisation has no maakunta of its own (a private company such
 as Fimlab, a lab serving several regions such as NordLab) and the SP has a region, the SP is named after the region
 instead, e.g. "Pirkanmaa" for an SP whose rows carry Fimlab's and Pirkanmaa's coding systems. A real OID
-(1.2.246[.537].10.<code>...) is named from coding_system_map.tsv by its organisation code first.
+(1.2.246[.537].10.<code>...) is named from org_codes.tsv.gz by its organisation code first.
 
 The SP's region: among its rows whose organisation has a maakunta
 (CODING_SYSTEM_MAAKUNTA), the top maakunta (pct_maakunta: its share of those rows); the SP has a region when those
@@ -39,7 +39,7 @@ from pathlib import Path
 import pandas as pd
 from kanta import config
 
-ORG_MAP = config.CODING_SYSTEM_MAP_FILE
+ORG_MAP = config.ORG_CODES_FILE
 ORG_CODE = re.compile(r"^1\.2\.246\.(?:537\.)?10\.(\d+)\.")
 # engine output column names first, then the release's
 SP_COLS = ("SERVICE_PROVIDER", "SERVICE_PROVIDER_ID")

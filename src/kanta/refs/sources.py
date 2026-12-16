@@ -130,7 +130,7 @@ def diff_sote(old: bytes, new: bytes):
     """Units added or removed, and changes in hierarchy, dates, sector, municipality, Y-tunnus...; THL's modification
     stamps change on every export and are ignored."""
     def read(b):
-        """As its readers (kanta.learn.coding_system_map: csv.DictReader) see it: a row with more fields than the header
+        """As its reader (kanta.refs.orgs: csv.DictReader) sees it: a row with more fields than the header
         (an unquoted ';' in a name: THL's export has a few) keeps its first ones, a shorter row is padded."""
         b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
         rows = list(csv.reader(io.StringIO(b.decode("iso-8859-1")), delimiter=";"))
@@ -142,12 +142,27 @@ def diff_sote(old: bytes, new: bytes):
     lines, changes = keyed_diff(o, n, ["OrganizationId"], ignore=SOTE_IGNORE)
     if o_bad or n_bad:
         lines.append(f"rows whose field count differs from the header (unquoted ';' in a name): {o_bad} committed, "
-                     f"{n_bad} new; read as kanta.learn.coding_system_map reads them")
+                     f"{n_bad} new; read as kanta.refs.orgs reads them")
     return lines, changes
 
 
 def diff_municipality(old: bytes, new: bytes):
     return keyed_diff(_tsv(old), _tsv(new), ["MunicipalityCode"])
+
+
+def diff_org_codes(old: bytes, new: bytes):
+    """Organisation codes added or removed, and changes in name, maakunta, how...; what the engine would name
+    differently. The committed file may not exist yet (old empty)."""
+    read = lambda b: _tsv(gzip.decompress(b)) if b else pd.DataFrame(columns=["code"])  # noqa: E731
+    o, n = read(old), read(new)
+    lines, changes = keyed_diff(o, n, ["code"])
+    hit = changes[changes["change"] != "REMOVED"]["key"]
+    if len(hit) and len(o):  # show what the engine sees: name and maakunta, old -> new
+        oi, ni = o.set_index("code"), n.set_index("code")
+        for col in ("org_name", "maakunta"):
+            changes[f"{col}_old"] = changes["key"].map(oi[col]).fillna("")
+            changes[f"{col}_new"] = changes["key"].map(ni[col]).fillna("")
+    return lines, changes
 
 
 # --- GitHub sources: the commit a download came from, and the injection settings -----------------------------------
@@ -215,6 +230,8 @@ class Source:
     then: str = ""
     # (lock entry with its resolved source, downloaded bytes) -> (more lock fields, lines to print)
     extra: Callable | None = None
+    # a table built from other reference files, not downloaded: rebuilt whenever one of them is fetched
+    built_from: tuple = ()
 
 
 def _url(entry, opts):
@@ -246,14 +263,22 @@ SOURCES = {
     "sote": Source(
         "sote", "THL's sote organisation register (OID 1.2.246.537.6.202), stored gzipped",
         lambda e, o: gzip_bytes(download(_url(e, o))), diff_sote, "https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=sote.txt&pKey=pubfiles0",
-        then="rebuild coding_system_map.tsv with the coding_system_map learner, and commit both with the lock"),
+        then="org_codes.tsv.gz was rebuilt from it: run the golden tests and a synthetic engine run, then commit the "
+             "register, org_codes.tsv.gz and the lock"),
     "municipality_history": Source(
         "municipality_history", "every municipality code since 1990 -> maakunta (Statistics Finland)",
         lambda e, o: __import__("kanta.refs.municipality", fromlist=["x"]).history_tsv(), diff_municipality,
-        "https://data.stat.fi/api/classifications/v2"),
+        "https://data.stat.fi/api/classifications/v2",
+        then="org_codes.tsv.gz was rebuilt from it: run the golden tests, then commit both files and the lock"),
     "municipality_to_region": Source(
         "municipality_to_region", "municipality -> maakunta / hyvinvointialue (Statistics Finland, 2024 classification)",
-        None, diff_municipality, "Statistics Finland municipality classification 2024 (updated by hand)"),
+        None, diff_municipality, "Statistics Finland municipality classification 2024 (updated by hand)",
+        then="org_codes.tsv.gz was rebuilt from it: run the golden tests, then commit both files and the lock"),
+    "org_codes": Source(
+        "org_codes", "organisation code -> name and maakunta, built from sote and the municipality tables (no download)",
+        lambda e, o: __import__("kanta.refs.orgs", fromlist=["x"]).build(), diff_org_codes,
+        "kanta.refs.orgs", built_from=("sote", "municipality_to_region", "municipality_history"),
+        then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
 }
 
 # where each file lives, relative to the kanta package (the lock's path column)
@@ -264,4 +289,5 @@ PATHS = {
     "sote": config.SOTE_REGISTER_FILE,
     "municipality_history": config.MUNICIPALITY_HISTORY_FILE,
     "municipality_to_region": config.MUNICIPALITY_TO_REGION_FILE,
+    "org_codes": config.ORG_CODES_FILE,
 }

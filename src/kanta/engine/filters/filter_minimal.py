@@ -146,19 +146,17 @@ def get_coding_map(df: pd.DataFrame) -> pd.DataFrame:
     """Derive CODING_SYSTEM_MAP (organization name) and CODING_SYSTEM_MAAKUNTA (the organization's
     maakunta) from the CODING_SYSTEM OID, which is kept as is.
 
-    Looked up in the coding system table (reference_data.get_coding_system_map, built from THL's sote
-    register): by the full OID, else by the organization code embedded in it, see
-    coding_system_org_code(). The maakunta is "NA" for organizations without one region (private,
-    labs serving several regions); both columns are "NA" when nothing matches.
+    The organization code embedded in the OID (coding_system_org_code) is looked up in the organisation-code
+    table (reference_data.get_org_codes: every organisation of THL's sote register). The maakunta is "NA" for
+    organizations without one region (private, labs serving several regions); both columns are "NA" when
+    the OID has no organization code or the code isn't in the register.
     """
     col = "CODING_SYSTEM"
-    by_oid, by_code = reference_data.get_coding_system_map()
+    by_code = reference_data.get_org_codes()
     # few distinct values per chunk: resolve each once, then map
     resolved = {}
     for coding_system in df[col].dropna().unique():
-        hit = by_oid.get(coding_system)
-        if hit is None:
-            hit = by_code.get(coding_system_org_code(coding_system))
+        hit = by_code.get(coding_system_org_code(coding_system))
         if hit is not None:
             resolved[coding_system] = hit
     df["CODING_SYSTEM_MAP"] = df[col].map({k: v[0] for k, v in resolved.items()}).fillna("NA")

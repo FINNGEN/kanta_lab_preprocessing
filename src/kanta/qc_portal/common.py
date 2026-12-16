@@ -58,7 +58,7 @@ plt = _Lazy(lambda: _mpl("matplotlib.pyplot"))
 ENGINE_DIR = config.ENGINE_RUNS_DIR
 
 
-ORG_MAP = config.CODING_SYSTEM_MAP_FILE
+ORG_MAP = config.ORG_CODES_FILE
 
 
 # the engine's local snapshot of the harmonisation table (each engine run refreshes it); --harmonisation-table overrides
