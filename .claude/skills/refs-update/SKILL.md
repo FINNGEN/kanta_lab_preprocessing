@@ -1,6 +1,6 @@
 ---
 name: refs-update
-description: Update an external reference file (injection, harmonisation, thl, sote, municipality_history) through python -m kanta.refs: check what changed upstream, fetch after approval (file + lock), check the engine on synthetic data, and commit file and lock on their own.
+description: Update an external reference file (injection, harmonisation, thl, sote, municipality_history) through python -m kanta.refs: check what changed upstream, fetch after approval (file + lock; sote and the municipality tables also rebuild the organisation codes, org_codes.tsv.gz), review what the engine would name differently, check the engine on synthetic data, and commit the files and lock on their own.
 argument-hint: <name, e.g. injection [--branch dev]>
 ---
 
@@ -26,18 +26,30 @@ python -m kanta.refs verify
 If fetch refuses because the file's freeze date has passed, stop: an update after the freeze is a release decision
 (`--next-release DATE`), made by the user, never by default.
 
+**The organisation codes.** `org_codes.tsv.gz` (`src/kanta/engine/data/`, the engine's coding system -> organisation
+and maakunta) is built from `sote` and the municipality tables by `kanta.refs.orgs`, never downloaded and never edited:
+fetching one of its inputs rebuilds it and its lock row, and fetch prints its diff (codes added, removed, changed, with
+the old and new name and maakunta). That diff is what the engine will name differently: review it with the user,
+especially changed names and maakunnat of codes that are in the data (merged or renamed organisations, municipalities
+moved), and new codes the register no longer resolves (`git diff` shows the rows once `git config diff.gz.textconv
+zcat` is set). After a change to the rules in `kanta/refs/orgs.py` (`MANUAL_ORGS`, `MULTI_REGION_LABS`), rebuild it
+alone with `python -m kanta.refs fetch org_codes`. `verify` fails when it differs from a rebuild of its inputs.
+
 ## 3. Checks
 - `python -m kanta.privacy scan <the file>` (the injection table carries counts).
 - `pytest -p no:cacheprovider tests`: `test_refs_match_their_lock` must pass; golden failures: report the column diff
   and stop.
 - The engine on the small synthetic set before and after, with `compare_runs.py --expect <fields>` (see
   `/engine-change` step 5): e.g. injection drives `unit_post_inj` and what follows from it; harmonisation drives
-  `omop`, `harmonised_unit`, `harmonised_value`, `factor`.
+  `omop`, `harmonised_unit`, `harmonised_value`, `factor`; sote and the municipality tables drive only
+  `CODING_SYSTEM_MAP` and `CODING_SYSTEM_MAAKUNTA` (compare_runs doesn't see them: compare their counts per value
+  between the two runs, as for any column it leaves out).
 
 ## 4. Sibling repositories
 The harmonisation table comes from kanta_lab_harmonisation_public and the injection results from kanta_lab_injection:
 name the upstream commit or branch in the commit message. If the change needs work upstream, say what, there.
 
 ## 5. Commit on its own
-Propose `data: refs <name> from <source>@<commit or date>` with exactly the file and `src/kanta/refs/refs.lock.tsv`.
+Propose `data: refs <name> from <source>@<commit or date>` with exactly the file and `src/kanta/refs/refs.lock.tsv`
+(plus `src/kanta/engine/data/org_codes.tsv.gz` when it was rebuilt).
 Commit only when the user asks.

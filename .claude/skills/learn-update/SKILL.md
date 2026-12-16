@@ -1,7 +1,7 @@
 ---
 name: learn-update
-description: Update a learned table in src/kanta/engine/data (abnormality, coding_system_map) from a real engine run, or change a learner's code (src/kanta/learn; the pos/neg and reference-limits tables themselves are reviewed with /update-posneg and /update-ref). The learner runs on the data side and proposes a table; check it passes the privacy scan, show what changed, check the engine on synthetic data, and commit the table on its own. A learner code change is first run on synthetic data with privacy traps and scanned.
-argument-hint: <table or learner, e.g. coding_system_map>
+description: Update a learned table in src/kanta/engine/data (abnormality) from a real engine run, or change a learner's code (src/kanta/learn; the pos/neg and reference-limits tables themselves are reviewed with /update-posneg and /update-ref). The learner runs on the data side and proposes a table; check it passes the privacy scan, show what changed, check the engine on synthetic data, and commit the table on its own. A learner code change is first run on synthetic data with privacy traps and scanned.
+argument-hint: <table or learner, e.g. abnormality>
 ---
 
 # Learned table update: $ARGUMENTS
@@ -26,7 +26,8 @@ Report the trap results, then go on with the steps below when a table is to be u
 Find the learner and its output in `src/kanta/learn/README.md`. Two tables are not proposed by a learner: the
 learner writes a tally and a review skill decides the table with it, `/update-posneg` for `pos_text_mapping.tsv`
 (`kanta.learn.posneg`) and `/update-ref` for `ref_text_limits.tsv` (`kanta.learn.ref_text_limits`). Use those skills
-for the tables; this one only for a change to their learners (step 0). Check that the latest engine run is the one to learn
+for the tables; this one only for a change to their learners (step 0). The organisation codes (`org_codes.tsv.gz`)
+are not learned: `kanta.refs` builds them from THL's register (`/refs-update sote`). Check that the latest engine run is the one to learn
 from (the user says which, or the default latest run).
 
 ## 2. Command for the data environment
@@ -36,7 +37,7 @@ repository (`--out`, or run it from that folder), e.g.
 ```bash
 RUN=<engine run parquet>
 OUT=<scratch folder>
-python -m kanta.learn.coding_system_map --input "$RUN" --out "$OUT"
+python -m kanta.learn.abnormality --parquet_file "$RUN"  # run from "$OUT"
 ```
 Ask for the log (counts only) and for the proposed table to be copied over the committed one in
 `src/kanta/engine/data/` (it syncs back), or for its path.
