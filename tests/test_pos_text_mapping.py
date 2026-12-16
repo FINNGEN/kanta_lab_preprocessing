@@ -11,7 +11,7 @@ from kanta.engine.filters import outcome
 
 OMOP, TEXT, POS = "harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT", "extracted::IS_POS"
 ANY = config.POS_TEXT_ANY_TEST
-COLUMNS = [OMOP, TEXT, POS, "DESC", "COUNT", "Npeople", "NOTES"]
+COLUMNS = [OMOP, TEXT, POS, "DECIDED", "DESC", "COUNT", "Npeople", "NOTES"]
 
 
 # ---------------------------------------------------------------- the committed table
@@ -35,6 +35,8 @@ def test_columns_and_line_format(raw, table):
 
 def test_values(table):
     assert set(table[POS]) <= {"0", "1", "NA"}
+    assert set(table["DECIDED"]) <= {"0", "1"}
+    assert (table.loc[table[POS] != "NA", "DECIDED"] == "1").all(), "a 0/1 value is a decision: DECIDED 1"
     assert ((table[OMOP] == ANY) == (table["DESC"] == ANY)).all(), "DESC is '*' exactly on the any-test rows"
     assert table.loc[table[OMOP] != ANY, OMOP].str.fullmatch(r"\d+").all(), "OMOP_ID is '*' or a concept id"
     assert not table[TEXT].str.startswith('"').any(), "a text starting with a quote would be read as quoted"
@@ -48,10 +50,11 @@ def test_key_unique(table):
 def test_test_specific_rows_mirror_the_any_test_row(table):
     """The any-test row decides: a test-specific row with the same text carries its value (the test-specific row is
     kept because only a test-specific match sets TEST_OUTCOME_TEXT)."""
-    any_test = table[table[OMOP] == ANY].set_index(TEXT)[POS]
+    any_test = table[table[OMOP] == ANY].set_index(TEXT)
     on_test = table[(table[OMOP] != ANY) & table[TEXT].isin(any_test.index)]
-    off = on_test[on_test[POS] != on_test[TEXT].map(any_test)]
-    assert off.empty, f"test-specific rows disagreeing with their '*' row: {off[[OMOP, TEXT, POS]].values.tolist()[:5]}"
+    for col in (POS, "DECIDED"):
+        off = on_test[on_test[col] != on_test[TEXT].map(any_test[col])]
+        assert off.empty, f"test rows whose {col} differs from their '*' row: {off[[OMOP, TEXT, col]].values.tolist()[:5]}"
 
 
 # ---------------------------------------------------------------- the lookup
@@ -71,7 +74,7 @@ MOCK_TABLE = [
 @pytest.fixture
 def mock_table(tmp_path, monkeypatch):
     path = tmp_path / "pos_text_mapping.tsv"
-    lines = ["\t".join(COLUMNS)] + ["\t".join([o, t, v, ANY if o == ANY else "x", "10", "10", "NA"])
+    lines = ["\t".join(COLUMNS)] + ["\t".join([o, t, v, "1", ANY if o == ANY else "x", "10", "10", "NA"])
                                     for o, t, v in MOCK_TABLE]
     path.write_text("\n".join(lines) + "\n")
     monkeypatch.setattr(config, "POS_TEXT_MAP_FILE", path)
