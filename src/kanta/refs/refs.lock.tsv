@@ -5,3 +5,4 @@ thl	engine/data/thl_lab_id_abbrv_map.txt	https://koodistopalvelu.kanta.fi/codese
 sote	refs/data/sote.txt.gz	https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=sote.txt&pKey=pubfiles0	437425a63ac2184303159af41a4470d782893921d90c4dffaf29d5166fa53bc6	2026-11-03			
 municipality_history	refs/data/municipality_history.tsv	https://data.stat.fi/api/classifications/v2	e4819d5f4ddaef07f54922be8e73d6d0cc9dc9b7279694e7c378887a8a139412	2026-11-03			
 municipality_to_region	refs/data/municipality_to_region.tsv	Statistics Finland municipality classification 2024 (updated by hand)	90b031160d01a0f0061428bee76d60d35a2bbf4a155f380544c05bab2cf6ff95	2026-11-03			
+org_codes	engine/data/org_codes.tsv.gz	kanta.refs.orgs from sote@437425a63ac2 municipality_to_region@90b031160d01 municipality_history@e4819d5f4dda	80e1dce42d08c53f6ba6b9f9c01d62e292d337d5813aed729a2756f7efb617f5	2026-12-16			
