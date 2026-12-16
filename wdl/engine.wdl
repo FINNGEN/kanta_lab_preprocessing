@@ -125,10 +125,7 @@ workflow engine {
     File release_parquet = release.release_parquet
     File log = release.log
     File abnormality_table = abnormality.table
-    File pos_neg_summary = pos_tables.pos_neg_summary
-    File pos_neg_summary_pasteable = pos_tables.pos_neg_summary_pasteable
-    File plusplus_summary = pos_tables.plusplus_summary
-    File plusplus_summary_pasteable = pos_tables.plusplus_summary_pasteable
+    File pos_text_tally = pos_tables.pos_text_tally
     File ref_text_table = extract_regions_limits.table
     File ref_text_limits = extract_regions_limits.limits
     File ref_text_limits_full = extract_regions_limits.limits_full
@@ -232,18 +229,15 @@ task pos_tables {
 
   command <<<
     set -euxo pipefail
-    # Free-text pos/neg and "+" summaries vs. the engine's negpos_mapping.tsv /
-    # kanta_plusplus_abnormality.tsv. Needs the main output: _RELEASE has no free text.
+    # Tally of the free texts pos_text_mapping.tsv can map (pos/neg on any test, "+" per test), for the
+    # /update-posneg review. Needs the main output: _RELEASE has no free text.
     python3 -m kanta.learn.posneg ~{engine_parquet}
-    # the tables are curated into committed ones: fail the task on any count under the privacy threshold
-    python3 -m kanta.privacy scan pos_neg_summary.tsv pos_neg_summary_pasteable.tsv plusplus_summary.tsv plusplus_summary_pasteable.tsv
+    # the review copies its counts into the committed table: fail the task on any count under the privacy threshold
+    python3 -m kanta.privacy scan pos_text_tally.tsv
   >>>
 
   output {
-    File pos_neg_summary = "pos_neg_summary.tsv"
-    File pos_neg_summary_pasteable = "pos_neg_summary_pasteable.tsv"
-    File plusplus_summary = "plusplus_summary.tsv"
-    File plusplus_summary_pasteable = "plusplus_summary_pasteable.tsv"
+    File pos_text_tally = "pos_text_tally.tsv"
   }
 
   runtime {
