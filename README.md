@@ -146,7 +146,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `REFERENCE_RANGE_UPPER_VALUE` | `REFERENCE_RANGE_HIGH_VALUE` | Upper reference limit | As `REFERENCE_RANGE_LOW_VALUE`. |
 | `REFERENCE_RANGE_UPPER_UNIT` | `REFERENCE_RANGE_HIGH_UNIT` | Unit of the upper limit | As `REFERENCE_RANGE_LOW_UNIT`. |
 | `REFERENCE_RANGE_TEXT` | `REFERENCE_RANGE_TEXT` | Reference range as text (e.g. `117-155`, `<4`) | From the free-text file. |
-| `REFERENCE_RANGE_SOURCE` | NA | Where the row's limits come from | `num`: sent by the lab; `text`: parsed from the reference text and approved in the curated table; `NA`: no limits. |
+| `REFERENCE_RANGE_SOURCE` | NA | Where the row's limits come from | `num`: sent by the lab; `text`: parsed from the reference text, used in the curated table (`use` = yes); `NA`: no limits. |
 | `MEASUREMENT_FREE_TEXT` | NA | Free-text result | Sensitive: never released (see above). |
 | `source::MEASUREMENT_VALUE` | NA | Value as sent, before cleaning | Snapshot right after reading. |
 | `source::MEASUREMENT_UNIT` | NA | Unit as sent, before cleaning | |
@@ -287,10 +287,10 @@ The engine ([`kanta.engine`](/src/kanta/engine/)) runs the following steps on ea
 <a name="reference-ranges"></a>
 Labs send numeric reference limits for only ~13% of rows, but most rows carry the range as text (`REFERENCE_RANGE_TEXT`, else `REFERENCE_RANGE_GROUP`, e.g. `117-155`, `<4`, `tavoite <3`). Right after the minimal step (test name and texts are final there):
 - each row's text is cleaned into a key (`ref_key()` in [reference_data.py](/src/kanta/engine/reference_data.py)) and looked up with its test name in the curated table [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
-- rows without numeric limits from the lab get the table's limits when the pair is approved (one-sided texts fill one side); lab-sent limits are never changed;
+- rows without numeric limits from the lab get the table's limits when the pair has `use` = yes (one-sided texts fill one side); lab-sent limits are never changed;
 - `REFERENCE_RANGE_SOURCE` records `num` / `text`. Coverage goes from ~13% to ~77% of rows.
 
-The table has one row per test name × text, built by [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md) from an engine run: the limits parsed from the text (plus sex/age written in it), checked against the rows (values mostly inside, ages and sexes as written), and manual decisions (`use` yes/no, `lower_override`/`upper_override`, `NOTES`). A pair is approved when it parsed and passed the checks, or was whitelisted/overridden by hand; therapeutic ranges (e.g. INR 2-3 on warfarin), labels and texts without a number are not used. Each WDL run reconciles the table with the new data and lists the undecided and rejected pairs for review; the engine recomputes the approval from the manual columns when it loads the table.
+The table has one row per test name × text, built by [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md) from an engine run: the limits parsed from the text (plus sex/age written in it), checked against the rows (values mostly inside, ages and sexes as written), and the decision: `use` (yes = used, no = not used, empty = not decided yet, so not used), `lower_override`/`upper_override` (used instead of the parse), `NOTES`. Every pair is decided by a person with the `/update-ref` skill, from the learner's tally of a run (the parse and its checks are the proposal); therapeutic ranges (e.g. INR 2-3 on warfarin), labels and texts without a number are not used. The engine only reads the table.
 
 ## [UNIT](/src/kanta/engine/filters/fix_unit.py)
 - stray characters are removed from the unit, which is lower-cased

@@ -73,8 +73,8 @@ COLUMN_ALIASES = {
 }
 
 # Curated reference-limits table: one row per test name x cleaned reference text (kanta.engine.reference_data.ref_key),
-# with the limits parsed from the text, their checks against the rows and the manual decisions (use, lower_override,
-# upper_override, NOTES). Built and reconciled by kanta.learn.ref_text_limits (its --curated default).
+# with the limits parsed from the text and the decision: use (yes = used, no, empty = not decided), lower_override,
+# upper_override, NOTES. The engine uses the use = yes pairs; the /update-ref skill decides them from a learner tally.
 REF_TEXT_LIMITS_FILE = DATA_DIR / "ref_text_limits.tsv"
 
 # Which columns the engine keeps in its own output, and how the release step selects/

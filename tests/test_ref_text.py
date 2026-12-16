@@ -1,4 +1,5 @@
-"""Reference limits from text: the key, the verdict, the table loader and the engine fill (filters/ref_range.py)."""
+"""Reference limits from text: the key, the limits in use (use = yes), the table loader and the engine fill
+(filters/ref_range.py)."""
 
 import pandas as pd
 import pyarrow as pa
@@ -7,21 +8,22 @@ import pytest
 from kanta import config
 from kanta.engine import reference_data
 from kanta.engine.filters import ref_range
-from kanta.engine.reference_data import approve, ref_key
+from kanta.engine.reference_data import final_limits, ref_key
 
 TABLE_COLS = ["test_name", "ref_text", "status", "flags", "lower", "upper", "use", "lower_override", "upper_override", "NOTES"]
 TABLE = [
     # test_name, ref_text, status, flags, lower, upper, use, lower_override, upper_override
-    ("b-hb", "117-155", "range", "", "117.0", "155.0", "", "", ""),
-    ("p-crp", "<4", "upper", "", "", "4.0", "", "", ""),
-    ("p-tt-inr", "2-3/Varfariinihoito", "skip_therapeutic", "", "2.0", "3.0", "", "", ""),
-    ("p-pct", "<0.05", "upper", "value_off", "", "0.05", "yes", "", ""),
-    ("du-prot", "<0.1/kaikki", "upper", "value_off", "", "0.1", "", "", ""),
-    ("p-probnp", "<125(kts.ohjek)", "unparsed", "unparsed", "", "", "", "", "125"),
+    ("b-hb", "117-155", "range", "", "117.0", "155.0", "yes", "", ""),
+    ("p-crp", "<4", "upper", "", "", "4.0", "yes", "", ""),
+    ("p-tt-inr", "2-3/Varfariinihoito", "skip_therapeutic", "", "2.0", "3.0", "", "", ""),  # undecided
+    ("p-pct", "<0.05", "upper", "value_off", "", "0.05", "yes", "", ""),  # a failed check, used anyway
+    ("du-prot", "<0.1/kaikki", "upper", "value_off", "", "0.1", "", "", ""),  # undecided
+    ("p-probnp", "<125(kts.ohjek)", "unparsed", "unparsed", "", "", "yes", "", "125"),  # override
     ("fp-kol-hdl", "tavoite: miehet >1,naiset >1.2", "unparsed", "unparsed", "", "", "no", "", ""),
-    ("b-hb", "nainen", "skip_label", "", "", "", "", "", ""),
-    ("b-leuk", "3.4-8.2", "range", "", "3.4", "8.2", "", "", ""),
-    ("b-trom", "150-360", "range", "", "150.0", "360.0", "no", "", ""),
+    ("b-hb", "nainen", "skip_label", "", "", "", "no", "", ""),
+    ("b-leuk", "3.4-8.2", "range", "", "3.4", "8.2", "yes", "", ""),
+    ("b-trom", "150-360", "range", "", "150.0", "360.0", "no", "", ""),  # parses cleanly, not used
+    ("b-eos", "0.03-0.44", "range", "", "0.03", "0.44", "", "", ""),  # parses cleanly, undecided: not used
 ]
 
 
@@ -65,36 +67,21 @@ def test_ref_key():
         assert ref_key(empty) is None
 
 
-def test_approve():
-    d = approve(table()).set_index(["test_name", "ref_text"])
-    verdict = d[["approved", "reason"]].apply(tuple, axis=1).to_dict()
-    assert verdict == {
-        ("b-hb", "117-155"): ("yes", "parsed"),
-        ("p-crp", "<4"): ("yes", "parsed"),
-        ("p-tt-inr", "2-3/Varfariinihoito"): ("no", "skip_therapeutic"),
-        ("p-pct", "<0.05"): ("yes", "use=yes"),
-        ("du-prot", "<0.1/kaikki"): ("no", "value_off"),
-        ("p-probnp", "<125(kts.ohjek)"): ("yes", "override"),
-        ("fp-kol-hdl", "tavoite: miehet >1,naiset >1.2"): ("no", "use=no"),
-        ("b-hb", "nainen"): ("no", "skip_label"),
-        ("b-leuk", "3.4-8.2"): ("yes", "parsed"),
-        ("b-trom", "150-360"): ("no", "use=no"),
-    }
-    assert d.loc[("p-probnp", "<125(kts.ohjek)"), "final_upper"] == 125
-    assert pd.isna(d.loc[("p-crp", "<4"), "final_lower"])
-    assert pd.isna(d.loc[("du-prot", "<0.1/kaikki"), "final_upper"])  # final limits only on approved pairs
-
-
-def test_approve_use_yes_without_limits():
-    rows = [("p-gluk", "4.0", "unparsed", "unparsed", "", "", "yes", "", "")]
-    d = approve(table(rows))
-    assert d.loc[0, "approved"] == "no" and d.loc[0, "reason"] == "use=yes, no limits"
+def test_final_limits():
+    d = table().set_index(["test_name", "ref_text"])
+    f = final_limits(d)
+    used = f.dropna(how="all").apply(tuple, axis=1).to_dict()
+    nan = float("nan")
+    assert set(used) == {("b-hb", "117-155"), ("p-crp", "<4"), ("p-pct", "<0.05"), ("p-probnp", "<125(kts.ohjek)"),
+                         ("b-leuk", "3.4-8.2")}  # use = yes only: a clean parse with use empty or no is not used
+    assert used[("p-probnp", "<125(kts.ohjek)")][1] == 125
+    assert pd.isna(used[("p-crp", "<4")][0]) and used[("p-crp", "<4")][1] == 4
 
 
 def test_override_replaces_one_side():
-    rows = [("x", "10-20", "range", "", "10.0", "20.0", "", "", "25")]
-    d = approve(table(rows))
-    assert (d.loc[0, "final_lower"], d.loc[0, "final_upper"]) == (10, 25)
+    rows = [("x", "10-20", "range", "", "10.0", "20.0", "yes", "", "25")]
+    f = final_limits(table(rows))
+    assert (f.loc[0, "final_lower"], f.loc[0, "final_upper"]) == (10, 25)
 
 
 def test_inject(limits_file):
@@ -113,6 +100,7 @@ def test_inject(limits_file):
         ("e-x", "117-155", "NA", "NA", "NA"),                # 10 other test, same text
         ("b-hb", "NA", "NA", "NA", "NA"),                    # 11 nothing
         ("b-trom", "150-360", "NA", "NA", "NA"),             # 12 blacklisted
+        ("b-eos", "0.03-0.44", "NA", "NA", "NA"),            # 13 parses cleanly but undecided
     ])
     out = ref_range.inject_text_limits(df)
     got = list(zip(out["REFERENCE_RANGE_LOWER_VALUE"], out["REFERENCE_RANGE_UPPER_VALUE"], out["REFERENCE_RANGE_SOURCE"]))
@@ -126,6 +114,7 @@ def test_inject(limits_file):
         ("NA", "NA", "NA"),
         ("NA", "125", "text"),
         ("3.4", "8.2", "text"),
+        ("NA", "NA", "NA"),
         ("NA", "NA", "NA"),
         ("NA", "NA", "NA"),
         ("NA", "NA", "NA"),
@@ -167,7 +156,9 @@ def test_inject_empty_chunk(limits_file):
 @pytest.mark.parametrize("rows, message", [
     (TABLE + [("b-hb", "117-155", "range", "", "1.0", "2.0", "", "", "")], "duplicated"),
     ([("b-hb", "117-155 ", "range", "", "117.0", "155.0", "", "", "")], "not ref_key"),
-    ([("b-hb", "117-155", "range", "", "117.0", "155.0", "", "200", "")], "final_lower > final_upper"),
+    ([("b-hb", "117-155", "range", "", "117.0", "155.0", "yes", "200", "")], "final_lower > final_upper"),
+    ([("b-hb", "117-155", "range", "", "117.0", "155.0", "maybe", "", "")], "use must be yes, no or empty"),
+    ([("p-gluk", "4.0", "unparsed", "unparsed", "", "", "yes", "", "")], "use = yes without a limit"),
 ])
 def test_table_checks(limits_file, rows, message):
     limits_file(rows)
@@ -175,35 +166,8 @@ def test_table_checks(limits_file, rows, message):
         reference_data.get_text_limits()
 
 
-def read(path) -> pd.DataFrame:
-    return pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=3, escapechar="\\")
-
-
-def test_verdict_written_back(limits_file):
-    path = limits_file()  # a table without a verdict: it is added, before the manual columns
-    reference_data.get_text_limits()
-    cols = read(path).columns.tolist()
-    assert cols[cols.index("use") - 4: cols.index("use")] == ["approved", "reason", "final_lower", "final_upper"]
-
-    synced = path.read_text()  # in sync: loading again leaves the file as it is
-    reference_data.get_text_limits.cache_clear()
-    reference_data.get_text_limits()
-    assert path.read_text() == synced
-
-    d = read(path)  # a hand edit of `use` leaves the stored verdict stale: the next load fixes the file
-    d.loc[(d.test_name == "b-hb") & (d.ref_text == "117-155"), "use"] = "no"
-    d.to_csv(path, sep="\t", index=False, quoting=3, escapechar="\\")
-    reference_data.get_text_limits.cache_clear()
-    assert ("b-hb", "117-155") not in reference_data.get_text_limits().index
-    row = read(path).set_index(["test_name", "ref_text"]).loc[("b-hb", "117-155")]
-    assert (row["approved"], row["reason"], row["final_lower"]) == ("no", "use=no", "")
-
-
-def test_verdict_read_only(limits_file, caplog):
+def test_table_only_read(limits_file):
     path = limits_file()
-    path.parent.chmod(0o555)
-    try:
-        assert ("b-hb", "117-155") in reference_data.get_text_limits().index
-    finally:
-        path.parent.chmod(0o755)
-    assert "can't be rewritten" in caplog.text
+    before = path.read_text()
+    reference_data.get_text_limits()
+    assert path.read_text() == before  # no verdict written back: use is the decision

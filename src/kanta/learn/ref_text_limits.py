@@ -102,7 +102,32 @@ import pandas as pd
 
 from kanta import config, privacy
 from kanta.runs import RAM_GB, latest_engine_output
-from kanta.engine.reference_data import REF_TEXT_OK_STATUSES as OK, REF_TEXT_VERDICT as VERDICT, approve as approve_pairs, ref_key
+from kanta.engine.reference_data import REF_TEXT_OK_STATUSES as OK, ref_key
+
+VERDICT = ["approved", "reason", "final_lower", "final_upper"]  # the columns approve_pairs() adds
+
+
+def approve_pairs(d: pd.DataFrame) -> pd.DataFrame:
+    """The learner's automatic verdict (the engine uses only use = yes): approved yes/no, the reason, final_lower/upper.
+      use = yes -> approved if it has a limit; use = no -> not; use empty -> approved with an override, or when the
+      status is range/upper/lower and no check failed."""
+    use = d["use"].astype(str).str.strip().str.lower()
+    set_ = [d[c].astype(str).str.strip() != "" for c in ("lower_override", "upper_override")]
+    lo, hi = (
+        pd.to_numeric(d[c].astype(str).str.strip(), errors="coerce").fillna(pd.to_numeric(d[p], errors="coerce"))
+        for c, p in (("lower_override", "lower"), ("upper_override", "upper"))
+    )
+    has, override = lo.notna() | hi.notna(), set_[0] | set_[1]
+    flags = d["flags"].fillna("").astype(str)
+    approved = has & ((use == "yes") | ((use == "") & (override | (d["status"].isin(OK) & (flags == "")))))
+    d["approved"] = np.where(approved, "yes", "no")
+    d["reason"] = np.select(
+        [approved & (use == "yes"), approved & override, approved, use == "no", use == "yes", use != ""],
+        ["use=yes", "override", "parsed", "use=no", "use=yes, no limits", "use=" + use],
+        default=np.where(flags != "", flags, d["status"]),
+    )
+    d["final_lower"], d["final_upper"] = lo.where(approved), hi.where(approved)
+    return d
 
 NUM = r'(?:\d+(?:\.\d+)?|\.\d+)'  # also .5
 SNUM = rf'[-+]?{NUM}'  # signed, for ranges like -3 - 3 (base excess)
