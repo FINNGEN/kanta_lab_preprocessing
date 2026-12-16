@@ -290,7 +290,7 @@ Labs send numeric reference limits for only ~13% of rows, but most rows carry th
 - rows without numeric limits from the lab get the table's limits when the pair has `use` = yes (one-sided texts fill one side); lab-sent limits are never changed;
 - `REFERENCE_RANGE_SOURCE` records `num` / `text`. Coverage goes from ~13% to ~77% of rows.
 
-The table has one row per test name × text, built by [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md) from an engine run: the limits parsed from the text (plus sex/age written in it), checked against the rows (values mostly inside, ages and sexes as written), and the decision: `use` (yes = used, no = not used, empty = not decided yet, so not used), `lower_override`/`upper_override` (used instead of the parse), `NOTES`. Every pair is decided by a person with the `/update-ref` skill, from the learner's tally of a run (the parse and its checks are the proposal); therapeutic ranges (e.g. INR 2-3 on warfarin), labels and texts without a number are not used. The engine only reads the table.
+The table has one row per test name × text: the limits parsed from the text (plus sex/age written in it) by [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md), which also checks them against the rows of a run (values mostly inside, ages and sexes as written) in its tally, and the decision: `use` (yes = used, no = not used, empty = not decided yet, so not used), `lower_override`/`upper_override` (used instead of the parse), `NOTES`. Every pair is decided by a person with the `/update-ref` skill, from the learner's tally of a run (the parse and its checks are the proposal); therapeutic ranges (e.g. INR 2-3 on warfarin), labels and texts without a number are not used. The engine only reads the table.
 
 ## [UNIT](/src/kanta/engine/filters/fix_unit.py)
 - stray characters are removed from the unit, which is lower-cased
@@ -387,8 +387,8 @@ below all start from its tidied parquet.
    the injection learns from the cleaned units and the extracted values, under the final test names, so a rule change
    means a new dry run first. From the same run, plug back in the
    reference limits and the coding systems, both from `extract_regions_limits`:
-   - reference limits need a minimal validation: review LIMITS / UNDECIDED / REJECTED (mainly the new and changed
-     pairs) and update [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
+   - reference limits: review `ref_text_tally.tsv` with `/update-ref` (new, changed and undecided pairs, one at a
+     time), which writes [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
    - coding systems need no review unless the numbers are massively off compared with the previous table: copy
      `coding_system_map.tsv` over [the engine's](/src/kanta/engine/data/coding_system_map.tsv).
 2. **Dry run with the new injection** and the reference limits of step 1. Its `summaries` outputs go to the OMOP
@@ -440,7 +440,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log |
 | `abnormality` | Per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)) |
 | `pos_tables` | Tally of the free texts `pos_text_mapping.tsv` can map, reviewed with `/update-posneg` ([`kanta.learn.posneg`](/src/kanta/learn/README.md)) |
-| `extract_regions_limits` | Reference limits from text (LIMITS / UNDECIDED / REJECTED, for `ref_text_limits.tsv`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) and `coding_system_map.tsv` ([`kanta.learn.coding_system_map`](/src/kanta/learn/README.md)) |
+| `extract_regions_limits` | Reference limits from text (`ref_text_tally.tsv`, reviewed into `ref_text_limits.tsv` with `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) and `coding_system_map.tsv` ([`kanta.learn.coding_system_map`](/src/kanta/learn/README.md)) |
 | `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
 | `release_diff` | `release_diff.html`: what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded ([`kanta.report.release_diff`](/src/kanta/report/README.md)) |
 | `summaries` | Summary tables per test name × unit, for the OMOP mappings ([`kanta.report.summaries`](/src/kanta/report/README.md); the published ones are in [`published/summaries/`](/published/summaries/)) |

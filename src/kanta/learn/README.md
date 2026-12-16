@@ -67,14 +67,14 @@ Turns reference-range texts into numeric limits for the engine. Rows whose unit 
    ```
    python -m kanta.learn.ref_text_limits [--input <engine_output>.parquet] [--out DIR] [--min-n 1000] [--test]
    ```
-   Writes `ref_text_table.tsv`, `ref_text_table_LIMITS.tsv` (every pair, with `approved` and the limits in use: the columns that may be committed), `ref_text_table_LIMITS_FULL.tsv` (the same pairs with every statistic and check, for review in the data environment only: never commit it), `ref_text_table_UNDECIDED.tsv` (not approved, a decision could bring them in) and `ref_text_table_REJECTED.tsv` (out for good: `use` = no, or no limit in the text):
+   Writes one file, `ref_text_tally.tsv`: per pair with >= `--min-n` rows and >= `--min-people` people, the parse (limits, status, sex/age, failed checks), the checks and their evidence (value and age quantiles; % of values below/inside/above the limits, % women, % of ages inside):
    ```
-   test_name  ref_text     n       people  lower  upper  status  sex_text  flags  approved
-   p-krea     50-90 umol/l 120000  31000   50     90     range   F                yes
+   test_name  ref_text      n       people  lower  upper  status  flags  value_check  pct_below  pct_in  pct_above  v_p50  pct_f
+   p-krea     50-90 umol/l  120000  31000   50.0   90.0   range          value_ok     4          81      15         74     100
    ```
-   Each run is reconciled with the curated table the engine uses (`kanta.config.REF_TEXT_LIMITS_FILE`, the `--curated` default): manual columns carried over, `NEW_ENTRY` / `PARSE_CHANGED` / `NOT_SEEN` marked. It never writes the table: review UNDECIDED, edit the manual columns (`use` yes/no, `lower_override`, `upper_override`, `NOTES`) in the LIMITS output and copy it over the table by hand (check it with `python -m kanta.privacy scan` first; commit it on its own). A pair is approved when parsed with no failed check, or with `use` = yes or an override; `use` = no keeps it out. The engine recomputes the approval when it loads the table (and refreshes the stored `approved` column), so a hand edit of `use` counts at once. The key (`ref_key`) and the rule (`approve`) are in `kanta.engine.reference_data`, shared with the engine; the script needs the kanta environment (the Docker image has it).
+   Every number follows the people rule (the file leaves the data side; the WDL scans it): a share is `BELOW_THRESHOLD` when its part or its rest has 1-4 people (the three value shares together), quantiles when fewer than 20 people are behind them. The row-level files it counts people from stay in `--tmp`. It doesn't read the engine's table: the `/update-ref` skill compares the tally with `ref_text_limits.tsv`, asks about each new, changed or undecided pair (the checks are the proposal) and writes `use` (yes / no / empty = undecided), the overrides and `NOTES`. The key (`ref_key`) is in `kanta.engine.reference_data`, shared with the engine; the script needs the kanta environment (the Docker image has it).
 
-   Run on a `--test` engine output (or with a low `--min-n`) only to check the loop: its checks run on few rows, so don't copy that LIMITS output into the engine.
+   Run on a `--test` engine output (or with a low `--min-n`) only to check the loop: its checks run on few rows.
 
 ## coding_system_map
 
