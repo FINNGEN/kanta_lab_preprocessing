@@ -31,7 +31,8 @@ REPO=/home/pete/Projects/kanta_lab_preprocessing
 TALLY=<the tally's path, the skill's argument>
 q() { PYTHONDONTWRITEBYTECODE=1 "$PY" "$REPO/.claude/skills/update-posneg/q.py" --tally "$TALLY" "$@"; }
 ```
-`q` reads SQL on stdin (see `q.py --help`). Views, short columns `OMOP, TEXT, IS_POS, DECIDED, "DESC", COUNT,
+`q` reads SQL on stdin (see `q.py --help`; the runner `../_shared/review.py` is shared with `/update-ref`, this
+review's views, macros and card are in `spec.py`). Views, short columns `OMOP, TEXT, IS_POS, DECIDED, "DESC", COUNT,
 Npeople, NOTES` (strings: order by `CAST(COUNT AS BIGINT)`; `DESC` is a keyword: write `t."DESC"` or `"DESC"`):
 - `m` the table (working tree), `h` the table at HEAD, `t` the tally, `d` the answers so far
 - `dec` the evidence: decided rows plus the answers in `d`
