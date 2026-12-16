@@ -39,21 +39,22 @@ ID       LOW_LIMIT  HIGH_LIMIT  LOW_PROBLEM  HIGH_PROBLEM  people  low_people  h
 
 ## posneg
 
-Pos/neg and `+` free-text tallies, to curate the engine's mapping tables.
+Tally of the free texts the hand-reviewed pos/neg table [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv) can map.
 
 ### Main
 
-**`kanta.learn.posneg`**: tallies the free texts containing pos/neg or `+`, and compares them with the engine's current mapping tables. The output is curated and copied back as `negpos_mapping.tsv` / `kanta_plusplus_abnormality.tsv`. Run by the WDL's `pos_tables` task after each engine run.
+**`kanta.learn.posneg`**: counts rows and people per key of the table: texts containing pos/neg over all tests (OMOP `*`), and texts containing `+` per test with an OMOP concept (not `NA` or `0`). Keys under 5 people are left out. Run by the WDL's `pos_tables` task after each engine run. It doesn't compare anything: the `/update-posneg` skill reads the tally against the committed table, asks about the new keys and refreshes the counts.
 
 ```
-python -m kanta.learn.posneg [<engine_output>.parquet] [--test]
+python -m kanta.learn.posneg [<engine_output>.parquet] [--out DIR] [--test]
 ```
 
-Writes `pos_neg_summary.tsv` and `plusplus_summary.tsv` (only tests with an OMOP concept: not `NA` or `0`), plus `*_pasteable.tsv` versions that are safe to paste into Sheets:
+Writes `pos_text_tally.tsv`:
 
 ```
-MEASUREMENT_FREE_TEXT  extracted::IS_POS  COUNT  ratio_COUNT  Npeople  ratio_Npeople  NOTES
-positiivinen           1                  52000  1.04         31000    1.02           NA
+harmonization_omop::OMOP_ID  MEASUREMENT_FREE_TEXT  DESC                                          COUNT  Npeople
+*                            positiivinen           *                                             52000  31000
+3011397                      ++                     Hemoglobin [Presence] in Urine by Test strip  9000   7000
 ```
 
 ## ref_ranges

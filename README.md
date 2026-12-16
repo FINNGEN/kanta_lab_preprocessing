@@ -439,7 +439,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 |---|---|
 | `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log |
 | `abnormality` | Per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)) |
-| `pos_tables` | Free-text pos/neg and `+` summaries, for `pos_text_mapping.tsv` ([`kanta.learn.posneg`](/src/kanta/learn/README.md)) |
+| `pos_tables` | Tally of the free texts `pos_text_mapping.tsv` can map, reviewed with `/update-posneg` ([`kanta.learn.posneg`](/src/kanta/learn/README.md)) |
 | `extract_regions_limits` | Reference limits from text (LIMITS / UNDECIDED / REJECTED, for `ref_text_limits.tsv`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) and `coding_system_map.tsv` ([`kanta.learn.coding_system_map`](/src/kanta/learn/README.md)) |
 | `metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
 | `release_diff` | `release_diff.html`: what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded ([`kanta.report.release_diff`](/src/kanta/report/README.md)) |
