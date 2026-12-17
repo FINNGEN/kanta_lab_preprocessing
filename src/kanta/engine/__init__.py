@@ -1,15 +1,19 @@
 import logging
 import math
 import multiprocessing as mp
+import os
+import shutil
 import time
+import warnings
 from functools import partial
 from pathlib import Path
 
+import pandas as pd
 from tqdm import tqdm
 
-from kanta import config, log_utils
-from kanta.engine import chunking, processing, reference_data, release
-from kanta.engine.errors import EMPTY_SCHEMA
+from kanta import config, log_utils, output
+from kanta.engine import chunking, pipes, reference_data
+from kanta.engine.errors import EMPTY_SCHEMA, ErrorSink
 from kanta.refs import lock as refs_lock
 
 logger = logging.getLogger(__name__)
@@ -24,14 +28,14 @@ def main(
     errors_file: Path,
     tmp_dir: Path,
     *,
-    release_file: Path | None = None,
+    release_file: Path,
     is_test_run=False,
     n_workers=1,
     chunk_size=chunking.N_LINES_PER_CHUNK,
     verbose=False,
 ):
     # Setup
-    processing.configure_pandas()
+    configure_pandas()
 
     # Per-run pickle cache for reference tables, populated below by warm_all().
     cache_dir = tmp_dir / "refcache"
@@ -54,12 +58,11 @@ def main(
     # <prefix>_unit_lookup.tsv. Only spellings of at least config.UNIT_LOOKUP_MIN_PEOPLE
     # people, so the file can be shared; the run itself uses every spelling.
     unit_lookup = reference_data.get_unit_lookup()
-    if unit_lookup is not None:
-        lookup_file = output_file.with_name(output_file.stem + "_unit_lookup.tsv")
-        shown = unit_lookup[unit_lookup["n_people"] >= config.UNIT_LOOKUP_MIN_PEOPLE]
-        shown.to_csv(lookup_file, sep="\t")
-        logger.info(f"Unit lookup: {len(shown)} of {len(unit_lookup)} spellings (>= "
-                    f"{config.UNIT_LOOKUP_MIN_PEOPLE} people) -> {lookup_file}")
+    lookup_file = output_file.with_name(output_file.stem + "_unit_lookup.tsv")
+    shown = unit_lookup[unit_lookup["n_people"] >= config.UNIT_LOOKUP_MIN_PEOPLE]
+    shown.to_csv(lookup_file, sep="\t")
+    logger.info(f"Unit lookup: {len(shown)} of {len(unit_lookup)} spellings (>= "
+                f"{config.UNIT_LOOKUP_MIN_PEOPLE} people) -> {lookup_file}")
 
     # Per-filter debug output only makes sense for a single chunk (--test).
     verbose = verbose and is_test_run
@@ -70,10 +73,8 @@ def main(
     errors_dir = tmp_dir / "errors"
     errors_dir.mkdir()
 
-    release_dir = None
-    if release_file is not None:
-        release_dir = tmp_dir / "release"
-        release_dir.mkdir()
+    release_dir = tmp_dir / "release"
+    release_dir.mkdir()
 
     # Counts rows actually consumed (only the first chunk under --test), for the
     # row-conservation check below.
@@ -92,7 +93,7 @@ def main(
     logger.info(f"Input: {num_rows:,} rows -> {total_chunks:,} chunks of up to {chunk_size:,} rows each")
 
     process_func = partial(
-        processing.process_chunk,
+        process_chunk,
         chunks_dir=chunks_dir,
         errors_dir=errors_dir,
         release_dir=release_dir,
@@ -111,8 +112,7 @@ def main(
 
     chunking.concatenate_chunks(chunks_dir, output_file)
     chunking.concatenate_chunks(errors_dir, errors_file, empty_schema=EMPTY_SCHEMA)
-    if release_file is not None:
-        chunking.concatenate_chunks(release_dir, release_file, empty_schema=release.RELEASE_EMPTY_SCHEMA)
+    chunking.concatenate_chunks(release_dir, release_file)
 
     # Every input row must land in exactly one of output_file or errors_file.
     n_output = chunking.count_rows(output_file)
@@ -143,9 +143,103 @@ def process_in_parallel(
     # IMHO we should leave as it is for now and make sure to monitor memory usage. The future
     # rewrite to Polars will remove the use of `multiprocessing` and this problem.
     # See: https://bugs.python.org/issue22393
-    with ctx.Pool(n_workers, initializer=processing.init_worker, initargs=(cache_dir,)) as pool:
+    with ctx.Pool(n_workers, initializer=init_worker, initargs=(cache_dir,)) as pool:
         for _result in tqdm(
             pool.imap_unordered(func, indexed_chunks), total=total, desc="Processing chunks"
         ):
             # Consume the iterator, discard the result since it's written to disk.
             pass
+
+
+def init_worker(cache_dir: Path) -> None:
+    """Pool initializer for spawned worker processes: applies the pandas config (spawn doesn't
+    inherit it) and points this worker at the per-run reference-data pickle cache that main()
+    already populated via reference_data.warm_all(), before any worker started.
+    """
+    configure_pandas()
+    reference_data.set_cache_dir(cache_dir)
+
+
+def configure_pandas():
+    """Set preferred Pandas behavior via options.
+
+    IMPORTANT: This function must be called when initializing workers for multiprocessing, since
+    creating them with the 'spawn' method doesn't carry over the Pandas configuration.
+    """
+    # Treat NaN (a real float value) and NA (a missing value) as distinct.
+    pd.options.future.distinguish_nan_and_na = True
+
+    # Default to the pyarrow engine for all Parquet reads/writes, so we don't have to pass
+    # engine="pyarrow" on every call.
+    pd.options.io.parquet.engine = "pyarrow"
+
+    # Chained assignment (e.g. `df[df["A"] > 0]["B"] = 1`) silently no-ops under
+    # Copy-on-Write — promote pandas' warning to a hard error instead. Use `.loc`/`.iloc`
+    # to assign correctly.
+    warnings.filterwarnings("error", category=pd.errors.ChainedAssignmentError)
+
+
+def process_chunk(
+    indexed_chunk: tuple[int, pd.DataFrame],
+    chunks_dir: Path,
+    errors_dir: Path,
+    release_dir: Path,
+    verbose: bool = False,
+) -> Path:
+    chunk_index, df_chunk = indexed_chunk
+
+    errors = ErrorSink()
+    df_chunk = pipes.run_all(df_chunk, errors, verbose=verbose)
+
+    if errors.frames:
+        errors_df = pd.concat(errors.frames, ignore_index=True)
+        chunking.write_chunk(errors_df, errors_dir, chunk_index)
+
+    chunking.write_chunk(pipes.build_release(df_chunk), release_dir, chunk_index)
+
+    return chunking.write_chunk(df_chunk, chunks_dir, chunk_index)
+
+
+def add_args(parser) -> None:
+    """The engine's run options (its CLI, and the whole pipeline's: python -m kanta)."""
+    parser.add_argument("--test", action="store_true",
+                        help="Process only the first chunk (useful for debugging). This overwrites --n-workers to 1.")
+    parser.add_argument("--n-workers", type=int, default=os.process_cpu_count() or 1,
+                        help="Number of worker processes used to process chunks in parallel. Defaults to the number "
+                             "of available CPUs. Use 1 to run serially (useful for debugging).")
+    parser.add_argument("--chunk-size", type=int, default=chunking.N_LINES_PER_CHUNK,
+                        help=f"Number of rows per chunk when streaming the input Parquet file. Defaults to "
+                             f"{chunking.N_LINES_PER_CHUNK}. Independent of --n-workers.")
+    parser.add_argument("--keep-intermediate-files", action="store_true",
+                        help="Keep intermediate files, useful for debugging.")
+    parser.add_argument("--verbose", action="store_true",
+                        help="Print per-filter debugging output (e.g. mapping counts). Only takes effect together "
+                             "with --test.")
+
+
+def output_files(output_prefix: Path) -> dict:
+    """The run's output paths from its prefix (<prefix>.parquet, _errors, _RELEASE, .log), checked not to exist."""
+    return {"output_file": output.check_safe_write(output.derive_output_path(output_prefix)),
+            "errors_file": output.check_safe_write(output.derive_output_path(output_prefix, "_errors")),
+            "release_file": output.check_safe_write(output.derive_output_path(output_prefix, "_RELEASE")),
+            "log_file": output.check_safe_write(output_prefix.parent / f"{output_prefix.name}.log")}
+
+
+def run(args, input_file: Path, output_prefix: Path, files: dict | None = None) -> None:
+    """Run the engine with add_args()'s options: check them, log the header, process, clean up."""
+    if args.n_workers < 1:
+        raise ValueError("--n-workers must be 1 or more")
+    if args.chunk_size < 1:
+        raise ValueError("--chunk-size must be 1 or more")
+    if args.test:
+        args.n_workers = 1
+    files = files or output_files(output_prefix)
+    log_utils.configure_logging(files["log_file"])
+    # what made this output, at the top of the log: a hash of the code, the tables' sha256, the refs lock
+    log_utils.log_header(input_file=input_file, output_prefix=output_prefix, chunk_size=args.chunk_size,
+                         n_workers=args.n_workers, test=args.test)
+    tmp_dir = output.create_tmp_dir()
+    main(input_file, files["output_file"], files["errors_file"], tmp_dir, release_file=files["release_file"],
+         is_test_run=args.test, n_workers=args.n_workers, chunk_size=args.chunk_size, verbose=args.verbose)
+    if not args.keep_intermediate_files:
+        shutil.rmtree(tmp_dir)

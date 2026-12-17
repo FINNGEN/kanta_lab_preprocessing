@@ -46,10 +46,6 @@ DEFAULT_INJECTION_BRANCH = "dev"
 # --prefix sets it per run (e.g. finngen_R15). The WDL names its files with its own prefix inputs.
 DEFAULT_FILE_PREFIX = "finngen_R14"
 
-# Which columns to read from the input file, using the original (pre-alias) column names.
-# An empty list means all columns are read.
-READ_COLUMNS = []
-
 # Aliases mapping column name from input (dict keys) to a name used in the code (dict values).
 # The purpose is to expose easier column names that can be referenced in the data processing code.
 # For more column names, check: https://github.com/FINNGEN/Kanta_lab_QC#column-description
