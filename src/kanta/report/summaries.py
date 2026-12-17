@@ -61,27 +61,21 @@ Usage
 --input defaults to the most recent engine run in $KANTA_DATA_ROOT/engine (latest date in the folder name;
 KANTA_DATA_ROOT: see kanta.config).
 """
-import argparse, itertools, json, os, re, time
+import argparse, itertools, json, os, re
 from pathlib import Path
-import duckdb
 from kanta import config, log_utils
 from kanta.refs import lock as refs_lock
 from kanta.report import summaries_check
-from kanta.runs import RAM_GB, default_threads, latest_engine_output, run_file
+from kanta.runs import RAM_GB, add_duckdb_args, duckdb_connect, elapsed_log, input_column, latest_engine_output, run_file
 
-# short name -> (engine output column, release column)
+# short name -> engine output column (a release file's spelling: kanta.runs.input_column)
 COLUMNS = {
-    'f': ('FINNGENID', 'FINNGENID'), 'test_name': ('TEST_NAME_ABBREVIATION', 'TEST_NAME'),
-    'unit_post_inj': ('cleaned-post-inj::MEASUREMENT_UNIT', 'MEASUREMENT_UNIT_POST_INJ'),
-    'unit_pre_inj': ('cleaned-pre-inj::MEASUREMENT_UNIT', 'MEASUREMENT_UNIT_PRE_INJ'),
-    'unit_extracted': ('IS_UNIT_EXTRACTED', 'IS_UNIT_EXTRACTED'),
-    'v': ('MEASUREMENT_VALUE', 'MEASUREMENT_VALUE_CLEANED'), 'v_extracted': ('IS_VALUE_EXTRACTED', 'IS_VALUE_EXTRACTED'),
-    'qc_pass': ('QC_PASS', 'QC_PASS'), 'outcome': ('TEST_OUTCOME', 'TEST_OUTCOME'),
-    'free_text': ('MEASUREMENT_FREE_TEXT', 'MEASUREMENT_FREE_TEXT'),
-    'outcome_text': ('extracted::TEST_OUTCOME_TEXT', 'TEST_OUTCOME_TEXT_EXTRACTED'),
-    'sex': ('SEX', 'SEX'), 'age': ('EVENT_AGE', 'EVENT_AGE'),
-    'ref_low': ('REFERENCE_RANGE_LOWER_VALUE', 'REFERENCE_RANGE_LOW_VALUE'),
-    'ref_high': ('REFERENCE_RANGE_UPPER_VALUE', 'REFERENCE_RANGE_HIGH_VALUE'),
+    'f': 'FINNGENID', 'test_name': 'TEST_NAME_ABBREVIATION',
+    'unit_post_inj': 'cleaned-post-inj::MEASUREMENT_UNIT', 'unit_pre_inj': 'cleaned-pre-inj::MEASUREMENT_UNIT',
+    'unit_extracted': 'IS_UNIT_EXTRACTED', 'v': 'MEASUREMENT_VALUE', 'v_extracted': 'IS_VALUE_EXTRACTED',
+    'qc_pass': 'QC_PASS', 'outcome': 'TEST_OUTCOME', 'free_text': 'MEASUREMENT_FREE_TEXT',
+    'outcome_text': 'extracted::TEST_OUTCOME_TEXT', 'sex': 'SEX', 'age': 'EVENT_AGE',
+    'ref_low': 'REFERENCE_RANGE_LOWER_VALUE', 'ref_high': 'REFERENCE_RANGE_UPPER_VALUE',
 }
 TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'PosNeg', 'Reference')
 ENGINE_DIR = config.ENGINE_RUNS_DIR
@@ -104,9 +98,7 @@ ap.add_argument('--adult-age', type=float, default=18, help="Age from which a re
 ap.add_argument('--run-name', help="Engine run name for upstreamSettings.yaml (default: the input's file name "
                 "without extension; the WDL passes <prefix>_<date>, since its parquet is named <prefix>.parquet)")
 ap.add_argument('--force', action='store_true', help="Rebuild every file")
-ap.add_argument('--memory-limit', default=f"{int(RAM_GB * 0.5)}GB",
-                help=f"duckdb memory limit; it spills beyond it (default: 50%% of RAM, here {int(RAM_GB * 0.5)}GB)")
-ap.add_argument('--threads', type=int, default=default_threads(), help=f"duckdb threads (default: the CPUs, at most one per 2 GB of RAM; here {default_threads()})")
+add_duckdb_args(ap)
 ap.add_argument('--test', action='store_true', help="Build from a fixed sample of people (see --test-every); names get a _test suffix")
 ap.add_argument('--test-every', type=int, default=30, help="--test keeps 1 in this many people (default: 30)")
 args = ap.parse_args()
@@ -114,15 +106,8 @@ if args.input is None:
     raise SystemExit(f"No engine run found in {ENGINE_DIR}: pass --input")
 args.out.mkdir(parents=True, exist_ok=True)
 TMP = args.out_cache / 'duckdb'
-TMP.mkdir(parents=True, exist_ok=True)
-t0 = time.time()
-log = lambda msg: print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)
-
-con = duckdb.connect()
-con.sql(f"set temp_directory = '{TMP}'")
-con.sql("set preserve_insertion_order = false")
-con.sql(f"set memory_limit = '{args.memory_limit}'")
-con.sql(f"set threads = {args.threads}")
+log = elapsed_log()
+con = duckdb_connect(args.memory_limit, args.threads, TMP)
 log(f"duckdb: memory limit {args.memory_limit} (machine has {RAM_GB:.0f}GB), {args.threads} threads, spilling to {TMP}")
 log(f"summary tables -> {args.out}; row-level files -> {args.out_cache}")
 
@@ -158,9 +143,9 @@ desc = {r[0] for r in con.sql(f"describe select * from read_parquet('{args.input
 
 
 def col(name):
-    c = next((c for c in COLUMNS[name] if c in desc), None)
+    c = input_column(desc, COLUMNS[name])
     if c is None:
-        raise SystemExit(f"{args.input}: missing column {' / '.join(COLUMNS[name])}")
+        raise SystemExit(f"{args.input}: missing column {COLUMNS[name]}")
     return f'"{c}"'
 
 

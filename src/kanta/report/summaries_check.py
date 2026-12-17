@@ -21,14 +21,13 @@ Usage
 """
 import argparse
 import csv
-import time
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
 from kanta import config
-from kanta.runs import RAM_GB, default_threads, latest_engine_output
+from kanta import runs
+from kanta.runs import duckdb_connect, latest_engine_output
 
 TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'PosNeg', 'Reference')
 SIDES = ('low', 'high')
@@ -62,11 +61,7 @@ def check(input_file, summaries_dir, out_cache, min_subjects=5, adult_age=18, te
     out_cache.mkdir(parents=True, exist_ok=True)
     db = out_cache / f"check{sfx}.duckdb"   # on disk: the slim copy of the run doesn't have to fit in memory
     db.unlink(missing_ok=True)
-    con = duckdb.connect(str(db))
-    con.sql(f"set temp_directory = '{out_cache / 'duckdb'}'")
-    con.sql(f"set memory_limit = '{memory_limit or f'{int(RAM_GB * 0.5)}GB'}'")
-    con.sql(f"set threads = {threads or default_threads()}")
-    con.sql("set preserve_insertion_order = false")
+    con = duckdb_connect(memory_limit or runs.memory_limit(), threads or runs.default_threads(), out_cache / 'duckdb', db=db)
     try:
         return _check(con, Path(input_file), Path(summaries_dir), sfx, min_subjects, adult_age, test_every, old, log)
     finally:
@@ -96,25 +91,25 @@ def _check(con, input_file, summaries_dir, sfx, m, adult_age, test_every, old, l
     # the run, slim: its own reading of the columns (engine or release spelling)
     desc = {r[0] for r in con.sql(f"describe select * from read_parquet('{input_file}')").fetchall()}
 
-    def pick(*names):
-        found = next((n for n in names if n in desc), None)
+    def pick(engine_col):
+        found = runs.input_column(desc, engine_col)
         if found is None:
-            raise SystemExit(f"{input_file}: missing column {' / '.join(names)}")
+            raise SystemExit(f"{input_file}: missing column {engine_col}")
         return f'"{found}"'
-    F, T = pick('FINNGENID'), pick('TEST_NAME_ABBREVIATION', 'TEST_NAME')
-    U = pick('cleaned-post-inj::MEASUREMENT_UNIT', 'MEASUREMENT_UNIT_POST_INJ')
+    F, T = pick('FINNGENID'), pick('TEST_NAME_ABBREVIATION')
+    U = pick('cleaned-post-inj::MEASUREMENT_UNIT')
     txt = lambda c: f"nullif(nullif(trim(cast({c} as varchar)), ''), 'NA')"  # noqa: E731
     num = lambda c: f"try_cast(replace({txt(c)}, ',', '.') as double)"  # noqa: E731
     age = num(pick('EVENT_AGE'))
     sex = (f"case lower({txt(pick('SEX'))}) when 'male' then 'Male' when 'm' then 'Male' when 'female' then 'Female' "
            f"when 'f' then 'Female' end")
-    low = num(pick('REFERENCE_RANGE_LOWER_VALUE', 'REFERENCE_RANGE_LOW_VALUE'))
-    high = num(pick('REFERENCE_RANGE_UPPER_VALUE', 'REFERENCE_RANGE_HIGH_VALUE'))
+    low = num(pick('REFERENCE_RANGE_LOWER_VALUE'))
+    high = num(pick('REFERENCE_RANGE_UPPER_VALUE'))
     # summaryPosNeg's reading: pos/neg from posneg_lookup() first (also next to a number), else with no number "<x" / ">x"
     con.register('pn_df', posneg_lookup()[0])
     con.sql("create table pn_lookup as select * from pn_df")
-    otext = txt(pick('extracted::TEST_OUTCOME_TEXT', 'TEST_OUTCOME_TEXT_EXTRACTED'))
-    no_value = f"{num(pick('MEASUREMENT_VALUE', 'MEASUREMENT_VALUE_CLEANED'))} is null"
+    otext = txt(pick('extracted::TEST_OUTCOME_TEXT'))
+    no_value = f"{num(pick('MEASUREMENT_VALUE'))} is null"
     posneg = (f"case when pn_val = '1' then 'POS' when pn_val = '0' then 'NEG' "
               f"when {no_value} and {otext} like '<%' then 'BELOW' when {no_value} and {otext} like '>%' then 'ABOVE' end")
     where = f"{txt(F)} is not null" + (f" and hash({F}) % {test_every} = 0" if sfx else "")
@@ -203,9 +198,8 @@ def main():
     args = ap.parse_args()
     if args.input is None:
         raise SystemExit("No engine run found: pass --input")
-    t0 = time.time()
     problems = check(args.input, args.summaries, args.out_cache, args.min_subjects, args.adult_age, args.test,
-                     args.test_every, args.old, log=lambda msg: print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True))
+                     args.test_every, args.old, log=runs.elapsed_log())
     raise SystemExit(1 if problems else 0)
 
 

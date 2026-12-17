@@ -61,3 +61,14 @@ def test_tally_and_people_gate(tmp_path):
     assert q.pct_in == "100"  # 10 people inside, nobody outside: a share is fine
 
     assert privacy.scan_file(tmp_path / "ref_text_tally.tsv") == []
+
+
+def test_columns_resolve_in_a_release_file():
+    """Every input column the learner reads is found under its release name too (outcome: TEST_OUTCOME_TEXT_EXTRACTED)."""
+    from kanta import config
+    from kanta.runs import input_column
+
+    released = {spec[1] for spec in config.OUTPUT_COLUMNS.values() if spec[0]}
+    assert {short: input_column(released, col) for short, col in learner.COLUMNS.items()}["outcome"] == \
+        "TEST_OUTCOME_TEXT_EXTRACTED"
+    assert all(input_column(released, col) for col in learner.COLUMNS.values())
