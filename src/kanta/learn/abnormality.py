@@ -1,15 +1,12 @@
 #!/bin/python3
 import argparse
 import os
-import psutil
-import pandas as pd
 import numpy as np
-import duckdb
 from concurrent.futures import ProcessPoolExecutor
 from tqdm import tqdm
 
 from kanta import privacy
-from kanta.runs import default_threads, latest_engine_output
+from kanta.runs import RAM_GB, default_threads, duckdb_connect, latest_engine_output, memory_limit
 from kanta.engine import reference_data
 
 # Privacy (the table is committed): a concept is kept only when its rows cover >= privacy.MIN_N people, and a limit
@@ -83,45 +80,14 @@ def process_group(omop_id, group, args):
         'LOW_P': lp, 'HIGH_P': hp, 'COUNTS': group['abnorm'].value_counts().to_dict()
     }
 
-def get_system_config():
-    """Dynamically allocate resources based on system capabilities"""
-    total_memory = psutil.virtual_memory().total
-
-    # The CPUs this process may use, at most one per 2 GB of RAM (the repo's rule for duckdb)
-    threads = default_threads()
-    
-    # Use 50% of available RAM for DuckDB (leave headroom for OS and other processes)
-    memory_limit_gb = int(total_memory * 0.5 / (1024**3))
-    memory_limit_gb = max(2, min(memory_limit_gb, 64))  # Clamp between 2GB and 64GB
-    
-    return threads, memory_limit_gb
-
-def select_threshold(entries, thresholds):
-    """Select appropriate threshold based on entry count"""
-    if int(entries) > 100000:
-        return max(thresholds)  # Use highest threshold (.99)
-    else:
-        return 0.95  # Use .95 as starter
-
 def main(args):
     # Get dynamic system configuration
     omop_names = reference_data.concept_names(args.map)
-    threads, memory_limit_gb = get_system_config()
-    print(f"System detected: {psutil.cpu_count()} CPUs, {psutil.virtual_memory().total / (1024**3):.1f}GB RAM")
-    print(f"Allocating: {threads} threads, {memory_limit_gb}GB memory")
+    threads, mem = default_threads(), memory_limit()
+    print(f"Allocating: {threads} threads, {mem} memory (machine has {RAM_GB:.1f}GB RAM)")
     print(f"Batch size: {args.batch_size}M rows per batch")
-    
-    con = duckdb.connect()
-    con.execute(f"SET threads = {threads}")
-    con.execute(f"PRAGMA memory_limit='{memory_limit_gb}GB'")
-    
-    # Set temp directory size to available disk space
-    temp_dir = os.getcwd()
-    disk_usage = psutil.disk_usage(temp_dir)
-    available_gb = int(disk_usage.free / (1024**3))
-    con.execute(f"SET max_temp_directory_size='{available_gb}GB'")
-    con.execute(f"SET temp_directory='{temp_dir}'")
-    
+    con = duckdb_connect(mem, threads, os.getcwd(), keep_order=True)
+
     # Only rows that didn't fail QC (QC_PASS: 0 failed, 1 passed, 2 unchecked)
     if args.parquet_file is None:
         raise SystemExit("no engine run found: pass --parquet_file <run>_RELEASE.parquet")
