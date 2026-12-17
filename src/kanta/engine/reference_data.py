@@ -511,22 +511,35 @@ def get_pos_text_table(verbose: bool = False) -> pd.Series:
     "NEGAT"                *         ->  "0"
     "+"                    3011397   ->  "1"
 
-    Rows whose IS_POS isn't "0"/"1" are dropped; duplicate keys keep the first entry so a lookup can never fan out a
-    row in df. Read literally (no NA tokens, no quoting), as the table is written.
+    Read literally (no NA tokens, no quoting), as the table is written. Fails loud on a table the lookup could go wrong
+    on: a missing column, a duplicate (OMOP_ID, text) key (the join would fan out), an IS_POS other than 0 / 1 / NA, a
+    DECIDED other than 0 / 1 or a 0/1 value not decided, an OMOP_ID that is neither "*" nor a concept id, a DESC that
+    isn't "*" exactly on the any-test rows, or a text starting with a quote. Rows whose IS_POS is NA (reviewed, no
+    value) match nothing.
     """
 
     def compute():
-        df = pd.read_csv(
-            config.POS_TEXT_MAP_FILE,
-            sep="\t",
-            usecols=["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID", "extracted::IS_POS"],
-            dtype=str,
-            keep_default_na=False,
-            quoting=csv.QUOTE_NONE,
-        )
-        df = df[df["extracted::IS_POS"].isin(["0", "1"])]
-        df = df.drop_duplicates(subset=["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID"], keep="first")
-        return df.set_index(["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID"])["extracted::IS_POS"]
+        path = config.POS_TEXT_MAP_FILE
+        df = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+        omop, text, pos = "harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT", "extracted::IS_POS"
+        need = {omop, text, pos, "DECIDED", "DESC"}
+        if need - set(df.columns):
+            raise ValueError(f"{path}: missing columns {sorted(need - set(df.columns))}")
+        any_test = df[omop] == config.POS_TEXT_ANY_TEST
+        checks = [
+            (df.duplicated([omop, text], keep=False), "duplicate (OMOP_ID, text) keys"),
+            (~df[pos].isin(["0", "1", "NA"]), "IS_POS must be 0, 1 or NA"),
+            (~df["DECIDED"].isin(["0", "1"]), "DECIDED must be 0 or 1"),
+            ((df[pos] != "NA") & (df["DECIDED"] != "1"), "a 0/1 value is a decision: DECIDED must be 1"),
+            (~any_test & ~df[omop].str.fullmatch(r"\d+"), "OMOP_ID must be '*' or a concept id"),
+            (any_test != (df["DESC"] == config.POS_TEXT_ANY_TEST), "DESC must be '*' exactly on the any-test rows"),
+            (df[text].str.startswith('"'), "a text starting with a quote"),
+        ]
+        for bad, message in checks:
+            if bad.any():
+                raise ValueError(f"{path}: {message}, e.g. {df.loc[bad, [omop, text, pos]].values.tolist()[:3]}")
+        df = df[df[pos] != "NA"]
+        return df.set_index([text, omop])[pos]
 
     result = _cached("pos_text_table", compute)
     if verbose:
