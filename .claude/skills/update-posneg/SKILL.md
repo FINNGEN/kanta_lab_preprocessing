@@ -46,8 +46,10 @@ Macros (regex): `norm(x)` lowercase, only letters/digits/`+`; `words(x)` the pos
 differ only in appended form fields).
 
 Answers live in `/mnt/disks/data/claude/update_posneg/decisions.tsv` (written by `q --decide`, never by hand), so a
-review can stop and resume: at the start check `q <<< "SELECT (SELECT count(*) FROM d) answered, (SELECT count(*) FROM
-p) passed"` and ask whether to continue or start over (then move the file aside). A pass (`q --decide "1=pass"`)
+review can stop and resume. At the start run `q --status` (answers and passes kept, and whether the table differs
+from HEAD). Answers kept, table as at HEAD: a review stopped before writing; ask whether to continue or start over
+(then move the file aside). Answers kept and the table changed: the last review was written but not committed; finish
+that first (the report, checks and commit of the last step), then start the new one. A pass (`q --decide "1=pass"`)
 skips an entry for now: it is no decision and no evidence, the write step ignores it, and it doesn't come up again
 until `q --clear-passes` (ask at the start whether to revisit the passes); a later answer replaces it.
 
@@ -69,7 +71,8 @@ q --run-info
 `--run-info` gives the run name (the log's name: it goes in the commit message), when the engine ran and with which
 code, and whether `pos_text_mapping.tsv` changed since that run (its sha256 in the log's META header against the
 working tree and HEAD). A changed table is fine (the review compares the tally with the table as it is now), but say
-so. No log, or a log without a META header (an engine from before it): ask which run the tally is from.
+so. No log, or a log without a META header (an engine from before it): ask which run the tally is from, now (the name
+goes in the commit message).
 
 ## 2. What is to review
 ```sql
@@ -149,11 +152,13 @@ the value is copied to, and how many entries are left (and passed):
 Ask with AskUserQuestion, one question per entry: the question is the card exactly as printed (nothing added
 before it); header the text, cut to 12 characters; four options (the tool's maximum; it adds a typed answer): the
 proposed value first, marked "(Recommended)"; the likelier of the other two (NA next to a proposed 0 or 1; next to
-a proposed NA, the value its pos/neg word points to); "Pass" (skip it for now); "Stop here". The third value, a note
+a proposed NA, the value its pos/neg word points to); "Pass" (skip it for now); "Stop". The third value, a note
 or anything else is typed ("1", "NA, note: package of results").
 Record it: `q --decide "1=<value>"` (`1=pass` for a pass), with `--note 1 "<text>"` when the user gave a note. Then run the query again
 for the next entry: its evidence includes this answer. Go on until no entry is left or the user stops (the rest
-stays as it is: new keys stay out, undecided rows stay undecided). Every 10 entries or so, say how many are left
+stays as it is: new keys stay out, undecided rows stay undecided). On "Stop" with answers recorded, ask once more (AskUserQuestion, header "Stop"): "Save and commit what's answered
+(Recommended)": go to the write step with the answers so far; "Keep the answers for later": end here, nothing is
+written, `decisions.tsv` keeps them and the next run resumes. With no answers yet, just end. Every 10 entries or so, say how many are left
 (`SELECT count(*) FROM cand WHERE OMOP='*'`) and how many were passed.
 
 ## 5. Test pass
@@ -242,6 +247,18 @@ there:
 clickhouse local -q "SELECT \"extracted::IS_POS\" v, count() n FROM file('$RUN', Parquet) GROUP BY v ORDER BY v"
 ```
 Report: tally run, rows reviewed per scope and value (new / undecided), passed, values copied to test rows, IS_POS
-and DECIDED changes, counts refreshed, rows still undecided, checks. Propose `data: pos_text_mapping from <run name>` with only
-the table in the commit. Commit only when the user asks. Afterwards move `decisions.tsv` aside
-(`decisions_<date>.tsv`) so the next review starts clean.
+and DECIDED changes, counts refreshed, rows still undecided, checks.
+
+When every check passed, commit the table alone. This skill commits its own table (running it is the ask); it never
+pushes. The body is the report:
+```bash
+q --commit "<run name>" <<'EOF'
+<the report: rows reviewed per scope and value, IS_POS and DECIDED changes, counts refreshed, still undecided>
+
+<attribution lines, when the session asks for them>
+EOF
+```
+`--commit` writes `data: pos_text_mapping from <run name>`, commits only the table (whatever else is staged), refuses on
+master or a detached HEAD, and moves `decisions.tsv` aside (`decisions_<date>.tsv`) so the next review starts clean.
+A failed check: stop and report, no commit; the table stays written and `q --status` brings it up next time. Give the
+user the commit and `git push` as the next command.

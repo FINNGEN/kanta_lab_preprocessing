@@ -41,8 +41,10 @@ strings: order by `CAST(n AS BIGINT)`, compare limits with `num(x)`):
 Macros: `norm(x)` lowercase, only letters/digits (`117-155 g/l` → `117155gl`); `num(x)` a number or null.
 
 Answers live in `/mnt/disks/data/claude/update_ref/decisions.tsv` (written by `q --decide`, never by hand), so a
-review can stop and resume: at the start check `q <<< "SELECT (SELECT count(*) FROM d) answered, (SELECT count(*) FROM
-p) passed"` and ask whether to continue or start over (then move the file aside). A pass (`q --decide "1=pass"`)
+review can stop and resume. At the start run `q --status` (answers and passes kept, and whether the table differs
+from HEAD). Answers kept, table as at HEAD: a review stopped before writing; ask whether to continue or start over
+(then move the file aside). Answers kept and the table changed: the last review was written but not committed; finish
+that first (the report, checks and commit of the last step), then start the new one. A pass (`q --decide "1=pass"`)
 skips a pair for now: it is no decision and no evidence, the write step ignores it, and it doesn't come up again until
 `q --clear-passes` (ask at the start whether to revisit the passes); a later answer replaces it.
 
@@ -64,7 +66,8 @@ q --run-info
 `--run-info` gives the run name (the log's name: it goes in the commit message), when the engine ran and with which
 code, and whether `ref_text_limits.tsv` changed since that run (its sha256 in the log's META header against the
 working tree and HEAD). A changed table is fine (the review compares the tally with the table as it is now), but say
-so. No log, or a log without a META header (an engine from before it): ask which run the tally is from.
+so. No log, or a log without a META header (an engine from before it): ask which run the tally is from, now (the name
+goes in the commit message).
 
 ## 2. What is to review
 ```sql
@@ -158,14 +161,16 @@ answer syntax (`override:LO..HI`) never shows:
 Ask with AskUserQuestion, one question per pair: the question is the card exactly as printed (nothing added before
 it); header the text, cut to 12 characters; options in words, the proposal first and marked "(Recommended)":
 "Use the text's limits (<limits read>)" (`yes`), "Use <LO – HI> instead" (`override:LO..HI`, only when proposed),
-"Don't use" (`no`), "Pass" (skip it for now), "Stop here"; four at most (the tool's maximum; it adds a typed answer):
+"Don't use" (`no`), "Pass" (skip it for now), "Stop"; four at most (the tool's maximum; it adds a typed answer):
 the proposal, the likelier other answer, pass, stop. With no override proposed that is use / don't use / pass / stop;
 with one, the override and the likelier of the text's limits and don't use. The other answer, other limits or a
 note are typed ("use the text's limits", "use 80 – 100", "don't use, note: panel").
 Record it: `q --decide "1=<answer>"` (`yes`, `no`, `override:LO..HI`, `pass`), with `--note 1 "<text>"` when the user gave a
 note (start it with the date, as the NOTES already there). Then run the query again for the next pair: its evidence
 includes this answer. Go on until no pair is left or the user stops (the rest stays as it is: new pairs stay out,
-undecided ones stay undecided, changed ones keep their old parse and answer). Every 10 pairs or so, say how many are
+undecided ones stay undecided, changed ones keep their old parse and answer). On "Stop" with answers recorded, ask once more (AskUserQuestion, header "Stop"): "Save and commit what's answered
+(Recommended)": go to the write step with the answers so far; "Keep the answers for later": end here, nothing is
+written, `decisions.tsv` keeps them and the next run resumes. With no answers yet, just end. Every 10 pairs or so, say how many are
 left (`SELECT count(*) FROM cand`) and how many were passed.
 
 ## 5. Write
@@ -231,5 +236,18 @@ pairs: the real effect shows on the next real run; give the user the count to ru
 clickhouse local -q "SELECT REFERENCE_RANGE_SOURCE v, count() n FROM file('$RUN', Parquet) GROUP BY v ORDER BY v"
 ```
 Report: tally run, pairs reviewed per kind and answer, passed, overrides, limits in use that changed, counts refreshed, pairs
-still undecided, checks. Propose `data: ref_text_limits from <run name>` with only the table in the commit. Commit only
-when the user asks. Afterwards move `decisions.tsv` aside (`decisions_<date>.tsv`) so the next review starts clean.
+still undecided, checks.
+
+When every check passed, commit the table alone. This skill commits its own table (running it is the ask); it never
+pushes. The body is the report:
+```bash
+q --commit "<run name>" <<'EOF'
+<the report: pairs reviewed per kind and answer, overrides, limits in use that changed, counts refreshed, still undecided>
+
+<attribution lines, when the session asks for them>
+EOF
+```
+`--commit` writes `data: ref_text_limits from <run name>`, commits only the table (whatever else is staged), refuses on
+master or a detached HEAD, and moves `decisions.tsv` aside (`decisions_<date>.tsv`) so the next review starts clean.
+A failed check: stop and report, no commit; the table stays written and `q --status` brings it up next time. Give the
+user the commit and `git push` as the next command.

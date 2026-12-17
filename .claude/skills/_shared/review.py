@@ -18,6 +18,11 @@ plus the spec's views (usually dec, the evidence, and cand, what is left to revi
   review.py ... --decide "1=<a>" --note 1 "text"  ... with a NOTES text
   review.py --spec S --decide "1=pass"             pass the entry: skip it for now (a later answer replaces the pass)
   review.py --spec S --clear-passes                forget the passes, so the passed entries come up again
+  review.py --spec S --status                      where the last review stands: answers and passes kept, whether the
+                                                  table differs from HEAD (written, not committed), what to do next
+  review.py --spec S --commit RUN < body.txt       commit the table alone as "data: <table> from RUN" (body on stdin;
+                                                  not on master or a detached HEAD; never pushes), then move
+                                                  decisions.tsv aside (decisions_<date>.tsv)
   review.py --spec S --tally T --run-info          the engine run the tally comes from: its log (<release>.log, in
                                                   the tally's folder or the one above), the run name, when the engine
                                                   ran, its code, and whether the reviewed table changed since
@@ -166,6 +171,64 @@ def clear_passes(S, args):
     print(f"{len(old) - len(keep)} pass line(s) removed from {dec}")
 
 
+def git(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(config.REPO_DIR), *args], input=stdin, capture_output=True, text=True)
+
+
+def table_changed(S) -> bool:
+    """The table in the working tree differs from HEAD (staged or not)."""
+    rel = S.TABLE_FILE.resolve().relative_to(config.REPO_DIR)
+    return git("diff", "--quiet", "HEAD", "--", str(rel)).returncode != 0
+
+
+def show_status(S, args):
+    """Where the last review stands: answers and passes kept, whether the table differs from HEAD, what to do."""
+    a = decisions(S, Path(args.work))
+    passed = int((a[answer_col(S)] == PASS).sum())
+    answered = len(a) - passed
+    changed = table_changed(S)
+    rel = S.TABLE_FILE.resolve().relative_to(config.REPO_DIR)
+    print(f"answers:  {answered} answered, {passed} passed  ({Path(args.work) / 'decisions.tsv'})")
+    print(f"table:    {rel} {'differs from HEAD (not committed)' if changed else 'same as HEAD'}")
+    if answered + passed and changed:
+        print("next:     the last review was written but not committed: finish it (report, checks, --commit) "
+              "before starting a new one")
+    elif answered + passed:
+        print("next:     a review stopped before writing: continue it or start over (move decisions.tsv aside)")
+    elif changed:
+        print("next:     the table was changed outside a review: say so; the review compares the tally with it as it is")
+    else:
+        print("next:     clean: start the review")
+
+
+def commit(S, args):
+    """Commit the reviewed table alone, as `data: <table> from <run>` with the body from stdin; never push. Then move
+    decisions.tsv aside, so the next review starts clean."""
+    branch = git("symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
+    if not branch:
+        sys.exit("detached HEAD: check out the dev branch first; not committed")
+    if branch in ("master", "main"):
+        sys.exit(f"on {branch}: data commits go on the dev branch; not committed")
+    if not table_changed(S):
+        sys.exit("the table is the same as HEAD: nothing to commit")
+    rel = S.TABLE_FILE.resolve().relative_to(config.REPO_DIR)
+    body = sys.stdin.read().strip()
+    message = f"data: {S.TABLE_FILE.name.split('.')[0]} from {args.commit}" + (f"\n\n{body}" if body else "")
+    done = git("commit", "-q", "-F", "-", "--", str(rel), stdin=message)  # the table only, whatever else is staged
+    if done.returncode != 0:
+        sys.exit(f"git commit failed (the pre-commit privacy scan?):\n{done.stdout}{done.stderr}")
+    print(git("log", "-1", "--format=%h %s").stdout.strip() + f"   (on {branch}, not pushed)")
+    dec = Path(args.work) / "decisions.tsv"
+    if dec.exists():
+        stamp = pd.Timestamp.now().strftime("%Y-%m-%d")
+        dest = dec.with_name(f"decisions_{stamp}.tsv")
+        i = 2
+        while dest.exists():
+            dest, i = dec.with_name(f"decisions_{stamp}_{i}.tsv"), i + 1
+        dec.rename(dest)
+        print(f"answers moved aside: {dest}")
+
+
 def find_log(tally: Path) -> Path | None:
     """The engine log of the tally's run: the one *.log in the tally's folder, else in the folder above (a release
     folder: <release>.log next to tallies/). None when there is none, or several."""
@@ -223,6 +286,8 @@ def main():
     ap.add_argument("--decide", metavar="ANSWERS", help='answers for the saved batch: "1=<a> 2=<b> 3-5=<c>"')
     ap.add_argument("--run-info", action="store_true", help="the engine run the tally comes from (its log next to it)")
     ap.add_argument("--clear-passes", action="store_true", help="forget the passes: the passed entries come up again")
+    ap.add_argument("--status", action="store_true", help="where the last review stands (answers, table vs HEAD)")
+    ap.add_argument("--commit", metavar="RUN", help="commit the table alone as 'data: <table> from RUN' (body on stdin)")
     ap.add_argument("--note", nargs=2, action="append", metavar=("K", "TEXT"), help="NOTES for batch row K")
     ap.add_argument("--out", metavar="FILE", help="write the result as the table")
     ap.add_argument("--card", action="store_true", help="print the saved entry as a card (with --propose, --why)")
@@ -237,6 +302,10 @@ def main():
         return decide(S, args)
     if args.clear_passes:
         return clear_passes(S, args)
+    if args.status:
+        return show_status(S, args)
+    if args.commit:
+        return commit(S, args)
     if not args.tally:
         sys.exit(f"pass --tally <{S.TALLY_NAME}>")
     if args.run_info:
