@@ -68,6 +68,8 @@ These assume the FinnGen repos are checked out side by side:
   to change there, or why nothing does.
 
 ## Conventions
+- Simplify and fold: new code goes into an existing module or script that fits, not into a new file; a new script,
+  module or option needs a reason a fold can't meet. When in doubt, the smaller change with fewer files wins.
 - New reports or web pages: demo on fictitious data first, show it, then wire in the real data.
 - Units are fixed in two stages: primary injection (the engine, from the values) and secondary injection (test-name
   fixes in the harmonisation table of kanta_lab_harmonisation_public). Engine unit rules hold only global truths

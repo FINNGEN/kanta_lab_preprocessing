@@ -99,11 +99,12 @@ workflow engine {
     metabolomics_biomarkers_path = "~{products_metabolomics.biomarkers}",
     metabolomics_risks_path = "~{products_metabolomics.risks}",
     unit_mapping_review_path = "~{report_unit_review.unit_mapping_review}",
+    release_diff_report_path = "~{report_release_diff.report}",
     # every copied file lands on the local disk
     disk_gb = ceil(size([run_engine.engine_parquet, run_engine.errors_parquet,
                          run_engine.unit_lookup, run_engine.release_parquet, run_engine.log,
                          products_metabolomics.biomarkers, products_metabolomics.risks,
-                         report_unit_review.unit_mapping_review], "GB")) + 20
+                         report_unit_review.unit_mapping_review, report_release_diff.report], "GB")) + 20
   }
 
   output {
@@ -120,7 +121,7 @@ workflow engine {
     File service_provider_names = report_sp_names.names
     File metabolomics_biomarkers = release.metabolomics_biomarkers
     File metabolomics_risks = release.metabolomics_risks
-    File release_diff_report = report_release_diff.report
+    File release_diff_report = release.release_diff_report
     File summary_test = report_summaries.test
     File summary_unit_source = report_summaries.unit_source
     File summary_values_source = report_summaries.values_source
@@ -409,11 +410,12 @@ task release {
     String unit_lookup_path
     String release_parquet_path
     String log_path
-    # Unprefixed downstream outputs, published with the release name in front: the metabolomics tables and the unit
-    # mapping review
+    # Unprefixed downstream outputs, published with the release name in front: the metabolomics tables, the unit
+    # mapping review and the release diff report
     String metabolomics_biomarkers_path
     String metabolomics_risks_path
     String unit_mapping_review_path
+    String release_diff_report_path
     Int disk_gb
   }
 
@@ -427,7 +429,8 @@ task release {
       cp "$(to_fuse "$f")" "./${base/~{prefix}/$name}"
     done
     # These names have no prefix to replace: the release name goes in front
-    for f in ~{metabolomics_biomarkers_path} ~{metabolomics_risks_path} ~{unit_mapping_review_path}; do
+    for f in ~{metabolomics_biomarkers_path} ~{metabolomics_risks_path} ~{unit_mapping_review_path} \
+        ~{release_diff_report_path}; do
       cp "$(to_fuse "$f")" "./${name}_$(basename "$f")"
     done
     ls -l
@@ -442,6 +445,7 @@ task release {
     File metabolomics_biomarkers = "~{release_name}_nightingale_results_metabolomics.tsv.gz"
     File metabolomics_risks = "~{release_name}_nightingale_results_risks.tsv.gz"
     File unit_mapping_review = "~{release_name}_unit_mapping_review.tsv"
+    File release_diff_report = "~{release_name}_release_diff.html"
   }
 
   runtime { disks: "local-disk ~{disk_gb} HDD" }

@@ -32,17 +32,19 @@ q() { PYTHONDONTWRITEBYTECODE=1 "$PY" "$REPO/.claude/skills/update-ref/q.py" --t
 `q` reads SQL on stdin (`q.py --help`; the runner is shared with `/update-posneg`, this review's views and card are
 in `spec.py`). In SQL the `use` column is called `used` (`use` is a duckdb keyword); the file keeps `use`. Views (all
 strings: order by `CAST(n AS BIGINT)`, compare limits with `num(x)`):
-- `m` the table (working tree), `h` the table at HEAD, `t` the tally, `d` the answers so far
+- `m` the table (working tree), `h` the table at HEAD, `t` the tally, `d` the answers so far, `p` the pairs passed
 - `dec` the evidence: decided pairs (used yes/no, plus the answers in `d`) with `lo`, `hi` (the limits in use)
 - `cand` what is left: `new` (tally pair not in the table), `changed` (decided pair whose tally parse differs:
   status, lower or upper), `undecided` (used empty); with the tally's parse and evidence, the table's old values
-  (`old_used`, `old_lower`, ...); not answered yet
+  (`old_used`, `old_lower`, ...); not answered or passed yet
 
 Macros: `norm(x)` lowercase, only letters/digits (`117-155 g/l` → `117155gl`); `num(x)` a number or null.
 
 Answers live in `/mnt/disks/data/claude/update_ref/decisions.tsv` (written by `q --decide`, never by hand), so a
-review can stop and resume: at the start check `q <<< "SELECT count(*) FROM d"` and ask whether to continue or start
-over (then move the file aside).
+review can stop and resume: at the start check `q <<< "SELECT (SELECT count(*) FROM d) answered, (SELECT count(*) FROM
+p) passed"` and ask whether to continue or start over (then move the file aside). A pass (`q --decide "1=pass"`)
+skips a pair for now: it is no decision and no evidence, the write step ignores it, and it doesn't come up again until
+`q --clear-passes` (ask at the start whether to revisit the passes); a later answer replaces it.
 
 ## 1. The tally
 The input is the path of a `ref_text_tally.tsv` (the skill's argument). Without one, stop and ask for it. It comes
@@ -52,11 +54,17 @@ VM, each path on its own line:
 OUT=/mnt/disks/data/kanta/tmp/ref_tally
 kpy -m kanta.learn.ref_text_limits --out "$OUT"
 ```
-The user copies it to any gitignored folder that syncs to this machine. It is never committed: its parse and counts
-go into the table. Check it, and ask which run it is from (for the commit message):
+The user copies it to any gitignored folder that syncs to this machine, with the run's engine log
+(`<release>.log`, from the top of the release folder) in the same folder or the one above. The tally is never
+committed: its counts go into the table. Check it, and read the run from the log:
 ```bash
 python -m kanta.privacy scan "$TALLY"
+q --run-info
 ```
+`--run-info` gives the run name (the log's name: it goes in the commit message), when the engine ran and with which
+code, and whether `ref_text_limits.tsv` changed since that run (its sha256 in the log's META header against the
+working tree and HEAD). A changed table is fine (the review compares the tally with the table as it is now), but say
+so. No log, or a log without a META header (an engine from before it): ask which run the tally is from.
 
 ## 2. What is to review
 ```sql
@@ -150,14 +158,15 @@ answer syntax (`override:LO..HI`) never shows:
 Ask with AskUserQuestion, one question per pair: the question is the card exactly as printed (nothing added before
 it); header the text, cut to 12 characters; options in words, the proposal first and marked "(Recommended)":
 "Use the text's limits (<limits read>)" (`yes`), "Use <LO – HI> instead" (`override:LO..HI`, only when proposed),
-"Don't use" (`no`), "Stop here"; at most four, so with an override proposed the options are the override, the
-text's limits, don't use, stop. Other limits or a note come through the free-text answer ("use 80 – 100", "don't use,
-note: panel").
-Record it: `q --decide "1=<answer>"` (`yes`, `no`, `override:LO..HI`), with `--note 1 "<text>"` when the user gave a
+"Don't use" (`no`), "Pass" (skip it for now), "Stop here"; four at most (the tool's maximum; it adds a typed answer):
+the proposal, the likelier other answer, pass, stop. With no override proposed that is use / don't use / pass / stop;
+with one, the override and the likelier of the text's limits and don't use. The other answer, other limits or a
+note are typed ("use the text's limits", "use 80 – 100", "don't use, note: panel").
+Record it: `q --decide "1=<answer>"` (`yes`, `no`, `override:LO..HI`, `pass`), with `--note 1 "<text>"` when the user gave a
 note (start it with the date, as the NOTES already there). Then run the query again for the next pair: its evidence
 includes this answer. Go on until no pair is left or the user stops (the rest stays as it is: new pairs stay out,
 undecided ones stay undecided, changed ones keep their old parse and answer). Every 10 pairs or so, say how many are
-left (`SELECT count(*) FROM cand`).
+left (`SELECT count(*) FROM cand`) and how many were passed.
 
 ## 5. Write
 Table rows with counts refreshed from the tally (old counts kept for pairs not in it: they were >= 5 people when
@@ -221,6 +230,6 @@ pairs: the real effect shows on the next real run; give the user the count to ru
 ```bash
 clickhouse local -q "SELECT REFERENCE_RANGE_SOURCE v, count() n FROM file('$RUN', Parquet) GROUP BY v ORDER BY v"
 ```
-Report: tally run, pairs reviewed per kind and answer, overrides, limits in use that changed, counts refreshed, pairs
+Report: tally run, pairs reviewed per kind and answer, passed, overrides, limits in use that changed, counts refreshed, pairs
 still undecided, checks. Propose `data: ref_text_limits from <run name>` with only the table in the commit. Commit only
 when the user asks. Afterwards move `decisions.tsv` aside (`decisions_<date>.tsv`) so the next review starts clean.

@@ -3,15 +3,16 @@
 Short columns: OMOP, TEXT, IS_POS, DECIDED, DESC, COUNT, Npeople, NOTES. Views besides m, h, t, d:
   dec   the evidence: decided rows (DECIDED 1, or answered in d) with OMOP, TEXT, IS_POS, DESC, COUNT
   cand  what is left to review: tally keys not in the table (status 'new') and table rows with DECIDED 0
-        ('undecided'), not answered in d yet; COUNT/Npeople from the tally when it has the key. Test keys whose text
+        ('undecided'), not answered in d or passed (p) yet; COUNT/Npeople from the tally when it has the key. Test keys whose text
         has a '*' row (table or d) are left out: the '*' row decides them.
 Macros (regex, for similar texts): norm(x) lowercase with only letters/digits/+ kept; words(x) its pos/neg words
 (e.g. 'negat' or 'neg,pos'); template(x) norm(x) with every pos/neg word replaced by '#' ("Tulos: NEG" and
 "tulos POS" -> 'tulos#'); start(x) its first 40 letters/digits, lowercase (lab reports that share their opening
 sentence but differ in appended fields); plus(x) its '+' grades (e.g. '++', '1+', '(+)'). Order by CAST(COUNT AS BIGINT).
-An answer is 0, 1 or NA.
+An answer is 0, 1 or NA (or pass, handled by review.py).
 """
 import re
+from pathlib import Path
 
 from kanta import config
 
@@ -52,6 +53,7 @@ WITH c AS (
   FROM m LEFT JOIN t USING (OMOP, TEXT) WHERE m.DECIDED='0')
 SELECT * FROM c
 WHERE NOT EXISTS (SELECT 1 FROM d WHERE d.OMOP=c.OMOP AND d.TEXT=c.TEXT)
+  AND NOT EXISTS (SELECT 1 FROM p WHERE p.OMOP=c.OMOP AND p.TEXT=c.TEXT)
   AND (c.OMOP='*' OR c.TEXT NOT IN (SELECT TEXT FROM m WHERE OMOP='*' UNION SELECT TEXT FROM d WHERE OMOP='*'))""",
 ]
 
@@ -61,6 +63,72 @@ def answer(value: str) -> dict:
     if value not in ("0", "1", "NA"):
         raise ValueError("the value must be 0, 1 or NA")
     return {"IS_POS": value}
+
+
+SHOW_PER_VALUE = 3  # same-start texts shown per value
+TAIL = 80  # characters of each text shown after the shared start
+
+
+def _lcp(texts: list[str]) -> str:
+    """The longest common start of the texts, cut back to a word end (a space or punctuation)."""
+    first, last = min(texts), max(texts)
+    i = 0
+    while i < min(len(first), len(last)) and first[i] == last[i]:
+        i += 1
+    shared = first[:i]
+    if i < len(first) and i < len(last) and re.search(r"\w$", shared):
+        shared = re.sub(r"\w+$", "", shared)
+    return shared
+
+
+def _tail(text: str, shared: str) -> str:
+    rest = text[len(shared):]
+    if not rest:
+        return "(nothing after the shared start)"
+    return ("…" if shared else "") + (rest if len(rest) <= TAIL else rest[:TAIL - 1] + "…")
+
+
+def same_start_lines(text: str, count: str, con, work: str) -> list[str]:
+    """The decided '*' texts that open like this one (start(x)) but read differently (template(x)), as a table: a count
+    per value, the start they all share, then IS_POS, rows and the text after the shared start, this entry first and
+    per value the texts with the most rows. Every one of them, full text, goes to <work>/same_start.tsv."""
+    tsv = Path(work) / "same_start.tsv"
+    rows = con.execute(
+        "SELECT TEXT, IS_POS, CAST(COUNT AS BIGINT) n FROM dec WHERE OMOP='*' AND start(TEXT)=start($1) "
+        "AND template(TEXT)<>template($1) ORDER BY n DESC, TEXT", [text]).fetchall()
+    if not rows:
+        tsv.unlink(missing_ok=True)
+        return []
+    by_value = {}
+    for t, v, n in rows:
+        by_value.setdefault(v, []).append((t, n))
+    order = [v for v in ("1", "0", "NA") if v in by_value] + [v for v in by_value if v not in ("1", "0", "NA")]
+    this_n = int(count) if count.isdigit() else 0
+    full = [("this", this_n, text)] + [(v, n, t) for v in order for t, n in by_value[v]]
+    tsv.write_text("IS_POS\tCOUNT\tTEXT\n" + "".join(f"{v}\t{n}\t{t}\n" for v, n, t in full), encoding="utf-8")
+
+    shown = [("this", this_n, text)]
+    for v in order:
+        shown += [(v, n, t) for t, n in by_value[v][:SHOW_PER_VALUE]]
+        if len(by_value[v]) > SHOW_PER_VALUE:
+            shown.append((v, None, f"… {len(by_value[v]) - SHOW_PER_VALUE} more"))
+    shared = _lcp([t for v, n, t in shown if n is not None])
+    width = max(len("rows"), *(len(f"{n:,}") for _, n, _ in shown if n is not None))
+    summary = " · ".join(f"{v} on {len(by_value[v])} ({sum(n for _, n in by_value[v]):,} rows)" for v in order)
+    out = [f"same start: {len(rows)} decided text{'s' if len(rows) != 1 else ''} · {summary}"]
+    if shared:
+        out.append(f'shared start "{shared}"')
+    out.append("")
+    out.append(f"  {'IS_POS':<6}  {'rows':>{width}}  text" + (" (after the shared start)" if shared else ""))
+    out.append(f"  {'─' * 6}  {'─' * width}  {'─' * (TAIL + 1)}")
+    for v, n, t in shown:
+        if n is None:
+            out.append(f"  {v:<6}  {'':>{width}}  {t}")
+        else:
+            out.append(f"  {v:<6}  {n:>{width},}  {_tail(t, shared)}")
+    out.append("")
+    out.append(f"all {len(rows)}, full text: {tsv}")
+    return out
 
 
 def card(r: dict, con, args, box, lines) -> list[str]:
@@ -74,9 +142,10 @@ def card(r: dict, con, args, box, lines) -> list[str]:
 
     ev = []
     if any_test:
-        for col, label in (("same_norm", "same text"), ("same_template", "same template"), ("same_start", "same start")):
+        for col, label in (("same_norm", "same text"), ("same_template", "same template")):
             if has(r.get(col, "")):
                 ev.append(f"{label}:  {r[col]}")
+        ev += same_start_lines(r["TEXT"], r["COUNT"], con, args.work)
         if r.get("words", "") not in ("", "NA") and has(r.get("same_words", "")):
             ev.append(f"word '{r['words']}':  {r['same_words']}")
         copies = len(r["test_rows"].split()) if has(r.get("test_rows", "")) else 0
@@ -87,10 +156,12 @@ def card(r: dict, con, args, box, lines) -> list[str]:
         if r.get("grade", "") not in ("", "NA") and has(r.get("same_grade", "")):
             ev.append(f"same grade '{r['grade']}':  {r['same_grade']}")
         copies = None
-    left = con.sql(f"SELECT count(*) FROM cand WHERE {'OMOP=' if any_test else 'OMOP<>'}'*'").fetchone()[0]
+    scope = f"{'OMOP=' if any_test else 'OMOP<>'}'*'"
+    left = con.sql(f"SELECT count(*) FROM cand WHERE {scope}").fetchone()[0]
+    passed = con.sql(f"SELECT count(*) FROM p WHERE {scope}").fetchone()[0]
     rest = [("status", f"{r['status']} · {r['COUNT']} rows · {r['Npeople']} people")]
     rest += [("evidence" if i == 0 else "", x) for i, x in enumerate(ev or ["none"])]
     if copies is not None:
         rest.append(("copies to", f"{copies} test row{'s' if copies != 1 else ''}" if copies else "no test rows"))
-    rest.append(("", f"[{left} left in this pass, this one included]"))
+    rest.append(("", f"[{left} left in this pass, this one included" + (f"; {passed} passed" if passed else "") + "]"))
     return out + lines(rest)

@@ -34,10 +34,10 @@ q() { PYTHONDONTWRITEBYTECODE=1 "$PY" "$REPO/.claude/skills/update-posneg/q.py" 
 `q` reads SQL on stdin (see `q.py --help`; the runner `../_shared/review.py` is shared with `/update-ref`, this
 review's views, macros and card are in `spec.py`). Views, short columns `OMOP, TEXT, IS_POS, DECIDED, "DESC", COUNT,
 Npeople, NOTES` (strings: order by `CAST(COUNT AS BIGINT)`; `DESC` is a keyword: write `t."DESC"` or `"DESC"`):
-- `m` the table (working tree), `h` the table at HEAD, `t` the tally, `d` the answers so far
+- `m` the table (working tree), `h` the table at HEAD, `t` the tally, `d` the answers so far, `p` the keys passed
 - `dec` the evidence: decided rows plus the answers in `d`
 - `cand` what is left to review: tally keys not in the table (`new`) and rows with DECIDED 0 (`undecided`), not
-  answered yet; test keys whose text has a `*` row are left out (the `*` row decides them)
+  answered or passed yet; test keys whose text has a `*` row are left out (the `*` row decides them)
 
 Macros (regex): `norm(x)` lowercase, only letters/digits/`+`; `words(x)` the pos/neg word forms from a word start
 (`neg`, `negat`, `negatiivinen`, `negative`, `pos`, `posit`, `positiivinen`...; not `Post…`, not `Grampositiivinen`); `template(x)` `norm` with each pos/neg word replaced by `#`
@@ -46,8 +46,10 @@ Macros (regex): `norm(x)` lowercase, only letters/digits/`+`; `words(x)` the pos
 differ only in appended form fields).
 
 Answers live in `/mnt/disks/data/claude/update_posneg/decisions.tsv` (written by `q --decide`, never by hand), so a
-review can stop and resume: at the start check `q <<< "SELECT count(*) FROM d"` and ask whether to continue or
-start over (then move the file aside).
+review can stop and resume: at the start check `q <<< "SELECT (SELECT count(*) FROM d) answered, (SELECT count(*) FROM
+p) passed"` and ask whether to continue or start over (then move the file aside). A pass (`q --decide "1=pass"`)
+skips an entry for now: it is no decision and no evidence, the write step ignores it, and it doesn't come up again
+until `q --clear-passes` (ask at the start whether to revisit the passes); a later answer replaces it.
 
 ## 1. The tally
 The input is the path of a `pos_text_tally.tsv` (the skill's argument). Without one, stop and ask for it. It comes
@@ -57,11 +59,17 @@ path on its own line:
 OUT=/mnt/disks/data/kanta/tmp/posneg
 kpy -m kanta.learn.posneg --out "$OUT"
 ```
-The user copies it to any gitignored folder that syncs to this machine. It is never committed: its counts go into
-the table. Check it, and ask which run it is from (for the commit message):
+The user copies it to any gitignored folder that syncs to this machine, with the run's engine log
+(`<release>.log`, from the top of the release folder) in the same folder or the one above. The tally is never
+committed: its counts go into the table. Check it, and read the run from the log:
 ```bash
 python -m kanta.privacy scan "$TALLY"
+q --run-info
 ```
+`--run-info` gives the run name (the log's name: it goes in the commit message), when the engine ran and with which
+code, and whether `pos_text_mapping.tsv` changed since that run (its sha256 in the log's META header against the
+working tree and HEAD). A changed table is fine (the review compares the tally with the table as it is now), but say
+so. No log, or a log without a META header (an engine from before it): ask which run the tally is from.
 
 ## 2. What is to review
 ```sql
@@ -83,7 +91,9 @@ Each suggestion names where it comes from, in this order; the first level with e
    a plain result (`Tutkimuksen tulos: NEG`) from a package or a remark with the same word.
 3. `same_start`: decided `*` texts with the same first 40 letters/digits: lab reports with the same result sentence
    and different appended fields (sample type, reason) → their value, once you've read that the shared start holds
-   the result. Weaker: a shared header (`Tutkimuksen tulos: …`, `Viljely Kliiniset tiedot: …`) can be followed by
+   the result. The card shows them as a table (IS_POS, rows, text after the start they share; this entry first, the
+   texts with most rows per value) and writes all of them, full text, to `<work>/same_start.tsv`: read the parts
+   after the shared start (the same sentence decided both ways is an earlier inconsistency: say so). Weaker: a shared header (`Tutkimuksen tulos: …`, `Viljely Kliiniset tiedot: …`) can be followed by
    different results; then say so and go on.
 4. `same_words`: counts of decided values among `*` texts with the same pos/neg words: a hint, quote it with its
    counts, never decide on it alone when it's mixed.
@@ -110,11 +120,8 @@ SELECT c.OMOP, c.TEXT, c.COUNT, c.Npeople, c.status,
      AND template(TEXT)=template(c.TEXT) AND norm(TEXT)<>norm(c.TEXT)
      ORDER BY CAST(COUNT AS BIGINT) DESC LIMIT 4) x) same_template,
   (SELECT '1:'||count(*) FILTER (WHERE IS_POS='1')||' 0:'||count(*) FILTER (WHERE IS_POS='0')||' NA:'||
-          count(*) FILTER (WHERE IS_POS='NA')||'  e.g. '||string_agg('"'||left(TEXT, 70)||'…"='||IS_POS, ' ')
-          FILTER (WHERE rn<=2)
-   FROM (SELECT *, row_number() OVER (ORDER BY CAST(COUNT AS BIGINT) DESC) rn FROM dec WHERE OMOP='*'
-     AND start(TEXT)=start(c.TEXT) AND template(TEXT)<>template(c.TEXT)) x
-   HAVING count(*)>0) same_start,
+          count(*) FILTER (WHERE IS_POS='NA') FROM dec WHERE OMOP='*'
+     AND start(TEXT)=start(c.TEXT) AND template(TEXT)<>template(c.TEXT) HAVING count(*)>0) same_start,
   words(c.TEXT) words,
   (SELECT '1:'||count(*) FILTER (WHERE IS_POS='1')||' 0:'||count(*) FILTER (WHERE IS_POS='0')||' NA:'||
           count(*) FILTER (WHERE IS_POS='NA') FROM dec WHERE OMOP='*' AND words(TEXT)=words(c.TEXT)
@@ -126,7 +133,8 @@ ORDER BY CAST(c.COUNT AS BIGINT) DESC LIMIT 1
 Decide the proposal (section 3), then print the entry as a card:
 `q --card --propose <value> --why "<level>: <reason, a few words>"`. The card boxes what is being decided (TEXT and
 OMOP: `*   (any test)`, or the concept id and its DESC), puts the proposal right under the box, then status, the
-evidence that was found, how many test rows the value is copied to, and how many entries are left:
+evidence that was found (the same-start texts as a table, with the path of their full list), how many test rows
+the value is copied to, and how many entries are left (and passed):
 ```
 ╔══ DECIDING ════════════════════════════════════════════════════════╗
 ║  TEXT   5+                                                         ║
@@ -139,13 +147,14 @@ evidence that was found, how many test rows the value is copied to, and how many
              [454 left in this pass, this one included]
 ```
 Ask with AskUserQuestion, one question per entry: the question is the card exactly as printed (nothing added
-before it); header the text, cut to 12 characters; options: the proposed value first, marked "(Recommended)", then
-the other two of 1 / 0 / NA, then "Stop here". A note or anything else comes through the free-text answer ("NA,
-note: package of results").
-Record it: `q --decide "1=<value>"`, with `--note 1 "<text>"` when the user gave a note. Then run the query again
+before it); header the text, cut to 12 characters; four options (the tool's maximum; it adds a typed answer): the
+proposed value first, marked "(Recommended)"; the likelier of the other two (NA next to a proposed 0 or 1; next to
+a proposed NA, the value its pos/neg word points to); "Pass" (skip it for now); "Stop here". The third value, a note
+or anything else is typed ("1", "NA, note: package of results").
+Record it: `q --decide "1=<value>"` (`1=pass` for a pass), with `--note 1 "<text>"` when the user gave a note. Then run the query again
 for the next entry: its evidence includes this answer. Go on until no entry is left or the user stops (the rest
 stays as it is: new keys stay out, undecided rows stay undecided). Every 10 entries or so, say how many are left
-(`SELECT count(*) FROM cand WHERE OMOP='*'`).
+(`SELECT count(*) FROM cand WHERE OMOP='*'`) and how many were passed.
 
 ## 5. Test pass
 New test keys whose text has a decided `*` row get the `*` value at write time, without asking. List them:
@@ -232,7 +241,7 @@ there:
 ```bash
 clickhouse local -q "SELECT \"extracted::IS_POS\" v, count() n FROM file('$RUN', Parquet) GROUP BY v ORDER BY v"
 ```
-Report: tally run, rows reviewed per scope and value (new / undecided), values copied to test rows, IS_POS and DECIDED
-changes, counts refreshed, rows still undecided, checks. Propose `data: pos_text_mapping from <run name>` with only
+Report: tally run, rows reviewed per scope and value (new / undecided), passed, values copied to test rows, IS_POS
+and DECIDED changes, counts refreshed, rows still undecided, checks. Propose `data: pos_text_mapping from <run name>` with only
 the table in the commit. Commit only when the user asks. Afterwards move `decisions.tsv` aside
 (`decisions_<date>.tsv`) so the next review starts clean.

@@ -6,7 +6,7 @@ age_lo, age_hi, flags, n, people, NOTES; the tally adds the checks and the evide
         (the limits in use: the override, else the parse), status, n
   cand  what is left to review, with the tally's parse and evidence (the table's parse when the tally lacks the pair)
         and the table's old values (old_*): kind 'new' (tally pair not in the table), 'changed' (decided pair whose
-        tally parse differs: status, lower or upper), 'undecided' (used empty); not answered in d yet
+        tally parse differs: status, lower or upper), 'undecided' (used empty); not answered in d or passed (p) yet
 Macros: norm(x) lowercase with only letters/digits kept (e.g. '117-155 g/l' -> '117155gl'); num(x) a number or null.
 An answer is yes (use the parse), no, or override:LO..HI (use these limits; one side may be empty: override:..4).
 """
@@ -64,7 +64,8 @@ SELECT c.kind, c.test_name, c.ref_text, coalesce(t.n, m.n) n, coalesce(t.people,
        m.used old_used, m.lower old_lower, m.upper old_upper, m.status old_status,
        m.lower_override old_lower_override, m.upper_override old_upper_override, m.NOTES old_notes
 FROM c LEFT JOIN t USING (test_name, ref_text) LEFT JOIN m USING (test_name, ref_text)
-WHERE NOT EXISTS (SELECT 1 FROM d WHERE {_SAME})""",
+WHERE NOT EXISTS (SELECT 1 FROM d WHERE {_SAME})
+  AND NOT EXISTS (SELECT 1 FROM p WHERE p.test_name=c.test_name AND p.ref_text=c.ref_text)""",
 ]
 
 NUM = r"-?(?:\d+(?:\.\d+)?|\.\d+)"
@@ -220,5 +221,6 @@ def card(r: dict, con, args, box, lines) -> list[str]:
         for name, lo, hi, used in its:
             rest.append(("", f"{name[:36].ljust(width)}   {limits(lo, hi) if used == 'yes' else '':<14}  {USED_WORDS.get(used, used)}"))
     left = con.sql("SELECT count(*) FROM cand").fetchone()[0]
-    rest += [("", ""), ("", f"[{left} left, this one included]")]
+    passed = con.sql("SELECT count(*) FROM p").fetchone()[0]
+    rest += [("", ""), ("", f"[{left} left, this one included" + (f"; {passed} passed" if passed else "") + "]")]
     return out + [l.rstrip() for l in lines(rest)]

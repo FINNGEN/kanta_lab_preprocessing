@@ -113,6 +113,9 @@ if __name__ == "__main__":
     ) if args.release else None
 
     log_utils.configure_logging(log_file)
+    # what made this output, at the top of the log: a hash of the code, the tables' sha256, the refs lock
+    log_utils.log_header(input_file=args.input_file, output_prefix=args.output_prefix, chunk_size=args.chunk_size,
+                        n_workers=args.n_workers, test=args.test, release=args.release)
 
     tmp_dir = output.create_tmp_dir()
 

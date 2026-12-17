@@ -439,15 +439,15 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 
 | Task | What it produces |
 |---|---|
-| `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log |
+| `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log (its `META` lines at the top: a hash of the code, each `engine/data` table's sha256, the refs lock; [`kanta.log_utils`](/src/kanta/log_utils.py)) |
 | `learn_abnormality` | Per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)) |
 | `learn_tallies` | The two tallies the review skills read: `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
 | `products_metabolomics` | The Nightingale metabolomics panel and risk scores, unpacked from free text ([`kanta.products.metabolomics`](/src/kanta/products/README.md)) |
-| `report_release_diff` | `release_diff.html`: what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded ([`kanta.report.release_diff`](/src/kanta/report/README.md)) |
+| `report_release_diff` | `<release>_release_diff.html`: what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded ([`kanta.report.release_diff`](/src/kanta/report/README.md)) |
 | `report_summaries` | Summary tables per test name × unit, for the OMOP mappings ([`kanta.report.summaries`](/src/kanta/report/README.md); the published ones are in [`published/summaries/`](/published/summaries/)) |
 | `report_sp_names` | `kanta_sp_names.tsv`: each Service Provider's name and maakunta (the SP rule in `kanta.sp`), read by the QC portal and `region_people` ([`kanta.report.sp_names`](/src/kanta/report/README.md)) |
 | `report_unit_review` | `<release>_unit_mapping_review.tsv`: `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) ([`kanta.report.unit_review`](/src/kanta/report/README.md)) |
-| `release` | The engine outputs, the metabolomics tables and the unit review, named with the release name (`<prefix>_<YYYY_MM_DD>`) |
+| `release` | The engine outputs, the metabolomics tables, the unit review and the release diff report, named with the release name (`<prefix>_<YYYY_MM_DD>`) |
 
 The tallies and tables these tasks produce are reviewed into `src/kanta/engine/data/` by the review skills; the
 engine never writes them.
