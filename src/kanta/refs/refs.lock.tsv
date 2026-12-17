@@ -1,4 +1,4 @@
-name	path	source	sha256	fetched	freeze_after	commit	settings	note
+name	path	source	sha256	fetched	frozen_from	commit	settings	note
 injection	engine/data/injection_results.tsv	https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/refs/heads/master/data/injection_results.tsv	d8e85d63431e165a908a1abf80f9bc2872f4422f8aa549c4722bb2a6a8f503ca	2026-12-17	2026-12-17	1f9d405e852da4d8540a950eb121bf3e4d89f5ef	min_count=1000;prevalence_threshold=98;min_target_n=30;min_subjects=5;dip_threshold=0.05;split_threshold=0.15	
 harmonisation	engine/data/harmonisationTable.tsv	https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/refs/heads/kanta_v4_matchtogeneratedname_wip/DATA/4_BuildHarmonisationTable/harmonisationTable.tsv	fba6aefcbc20f1b026affa9b2297d405588e672408832433db9a1ff811720b92	2026-12-13				
 thl	engine/data/thl_lab_id_abbrv_map.txt	https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=120_1387444168447.txt&pKey=pubfiles0	0794fc5437ed19e1e4407411debf7ef4e3410cba35c36034938617de824ff0c8	2026-07-06	2026-12-17			
