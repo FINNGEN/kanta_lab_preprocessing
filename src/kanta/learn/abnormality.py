@@ -5,10 +5,11 @@ import psutil
 import pandas as pd
 import numpy as np
 import duckdb
+from concurrent.futures import ProcessPoolExecutor
 from tqdm import tqdm
 
 from kanta import privacy
-from kanta.runs import latest_engine_output
+from kanta.runs import default_threads, latest_engine_output
 from kanta.engine import reference_data
 
 # Privacy (the table is committed): a concept is kept only when its rows cover >= privacy.MIN_N people, and a limit
@@ -84,11 +85,10 @@ def process_group(omop_id, group, args):
 
 def get_system_config():
     """Dynamically allocate resources based on system capabilities"""
-    cpu_count = psutil.cpu_count(logical=True)  # Use all logical CPUs
     total_memory = psutil.virtual_memory().total
-    
-    # Use 75% of available CPUs (leave headroom for OS)
-    threads = max(1, int(cpu_count * 0.75))
+
+    # The CPUs this process may use, at most one per 2 GB of RAM (the repo's rule for duckdb)
+    threads = default_threads()
     
     # Use 50% of available RAM for DuckDB (leave headroom for OS and other processes)
     memory_limit_gb = int(total_memory * 0.5 / (1024**3))
@@ -181,11 +181,29 @@ def main(args):
     
     results = []
     dropped = 0  # concepts under --min-count people (none: the first query keeps only those with enough)
-    
+
+    # The per-concept walk (process_group) runs in worker processes. A batch's concepts are submitted in order and
+    # their results collected in the same order, so the output is the serial one; while the workers walk one batch,
+    # duckdb fetches the next (one batch in flight).
+    workers = args.workers or default_threads()
+    print(f"Per-concept walk: {workers} worker processes")
+
+    def collect(futures):
+        nonlocal dropped
+        for fut in futures:
+            res = fut.result()
+            if res:
+                results.append(res)
+            else:
+                dropped += 1
+
+    pool = ProcessPoolExecutor(max_workers=workers)
+    in_flight = []
     for batch_idx, batch_ids in tqdm(enumerate(batches), desc="Processing ID batches", total=len(batches), unit="batch"):
         id_list = ','.join(map(str, batch_ids))
         
-        # Fetch only this batch of IDs
+        # Fetch only this batch of IDs. pid breaks the ties of the sort: the people counted at or beyond a limit depend
+        # on the order of the rows tied with it, which duckdb leaves to its threads otherwise.
         batch_query = f"""
             SELECT 
                 CAST(OMOP_CONCEPT_ID AS INTEGER) as omop_id,
@@ -196,18 +214,19 @@ def main(args):
             WHERE OMOP_CONCEPT_ID IN ({id_list})
               AND MEASUREMENT_VALUE_HARMONIZED IS NOT NULL
               AND QC_PASS > 0
-            ORDER BY OMOP_CONCEPT_ID, value
+            ORDER BY OMOP_CONCEPT_ID, value, pid
         """
         
         df_batch = con.execute(batch_query).df()
-        
-        # Process this batch's groups
-        for omop_id, group in df_batch.groupby('omop_id'):
-            res = process_group(omop_id, group.drop(columns=['omop_id']), args)
-            if res:
-                results.append(res)
-            else:
-                dropped += 1
+
+        # Submit this batch's groups, then wait for the previous batch's
+        submitted = [pool.submit(process_group, omop_id, group.drop(columns=['omop_id']), args)
+                     for omop_id, group in df_batch.groupby('omop_id')]
+        del df_batch
+        collect(in_flight)
+        in_flight = submitted
+    collect(in_flight)
+    pool.shutdown()
     print(f"{len(results):,} concepts kept, {dropped:,} dropped by the people check in the walk (expected 0)")
     
     # Most-measured OMOP IDs first (ties by numeric ID), so `head` shows the most relevant ones
@@ -324,4 +343,7 @@ if __name__ == "__main__":
     parser.add_argument('--map', default=None,
                         help="harmonisationTable.tsv for OMOP concept names (default: the engine's harmonisation table)")
     parser.add_argument("--test", action='store_true', help="Run in test mode with limited IDs")
+    parser.add_argument("--workers", type=int, default=0,
+                        help="Worker processes for the per-concept walk (default: the CPUs, at most one per 2 GB of "
+                             f"RAM; here {default_threads()})")
     main(parser.parse_args())

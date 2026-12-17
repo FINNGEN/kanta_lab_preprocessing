@@ -25,7 +25,6 @@ is for review on the data VM, not for publishing.
   python -m kanta.report.unit_review --test               # 1 in 30 people, quick check
 """
 import argparse
-import os
 import time
 from pathlib import Path
 
@@ -34,7 +33,7 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine.filters.fix_unit import describe_units
-from kanta.runs import RAM_GB, latest_engine_output
+from kanta.runs import RAM_GB, default_threads, latest_engine_output
 
 ENGINE_DIR = config.ENGINE_RUNS_DIR
 OMOP = "harmonization_omop::OMOP_ID"
@@ -55,7 +54,7 @@ ap.add_argument("--out", type=Path, default=None,
 ap.add_argument("--top", type=int, default=5, help="Tests / OMOP IDs listed per row (default: 5)")
 ap.add_argument("--min-people", type=int, default=5, help="Fewest people shown in any count or list entry (default: 5)")
 ap.add_argument("--memory-limit", default=f"{int(RAM_GB * 0.5)}GB", help="duckdb memory limit (default: 50%% of RAM)")
-ap.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads (default: min(8, cores))")
+ap.add_argument("--threads", type=int, default=default_threads(), help=f"duckdb threads (default: the CPUs, at most one per 2 GB of RAM; here {default_threads()})")
 ap.add_argument("--tmp", type=Path, default=config.TMP_ROOT / "unit_mapping_review",
                 help="duckdb spill folder (default: %(default)s)")
 ap.add_argument("--drop-below-threshold", action="store_true",

@@ -85,7 +85,7 @@ import numpy as np
 import pandas as pd
 
 from kanta import config, privacy
-from kanta.runs import RAM_GB, latest_engine_output
+from kanta.runs import RAM_GB, default_threads, latest_engine_output
 from kanta.engine.reference_data import REF_TEXT_OK_STATUSES as OK, ref_key
 
 NUM = r'(?:\d+(?:\.\d+)?|\.\d+)'  # also .5
@@ -481,7 +481,7 @@ if __name__ == '__main__':
                     help=f"Step 1 cache and duckdb spill folder (default: {config.TMP_ROOT / 'ref_text'})")
     ap.add_argument('--memory-limit', default=f"{int(RAM_GB * 0.5)}GB",
                     help=f"duckdb memory limit; it spills to --tmp beyond it (default: 50%% of RAM, here {int(RAM_GB * 0.5)}GB)")
-    ap.add_argument('--threads', type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads; fewer threads lower peak memory (default: min(8, cores))")
+    ap.add_argument('--threads', type=int, default=default_threads(), help=f"duckdb threads; fewer threads lower peak memory (default: the CPUs, at most one per 2 GB of RAM; here {default_threads()})")
     args = ap.parse_args()
     if args.input is None:
         raise SystemExit("no engine run found: pass --input <engine output>.parquet")

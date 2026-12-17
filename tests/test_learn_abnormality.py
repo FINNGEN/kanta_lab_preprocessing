@@ -76,7 +76,7 @@ def test_table_passes_the_privacy_scan(tmp_path, monkeypatch):
     table = tmp_path / "table.tsv"
     ab.main(argparse.Namespace(parquet_file=str(path), ab_table=str(table), ab_ranges=str(tmp_path / "ranges.txt"),
                                min_count=5, percentile=5, max_walk=0.5, batch_size=10, thresholds=[0.9, 0.95, 0.99],
-                               map=None, test=False))
+                               map=None, test=False, workers=2))
     t = pd.read_csv(table, sep="\t", dtype=str, keep_default_na=False)
     assert list(t["ID"]) == ["1"]
     assert t.loc[0, "LOW_LIMIT"] != "-inf" and int(t.loc[0, "low_people"]) >= privacy.MIN_N

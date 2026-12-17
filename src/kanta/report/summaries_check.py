@@ -21,7 +21,6 @@ Usage
 """
 import argparse
 import csv
-import os
 import time
 from pathlib import Path
 
@@ -29,7 +28,7 @@ import duckdb
 import pandas as pd
 
 from kanta import config
-from kanta.runs import RAM_GB, latest_engine_output
+from kanta.runs import RAM_GB, default_threads, latest_engine_output
 
 TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'PosNeg', 'Reference')
 SIDES = ('low', 'high')
@@ -66,7 +65,7 @@ def check(input_file, summaries_dir, out_cache, min_subjects=5, adult_age=18, te
     con = duckdb.connect(str(db))
     con.sql(f"set temp_directory = '{out_cache / 'duckdb'}'")
     con.sql(f"set memory_limit = '{memory_limit or f'{int(RAM_GB * 0.5)}GB'}'")
-    con.sql(f"set threads = {threads or min(8, os.cpu_count() or 1)}")
+    con.sql(f"set threads = {threads or default_threads()}")
     con.sql("set preserve_insertion_order = false")
     try:
         return _check(con, Path(input_file), Path(summaries_dir), sfx, min_subjects, adult_age, test_every, old, log)

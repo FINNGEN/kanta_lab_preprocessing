@@ -195,14 +195,15 @@ task report {
     set -euxo pipefail
     name="~{release_name}"
     export MPLCONFIGDIR="$(pwd)/mpl"
-    # Two lanes side by side, each duckdb step capped at 20GB of the 64GB, so they fit together.
+    # Two lanes side by side, each duckdb step with half the cores and 20GB of the 64GB, so they fit together.
+    half=$(( $(nproc) / 2 ))
     # Lane 1, the longest step: per test name x unit, counts, unit and value sources, value deciles, outcomes, pos/neg
     # and below/above readings of the free text (summaryPosNeg), median reference limits per side, sex and age
     # (summaryReference, with the limits filled from text), and upstreamSettings.yaml. Needs the main output
     # (post-injection unit). Ends with an independent privacy check (kanta.report.summaries_check) and fails when it
     # finds a problem. Its log goes to summaries.log, printed when it ends.
     python3 -m kanta.report.summaries --input ~{engine_parquet} --run-name "$name" --out . --out-cache cache/summaries \
-      --memory-limit 20GB --threads 8 > summaries.log 2>&1 &
+      --memory-limit 20GB --threads "$half" > summaries.log 2>&1 &
     summaries_pid=$!
 
     # Lane 2, one step after the other:
@@ -211,13 +212,13 @@ task report {
     #   reference limits by source. The errors files are passed explicitly (each input is in a folder of its own).
     python3 -m kanta.report.release_diff --old ~{old_parquet} --new ~{engine_parquet} \
       --new-errors ~{errors_parquet} --old-errors ~{old_errors_parquet} --out release_diff \
-      --memory-limit 20GB --threads 8
+      --memory-limit 20GB --threads "$half"
     mv release_diff/release_diff.html "${name}_release_diff.html"
     # - unit_mapping.txt rule by rule, plus the spellings only the regexes (UNIT_REPLACEMENTS) change: records, people,
     #   test names, OMOP IDs and share harmonised per rule (each row's unit as sent, source::MEASUREMENT_UNIT, run
     #   through the unit cleaning). Appended spellings of < 5 people are left out, as in _unit_lookup.tsv.
     python3 -m kanta.report.unit_review --input ~{engine_parquet} --out "${name}_unit_mapping_review.tsv" \
-      --tmp cache/unit_review --drop-below-threshold --memory-limit 20GB --threads 8
+      --tmp cache/unit_review --drop-below-threshold --memory-limit 20GB --threads "$half"
     # - Service provider -> name (coding-system organisation, or its region for private / multi-region labs), the
     #   naming the QC reports use (python -m kanta.qc_portal ... --sp-names; region_people reads it too)
     python3 -m kanta.report.sp_names --input ~{engine_parquet} --out . --memory-limit 12GB

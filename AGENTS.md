@@ -52,8 +52,8 @@ for that work, and go back to these rules afterwards.
 ## Memory (the data environment has 16 GB and freezes on out-of-memory)
 - In duckdb: no per-group `count(distinct …)` or quantiles over the full data. Use plain group-bys (they spill),
   two-stage distinct (group by key + person first), people sketches, and cached slim parquets.
-- Keep a memory limit (about 50% of RAM, threads ≤ 8). Run the largest jobs one at a time. The same applies to
-  `clickhouse local`.
+- Keep a memory limit (about 50% of RAM) and at most one thread per 2 GB of RAM (`kanta.runs.default_threads()`).
+  Run the largest jobs one at a time. The same applies to `clickhouse local`.
 
 ## Sibling repos
 These assume the FinnGen repos are checked out side by side:

@@ -67,7 +67,7 @@ import duckdb
 from kanta import config, log_utils
 from kanta.refs import lock as refs_lock
 from kanta.report import summaries_check
-from kanta.runs import RAM_GB, latest_engine_output, run_file
+from kanta.runs import RAM_GB, default_threads, latest_engine_output, run_file
 
 # short name -> (engine output column, release column)
 COLUMNS = {
@@ -106,7 +106,7 @@ ap.add_argument('--run-name', help="Engine run name for upstreamSettings.yaml (d
 ap.add_argument('--force', action='store_true', help="Rebuild every file")
 ap.add_argument('--memory-limit', default=f"{int(RAM_GB * 0.5)}GB",
                 help=f"duckdb memory limit; it spills beyond it (default: 50%% of RAM, here {int(RAM_GB * 0.5)}GB)")
-ap.add_argument('--threads', type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads (default: min(8, cores))")
+ap.add_argument('--threads', type=int, default=default_threads(), help=f"duckdb threads (default: the CPUs, at most one per 2 GB of RAM; here {default_threads()})")
 ap.add_argument('--test', action='store_true', help="Build from a fixed sample of people (see --test-every); names get a _test suffix")
 ap.add_argument('--test-every', type=int, default=30, help="--test keeps 1 in this many people (default: 30)")
 args = ap.parse_args()

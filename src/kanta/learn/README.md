@@ -24,8 +24,10 @@ Estimates per-OMOP low/high abnormality limits from the `H/HH/L/LL` flags in the
 People gates: a concept seen in fewer than 5 people is left out. A limit is one row's value, so it is kept only when at least 5 people have values at or beyond it, counted during the walk over every row (labelled or not; rows without a FINNGENID count as nobody); otherwise that side has no limit (`-inf` / `inf`, `BELOW_THRESHOLD` in the detailed file). `people` (the concept), `low_people` and `high_people` (at or beyond each limit, empty without one) go into the table.
 
 ```
-python -m kanta.learn.abnormality [--parquet_file <run>_RELEASE.parquet] [--thresholds 0.9 0.95 0.99] [--min-count 5] [--test]
+python -m kanta.learn.abnormality [--parquet_file <run>_RELEASE.parquet] [--thresholds 0.9 0.95 0.99] [--min-count 5] [--workers N] [--test]
 ```
+
+The walk runs in `--workers` processes (default: the CPUs, at most one per 2 GB of RAM), one concept each, with the results in the serial order. Rows tied on a value are ordered by person, so the people counts at a limit are the same from run to run.
 
 Outputs (in the current dir):
 

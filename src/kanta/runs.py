@@ -49,19 +49,19 @@ def memory_limit(fraction: float = 0.5) -> str:
     return f"{int(RAM_GB * fraction)}GB"
 
 
-def default_threads(cap: int | None = 8) -> int:
-    """The CPUs, at most `cap` (fewer threads, lower peak memory)."""
-    n = os.cpu_count() or 1
-    return min(cap, n) if cap else n
+def default_threads() -> int:
+    """duckdb threads: the CPUs this process may use (taskset, container limits), at most one per 2 GB of RAM, since
+    each thread adds to the peak memory. 8 on the 16 GB data VM, 16 on a 32-CPU 32 GB machine."""
+    return max(1, min(os.process_cpu_count() or 1, int(RAM_GB // 2)))
 
 
-def add_duckdb_args(parser, fraction: float = 0.5, threads_cap: int | None = 8) -> None:
+def add_duckdb_args(parser, fraction: float = 0.5) -> None:
     """--memory-limit and --threads, with the defaults above."""
     parser.add_argument("--memory-limit", default=memory_limit(fraction),
                         help=f"duckdb memory limit; it spills beyond it (default: {int(fraction * 100)}%% of RAM, "
                              f"here {memory_limit(fraction)})")
-    parser.add_argument("--threads", type=int, default=default_threads(threads_cap),
-                        help=f"duckdb threads (default: {default_threads(threads_cap)})")
+    parser.add_argument("--threads", type=int, default=default_threads(),
+                        help=f"duckdb threads (default: the CPUs, at most one per 2 GB of RAM; here {default_threads()})")
 
 
 def duckdb_connect(memory_limit: str | None = None, threads: int | None = None, temp_directory: Path | str | None = None):
