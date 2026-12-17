@@ -87,8 +87,7 @@ task tidyup {
       --partition-n-buckets ~{partition_n_buckets} \
       ~{"--include-ids-file " + include_ids_file}
 
-    # ROWID -> record OID bridge to the statement data (src/kanta/products/README.md). The lookup-array cache stays in the
-    # task's working dir, it isn't an output.
+    # ROWID -> record OID bridge to the statement data (src/kanta/products/README.md).
     python3 -m kanta.products.oid_map \
       --assembled ~{assembled_file} \
       --tidyup ~{prefix}.parquet \
@@ -105,8 +104,8 @@ task tidyup {
   runtime {
     docker: docker
     predefinedMachineType: "n2d-highcpu-32"
-    # + 4 GB for the OID step's lookup array (~1.2 GB for 300M rows); its output is smaller than the assembled file's
-    # OID columns, and tidyup's own temporary files are gone by then.
+    # The OID step's output is smaller than the assembled file's OID columns, and tidyup's own temporary files are gone
+    # by then.
     disks: "local-disk ~{ceil(size(assembled_file, 'GB')) * 3 + 5} SSD"
   }
 }

@@ -30,21 +30,14 @@ _rowid_source is unique and dense (1..N, the assembled row positions), so the jo
    the output is too, with no sort.
 Memory: the arrays plus one batch of OID strings.
 
-The lookup array is cached as <tidyup name>_oid_lookup.npy (+ .json with the pass-1 counts and the inputs'
-fingerprint) next to the output, and reused (memory-mapped) by later runs, test or full. It is rebuilt when the
-inputs no longer match the fingerprint; delete both files to force a rebuild.
-
 Usage
 -----
   python -m kanta.products.oid_map --assembled <x>_assembled.parquet --tidyup <x>.parquet [--test]
 
 --test only writes the first 100k rows of the assembled file (_rowid_source <= 100k), in small batches. The lookup
-array is always built in full (the first 100k source rows are spread over the whole tidyup file anyway), so a test
-run leaves a cache the full run reuses.
+array is always built in full (the first 100k source rows are spread over the whole tidyup file anyway).
 """
 import argparse
-import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -133,59 +126,6 @@ def build_lookup(tidyup: Path, rowid_col: str, source_col: str, n_rows: int, bat
     return rowid_by_source, stats
 
 
-# Bump when build_lookup changes, so older caches are rebuilt.
-LOOKUP_FORMAT = 1
-
-
-def fingerprint(assembled: Path, tidyup: Path, rowid_col: str, source_col: str) -> dict:
-    """What the lookup array depends on: the tidyup file and the assembled row count (its bounds)."""
-    st_t, st_a = tidyup.stat(), assembled.stat()
-    return {
-        "format": LOOKUP_FORMAT,
-        "tidyup": str(tidyup.resolve()),
-        "tidyup_size": st_t.st_size,
-        "tidyup_mtime_ns": st_t.st_mtime_ns,
-        "rowid_col": rowid_col,
-        "source_col": source_col,
-        "assembled": str(assembled.resolve()),
-        "assembled_size": st_a.st_size,
-        "assembled_mtime_ns": st_a.st_mtime_ns,
-        "assembled_rows": pq.ParquetFile(assembled).metadata.num_rows,
-    }
-
-
-def load_lookup(cache: Path, expected: dict):
-    """The cached array (memory-mapped) and pass-1 counts, or None if missing or built from other inputs."""
-    meta_file = cache.with_suffix(".json")
-    if not (cache.exists() and meta_file.exists()):
-        print(f"  no cache at {cache}, building")
-        return None
-    meta = json.loads(meta_file.read_text())
-    changed = [k for k, v in expected.items() if meta.get("fingerprint", {}).get(k) != v]
-    if changed:
-        print(f"  cache {cache} is stale ({', '.join(changed)} changed), rebuilding")
-        return None
-    rowid_by_source = np.load(cache, mmap_mode="r")
-    if len(rowid_by_source) != expected["assembled_rows"] + 1:
-        print(f"  cache {cache} has the wrong length, rebuilding")
-        return None
-    print(f"  using cache {cache} (delete it and {meta_file.name} to force a rebuild)")
-    return rowid_by_source, meta["stats"]
-
-
-def save_lookup(cache: Path, rowid_by_source: np.ndarray, stats: dict, fp: dict) -> None:
-    """Write the array, then the .json: a cache counts only once its .json exists. Temporary names + rename, so an
-    interrupted run never leaves a half-written cache."""
-    tmp_npy = cache.with_name(cache.name + ".tmp.npy")
-    np.save(tmp_npy, rowid_by_source)
-    os.replace(tmp_npy, cache)
-    meta_file = cache.with_suffix(".json")
-    tmp_json = meta_file.with_name(meta_file.name + ".tmp")
-    tmp_json.write_text(json.dumps({"fingerprint": fp, "stats": stats}, indent=2) + "\n")
-    os.replace(tmp_json, meta_file)
-    print(f"  cached to {cache} ({cache.stat().st_size / 2**30:.2f} GiB)")
-
-
 def count_missing(column: pa.Array) -> int:
     """Null or literal "NA" values."""
     return column.null_count + int(pc.sum(pc.fill_null(pc.equal(column, "NA"), False)).as_py() or 0)
@@ -258,18 +198,11 @@ def main(args) -> None:
     print(f"assembled: {args.assembled} ({n_assembled:,} rows)")
     print(f"tidyup:    {args.tidyup} ({n_tidyup:,} rows; columns {rowid_col}, {source_col})")
     print(f"output:    {args.output}")
-    print(f"lookup:    {args.lookup}")
     print(f"mode:      {'TEST, ' if args.test else ''}_rowid_source 1..{n_rows:,}, batches of {batch_size:,}")
 
     print(f"# 1/2 Lookup array from tidyup (all {n_assembled:,} source rows)")
     t0 = time.time()
-    fp = fingerprint(args.assembled, args.tidyup, rowid_col, source_col)
-    cached = load_lookup(args.lookup, fp)
-    if cached is None:
-        rowid_by_source, lk = build_lookup(args.tidyup, rowid_col, source_col, n_assembled, lookup_batch_size)
-        save_lookup(args.lookup, rowid_by_source, lk, fp)
-    else:
-        rowid_by_source, lk = cached
+    rowid_by_source, lk = build_lookup(args.tidyup, rowid_col, source_col, n_assembled, lookup_batch_size)
     print(
         f"  {lk['tidyup_rows']:,} tidyup rows, {lk['filled']:,} with a source row"
         f" ({rowid_by_source.dtype}, {rowid_by_source.nbytes / 2**30:.2f} GiB, {time.time() - t0:.0f}s)"
@@ -328,21 +261,10 @@ def init_cli():
         default=None,
         help=f"Rows read per batch (default {DEFAULT_BATCH_SIZE:,}, test {TEST_BATCH_SIZE:,})",
     )
-    parser.add_argument(
-        "--lookup",
-        type=Path,
-        default=None,
-        help="Cached lookup array (default: <tidyup name>_oid_lookup.npy next to the output, with a .json sidecar)."
-        " Reused when the inputs match; delete to force a rebuild.",
-    )
     parser.add_argument("--test", action="store_true", help=f"Only the first {TEST_ROWS:,} assembled rows")
     args = parser.parse_args()
     if args.output is None:
         args.output = Path(f"{args.tidyup.stem}_oid_map{'_test' if args.test else ''}.parquet")
-    if args.lookup is None:
-        args.lookup = args.output.parent / f"{args.tidyup.stem}_oid_lookup.npy"
-    if args.lookup.suffix != ".npy":
-        sys.exit("--lookup must end in .npy")
     if args.output.exists():
         sys.exit(f"{args.output} already exists. Aborting.")
     if args.batch_size is not None and args.batch_size < 1:

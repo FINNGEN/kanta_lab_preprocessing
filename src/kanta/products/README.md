@@ -36,7 +36,7 @@ ROWID → record OID lookup table, a bridge from the lab rows to the statement d
 **`kanta.products.oid_map`**: the intake drops the record OIDs (`asiakirjaoid`, `merkintaoid`, `entryoid`) and `load_id` / `file_name` in tidyup. Both the assembled and the tidyup parquet keep `_rowid_source`, the row's position in the assembled file. The script joins the two files on it, so each ROWID gets its OIDs back. The engine doesn't change ROWID, so the table joins on `ROWID` to the tidyup, engine and release outputs alike.
 
 ```
-python -m kanta.products.oid_map --assembled <x>_assembled.parquet --tidyup <x>.parquet [--output out.parquet] [--lookup x.npy] [--batch-size 10000000] [--test]
+python -m kanta.products.oid_map --assembled <x>_assembled.parquet --tidyup <x>.parquet [--output out.parquet] [--batch-size 10000000] [--test]
 ```
 
 The intake WDL (`wdl/intake.wdl`) runs it at the end of the `tidyup` task and outputs `<prefix>_oid_map.parquet` as `oid_map`.
@@ -61,18 +61,9 @@ ROWID  ROWID_SOURCE  asiakirjaoid  merkintaoid  entryoid  load_id  file_name
 
 Memory is the array plus one batch of OID strings.
 
-#### Cached lookup array
-
-The array is saved as `<tidyup name>_oid_lookup.npy` next to the output (`--lookup` to change it). A `.json` sidecar holds the pass-1 counts and a fingerprint of the inputs: paths, sizes, modification times, the assembled row count and a format version.
-
-- Later runs, test or full, load the array memory-mapped and skip pass 1.
-- If the inputs no longer match the fingerprint, the array is rebuilt, and the log says what changed.
-- Delete the `.npy` and the `.json` to force a rebuild.
-- The array always covers all assembled rows, so the cache from a `--test` run is reused by the full run.
-
 #### Test mode
 
-`--test` writes only the first 100k assembled rows, in batches of 25k. Pass 1 still reads the whole tidyup file in big batches, because those 100k source rows are spread across all of it. Pass 1 is the slow part, and only runs when there is no valid cache.
+`--test` writes only the first 100k assembled rows, in batches of 25k. Pass 1 still reads the whole tidyup file in big batches, because those 100k source rows are spread across all of it. Pass 1 is the slow part.
 
 The log prints progress for both passes and a summary:
 
