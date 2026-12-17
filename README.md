@@ -463,8 +463,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 | `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → `/learn-update` | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
 | `omop_qc.tsv` | internal | by hand | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
 
-`legacy/LABfi.tsv` (the old Usagi mapping) is not read by the engine: the QC portal uses it for runs made before the
-harmonisation table.
+The old Usagi mapping (`legacy/LABfi.tsv`) was removed in December 2026; it is in the git history.
 
 # WDL
 
