@@ -50,7 +50,7 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.privacy` | the people gating for anything published (≥ 5 people, secondary suppression, shares), and the scan of files before they are committed | `python -m kanta.privacy scan [paths]` |
 | `kanta.sp` | the Service Provider rule: name and region of each SP | |
 | `kanta.intake`, `kanta.engine` | the pipeline (below); `engine/data/` holds the tables the engine reads | `python -m kanta.intake`, `python -m kanta.engine` |
-| `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv`; builds the organisation codes (`org_codes.tsv.gz`) from the register | `python -m kanta.refs status\|check\|fetch` |
+| `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv`; builds the organisation codes (`org_codes.tsv.gz`) from the register | `python -m kanta.refs status\|check\|fetch\|freeze` |
 | `kanta.learn` | tables the engine reads, learned from a run: the abnormality limits, and the tallies the review skills read (pos/neg texts, reference-text limits) | WDL task `learn` |
 | `kanta.report` | counts, summaries, unit-rule review, SP names | WDL tasks |
 | `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks |
@@ -425,8 +425,13 @@ flowchart TD
 Every table the engine reads is bundled in the image from [`src/kanta/engine/data/`](/src/kanta/engine/data/):
 - **External** (injection results, harmonisation table with the OMOP mapping, the secondary injection and the
   conversions; THL's lab list; the organisation codes, built from THL's sote register): `python -m kanta.refs fetch
-  <name> [--branch B]`, which updates the refs lock (fetching `sote` rebuilds `org_codes.tsv.gz`). After the freeze
-  date of a release it refuses (`--next-release DATE` for the next one).
+  <name> [--branch B]`, which updates the refs lock (fetching `sote` rebuilds `org_codes.tsv.gz`). Freezes for a
+  release, set with `python -m kanta.refs freeze <step> DATE`: `thl` -> `injection` -> `harmonisation` freeze in
+  that order (a new THL list renames tests, which the injection is keyed by; freezing a step freezes the ones before
+  it, `--next-release` moves it and the ones after it); the coding tables (`sote`, the municipality tables,
+  `org_codes`) float unless frozen together (`freeze coding DATE`, e.g. to keep the QC portal stable). After its
+  freeze date fetch refuses, unless `--hotfix REASON` (a fix for this release, recorded in the lock). `status` shows
+  the freezes and the steps that may be stale (fetched before the step before them).
 - **Learned or curated** (reference limits, pos/neg and abnormality tables, QC rules): the review skills write them
   (`/update-ref`, `/update-posneg`, `/learn-update`); `omop_qc.tsv` is edited by hand.
 

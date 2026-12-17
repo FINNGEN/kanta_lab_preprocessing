@@ -24,7 +24,11 @@ python -m kanta.refs fetch <name> [--branch B]
 python -m kanta.refs verify
 ```
 If fetch refuses because the file's freeze date has passed, stop: an update after the freeze is a release decision
-(`--next-release DATE`), made by the user, never by default.
+made by the user, never by default: a fix for this release (`fetch <name> --hotfix REASON`, in their words), or the
+next release (`python -m kanta.refs freeze <step> DATE --next-release`, then fetch). Freezes go in order
+`thl` -> `injection` -> `harmonisation`; the coding tables (`sote`, the municipality tables, `org_codes`) freeze
+together as `coding`. After a fetch of `thl` or `injection`, report the steps `status` says may be stale: they may
+need redoing (a new THL list renames tests, which the injection results are keyed by).
 
 **The organisation codes.** `org_codes.tsv.gz` (`src/kanta/engine/data/`, the engine's coding system -> organisation
 and maakunta) is built from `sote` and the municipality tables by `kanta.refs.orgs`, never downloaded and never edited:

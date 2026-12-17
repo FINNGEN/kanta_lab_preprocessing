@@ -170,3 +170,110 @@ def test_fetch_records_commit_and_settings(monkeypatch, tmp_path):
     assert data.read_bytes() == RESULTS and row["sha256"] == sha
     assert row["commit"] == COMMIT and row["settings"] == "min_count=1000;prevalence_threshold=98;min_subjects=5"
     assert lock_file.read_text().splitlines()[0].split("\t") == L.FIELDS
+
+
+# --- release freezes: the chain thl -> injection -> harmonisation, and the coding tables ----------------------------
+
+def freeze_lock(monkeypatch, tmp_path, **dates):
+    """A lock in tmp_path with a row for every source (no files), freeze dates as given; returns the lock module."""
+    L = lock_mod()
+    rows = {n: dict.fromkeys(L.FIELDS, "") | {"name": n, "path": f"{n}.tsv", "freeze_after": dates.get(n, "")}
+            for n in sources.SOURCES}
+    lock_file = tmp_path / "refs.lock.tsv"
+    L.write_lock(rows, lock_file)
+    monkeypatch.setattr(config, "REFS_LOCK_FILE", lock_file)
+    return L
+
+
+def freezes(L):
+    return {n: e["freeze_after"] for n, e in L.read_lock().items()}
+
+
+def test_every_source_is_in_the_chain_or_the_coding_tables():
+    assert set(sources.CHAIN) | set(sources.CODING) == set(sources.SOURCES)
+    assert not set(sources.CHAIN) & set(sources.CODING)
+
+
+def test_freezing_a_step_freezes_the_steps_before_it(monkeypatch, tmp_path):
+    L = freeze_lock(monkeypatch, tmp_path)
+    assert refs_cli.main(["freeze", "injection", "2027-01-10"]) == 0
+    got = freezes(L)
+    assert got["thl"] == got["injection"] == "2027-01-10" and got["harmonisation"] == ""
+    assert not any(got[n] for n in sources.CODING)  # the coding tables float
+    assert refs_cli.main(["freeze", "harmonisation", "2027-01-20"]) == 0
+    assert refs_cli.main(["freeze", "thl", "2027-01-05"]) == 0  # earlier: only thl moves
+    assert [freezes(L)[n] for n in sources.CHAIN] == ["2027-01-05", "2027-01-10", "2027-01-20"]
+    assert refs_cli.main(["freeze", "harmonisation", "2027-01-01"]) == 0  # pulls the earlier steps down with it
+    assert [freezes(L)[n] for n in sources.CHAIN] == ["2027-01-01"] * 3
+    assert refs_cli.freeze_problems(L.read_lock()) == []
+
+
+def test_a_step_cant_move_past_a_later_one(monkeypatch, tmp_path):
+    L = freeze_lock(monkeypatch, tmp_path, thl="2027-01-05", injection="2027-01-10", harmonisation="2027-01-20")
+    with pytest.raises(SystemExit, match="can't freeze after injection"):
+        refs_cli.main(["freeze", "thl", "2027-01-15"])
+    assert freezes(L)["thl"] == "2027-01-05"
+    # --next-release moves the step and every step after it
+    assert refs_cli.main(["freeze", "thl", "2027-03-01", "--next-release"]) == 0
+    assert [freezes(L)[n] for n in sources.CHAIN] == ["2027-03-01"] * 3
+    # a later step can move later on its own (lifting its freeze)
+    assert refs_cli.main(["freeze", "harmonisation", "2027-04-01"]) == 0
+    assert [freezes(L)[n] for n in sources.CHAIN] == ["2027-03-01", "2027-03-01", "2027-04-01"]
+
+
+def test_the_coding_tables_freeze_together_and_alone(monkeypatch, tmp_path):
+    L = freeze_lock(monkeypatch, tmp_path)
+    assert refs_cli.main(["freeze", "coding", "2027-02-01"]) == 0
+    got = freezes(L)
+    assert {got[n] for n in sources.CODING} == {"2027-02-01"} and not any(got[n] for n in sources.CHAIN)
+
+
+def test_freeze_refuses_a_bad_date(monkeypatch, tmp_path):
+    freeze_lock(monkeypatch, tmp_path)
+    with pytest.raises(SystemExit):
+        refs_cli.main(["freeze", "thl", "2027-13-01"])
+
+
+def test_freeze_problems_of_a_hand_edited_lock(monkeypatch, tmp_path):
+    L = freeze_lock(monkeypatch, tmp_path, injection="2027-01-10", harmonisation="2027-01-05", sote="2027-01-01")
+    got = refs_cli.freeze_problems(L.read_lock())
+    assert any(p.startswith("thl (freeze none) freezes after injection") for p in got)
+    assert any(p.startswith("injection (freeze 2027-01-10) freezes after harmonisation") for p in got)
+    assert any("coding tables have different freeze dates" for p in got)
+    assert refs_cli.main(["verify"]) == 1
+
+
+def test_stale_steps():
+    lock = {n: {"fetched": d} for n, d in (("thl", "2026-12-20"), ("injection", "2026-12-15"),
+                                           ("harmonisation", "2026-12-16"))}
+    assert refs_cli.stale_steps(lock) == ["injection may be stale: thl was fetched on 2026-12-20, after injection "
+                                          "(2026-12-15)"]
+    lock["injection"]["fetched"] = "2026-12-20"  # same day: not flagged
+    assert len(refs_cli.stale_steps(lock)) == 1 and refs_cli.stale_steps(lock)[0].startswith("harmonisation")
+
+
+def test_fetch_of_a_frozen_file_needs_a_hotfix_reason(monkeypatch, tmp_path):
+    """After its freeze date fetch refuses; --hotfix REASON fetches anyway, keeps the freeze date and records why; a
+    later plain fetch clears the note."""
+    L = lock_mod()
+    sha = sources.hashlib.sha256(RESULTS).hexdigest()
+    fake_github(monkeypatch, {"results_sha256": sha, "settings": SETTINGS})
+    lock_file, data = tmp_path / "refs.lock.tsv", tmp_path / "injection_results.tsv"
+    data.write_bytes(b"TEST_NAME\tSUB_DIST\tUNIT\n")
+    row = dict.fromkeys(L.FIELDS, "") | {"name": "injection", "path": str(data), "source": INJ_URL,
+                                         "sha256": L.sha256(data), "freeze_after": "2026-01-01"}
+    L.write_lock({"injection": row}, lock_file)
+    monkeypatch.setattr(config, "REFS_LOCK_FILE", lock_file)
+    monkeypatch.setattr(L, "file_of", lambda entry: data)
+    with pytest.raises(SystemExit, match="frozen after 2026-01-01"):
+        refs_cli.main(["fetch", "injection"])
+    assert data.read_bytes() != RESULTS
+    assert refs_cli.main(["fetch", "injection", "--hotfix", "unit typo in b-eryt", "--show", "0"]) == 0
+    got = L.read_lock()["injection"]
+    assert data.read_bytes() == RESULTS and got["freeze_after"] == "2026-01-01"
+    assert got["note"].startswith("hotfix ") and got["note"].endswith(": unit typo in b-eryt")
+    assert refs_cli.main(["freeze", "injection", "2099-01-01"]) == 0  # lifted: no hotfix needed, or allowed
+    with pytest.raises(SystemExit, match="isn't frozen"):
+        refs_cli.main(["fetch", "injection", "--hotfix", "x"])
+    assert refs_cli.main(["fetch", "injection", "--show", "0"]) == 0
+    assert L.read_lock()["injection"]["note"] == ""

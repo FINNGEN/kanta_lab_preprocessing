@@ -281,6 +281,19 @@ SOURCES = {
         then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
 }
 
+# Release freezes (python -m kanta.refs freeze; the lock's freeze_after column). The chain freezes in this order: a new
+# THL list renames tests, which the injection results are keyed by, and the harmonisation table is built on the
+# injected units. The coding tables (the organisation codes and what they are built from) stay out of it: they float,
+# and are frozen only on demand (e.g. to keep the QC portal stable), all four on one date.
+CHAIN = ("thl", "injection", "harmonisation")
+CODING = ("sote", "municipality_history", "municipality_to_region", "org_codes")
+
+
+def freeze_unit(name: str) -> str:
+    """What `freeze` takes for a reference file: its own name for a step of the chain, else "coding"."""
+    return name if name in CHAIN else "coding"
+
+
 # where each file lives, relative to the kanta package (the lock's path column)
 PATHS = {
     "injection": config.INJECTION_RESULTS_FILE,
