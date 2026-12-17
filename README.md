@@ -361,9 +361,12 @@ tables are loaded once per run ([`reference_data.py`](/src/kanta/engine/referenc
 
 A release takes several engine runs: each run produces the reference tables the next one needs, and they are plugged
 back in before rerunning. The intake runs once per data delivery (again if the sample list changes); the engine runs
-below all start from its tidied parquet.
+below all start from its tidied parquet. Along the way the external reference files are frozen in order, `thl` ->
+`injection` -> `harmonisation` (`python -m kanta.refs freeze <step> <date>`, the date being the first frozen day), so a
+later step can't pick up an upstream change by accident: see [Reference files and freezes](#reference-files).
 
-1. **Dry run.** Its engine output is the input of the unit injection,
+1. **Dry run**, with THL's lab list frozen first (`freeze thl <date>`): the injection learns under its test names, so
+   a new THL list later means a new injection. Its engine output is the input of the unit injection,
    [FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection): the run cleans up the units (and
    the test names and values) the injection learns from, and dumps the cleaned unit before any injection
    (`cleaned-pre-inj::MEASUREMENT_UNIT`). In principle the injection could start from the intake output and replicate
@@ -377,19 +380,22 @@ below all start from its tidied parquet.
    [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv). The coding systems need nothing: their
    organisations come from THL's register ([`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz)), which
    changes only with `/refs-update sote`.
-2. **Dry run with the new injection** and the reference limits of step 1. Its `summaries` outputs go to the OMOP
+2. **Dry run with the new injection** (`/refs-update injection`, then `freeze injection <date>`) and the reference
+   limits of step 1. Its `summaries` outputs go to the OMOP
    mapping (`summaryReference` carries the mean reference limits per test × unit, the ones filled from
    `ref_text_limits.tsv` included)
    ([FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)).
-3. **OMOP feedback loop.** With the updated mapping, rerun and check the results with the phenotype team; repeat until
-   the OMOP mapping is set.
+3. **OMOP feedback loop.** With the updated mapping (`/refs-update harmonisation`), rerun and check the results with
+   the phenotype team; repeat until the OMOP mapping is set, then freeze it (`freeze harmonisation <date>`): step 4
+   learns from it.
 4. **Run on the final OMOP mapping** to build the OMOP-dependent tables in the `learn` task: `pos_text_tally.tsv`
    (reviewed with `/update-posneg` into [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)) and
    the abnormality limits (for
    [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv)). Review them and plug
    them back in. Also refine the QC limits, rerunning as needed: [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv)
    is for now a standalone table edited by hand, with no WDL task producing it.
-5. **Final run**: the release.
+5. **Final run**: the release, with the chain frozen (`python -m kanta.refs status`: every step frozen, none stale),
+   and the coding tables too if the QC portal must match it (`freeze coding <date>`).
 
 ```mermaid
 flowchart TD
@@ -434,8 +440,8 @@ data commit of its own: the file (if any) and the lock.
 | `python -m kanta.refs freeze STEP DATE [--next-release]` | sets a freeze date |
 | `python -m kanta.refs verify` | exit 1 when a file doesn't match the lock or the freeze dates are out of order (CI) |
 
-**Freezes.** A freeze date is the last day `fetch` may change a file, so a release can't pick up an upstream change by
-accident. The files freeze in two units:
+**Freezes.** A freeze date is the first day `fetch` refuses to change a file (a freeze dated today holds at once), so a
+release can't pick up an upstream change by accident. The files freeze in two units:
 - **The chain** `thl` → `injection` → `harmonisation`, frozen in that order: a new THL list renames tests, the
   injection results are keyed by test name, and the harmonisation table is built on the injected units. Freezing a
   step also freezes the steps before it (`freeze harmonisation D` sets `thl` and `injection` to D, unless they are
@@ -444,14 +450,7 @@ accident. The files freeze in two units:
   organisations and maakunnat (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`). They float, with no freeze unless one
   is set: `freeze coding D` freezes all four, e.g. to keep the QC portal stable.
 
-In the release cycle above:
-
-| When | Freeze |
-|---|---|
-| before the dry run (step 1) | `thl`: the injection learns under its test names |
-| the injection fetched, before step 2 | `injection` |
-| the OMOP mapping set (end of step 3) | `harmonisation`: the learned tables of step 4 depend on it |
-| when the QC portal must stay stable (optional) | `coding` |
+The release steps above say when each is frozen.
 
 **After a freeze** `fetch` refuses. A fix this release can't do without: `fetch NAME --hotfix "REASON"`, which keeps
 the freeze date and records the reason in the lock's `note`. A postponed release: a later date lifts a freeze

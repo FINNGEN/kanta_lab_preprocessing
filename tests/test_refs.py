@@ -177,7 +177,7 @@ def test_fetch_records_commit_and_settings(monkeypatch, tmp_path):
 def freeze_lock(monkeypatch, tmp_path, **dates):
     """A lock in tmp_path with a row for every source (no files), freeze dates as given; returns the lock module."""
     L = lock_mod()
-    rows = {n: dict.fromkeys(L.FIELDS, "") | {"name": n, "path": f"{n}.tsv", "freeze_after": dates.get(n, "")}
+    rows = {n: dict.fromkeys(L.FIELDS, "") | {"name": n, "path": f"{n}.tsv", "frozen_from": dates.get(n, "")}
             for n in sources.SOURCES}
     lock_file = tmp_path / "refs.lock.tsv"
     L.write_lock(rows, lock_file)
@@ -186,7 +186,7 @@ def freeze_lock(monkeypatch, tmp_path, **dates):
 
 
 def freezes(L):
-    return {n: e["freeze_after"] for n, e in L.read_lock().items()}
+    return {n: e["frozen_from"] for n, e in L.read_lock().items()}
 
 
 def test_every_source_is_in_the_chain_or_the_coding_tables():
@@ -243,6 +243,13 @@ def test_freeze_problems_of_a_hand_edited_lock(monkeypatch, tmp_path):
     assert refs_cli.main(["verify"]) == 1
 
 
+def test_a_freeze_holds_from_its_date():
+    """The date is the first frozen day: a freeze dated today holds at once."""
+    assert refs_cli.is_frozen({"frozen_from": "2026-12-17"}, "2026-12-17")
+    assert not refs_cli.is_frozen({"frozen_from": "2026-12-17"}, "2026-12-16")
+    assert not refs_cli.is_frozen({"frozen_from": ""}, "2026-12-17")
+
+
 def test_stale_steps():
     lock = {n: {"fetched": d} for n, d in (("thl", "2026-12-20"), ("injection", "2026-12-15"),
                                            ("harmonisation", "2026-12-16"))}
@@ -261,16 +268,16 @@ def test_fetch_of_a_frozen_file_needs_a_hotfix_reason(monkeypatch, tmp_path):
     lock_file, data = tmp_path / "refs.lock.tsv", tmp_path / "injection_results.tsv"
     data.write_bytes(b"TEST_NAME\tSUB_DIST\tUNIT\n")
     row = dict.fromkeys(L.FIELDS, "") | {"name": "injection", "path": str(data), "source": INJ_URL,
-                                         "sha256": L.sha256(data), "freeze_after": "2026-01-01"}
+                                         "sha256": L.sha256(data), "frozen_from": "2026-01-01"}
     L.write_lock({"injection": row}, lock_file)
     monkeypatch.setattr(config, "REFS_LOCK_FILE", lock_file)
     monkeypatch.setattr(L, "file_of", lambda entry: data)
-    with pytest.raises(SystemExit, match="frozen after 2026-01-01"):
+    with pytest.raises(SystemExit, match="frozen since 2026-01-01"):
         refs_cli.main(["fetch", "injection"])
     assert data.read_bytes() != RESULTS
     assert refs_cli.main(["fetch", "injection", "--hotfix", "unit typo in b-eryt", "--show", "0"]) == 0
     got = L.read_lock()["injection"]
-    assert data.read_bytes() == RESULTS and got["freeze_after"] == "2026-01-01"
+    assert data.read_bytes() == RESULTS and got["frozen_from"] == "2026-01-01"
     assert got["note"].startswith("hotfix ") and got["note"].endswith(": unit typo in b-eryt")
     assert refs_cli.main(["freeze", "injection", "2099-01-01"]) == 0  # lifted: no hotfix needed, or allowed
     with pytest.raises(SystemExit, match="isn't frozen"):

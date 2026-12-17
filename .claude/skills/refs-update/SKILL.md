@@ -23,7 +23,7 @@ Ask the user before fetching: it rewrites a tracked file and the lock. Then
 python -m kanta.refs fetch <name> [--branch B]
 python -m kanta.refs verify
 ```
-If fetch refuses because the file's freeze date has passed, stop: an update after the freeze is a release decision
+If fetch refuses because the file is frozen (from its freeze date on), stop: an update in a freeze is a release decision
 made by the user, never by default: a fix for this release (`fetch <name> --hotfix REASON`, in their words), or the
 next release (`python -m kanta.refs freeze <step> DATE --next-release`, then fetch). Freezes go in order
 `thl` -> `injection` -> `harmonisation`; the coding tables (`sote`, the municipality tables, `org_codes`) freeze

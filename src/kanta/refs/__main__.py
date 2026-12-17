@@ -13,8 +13,8 @@ checked against the refs lock (src/kanta/refs/refs.lock.tsv).
                                               the file's freeze date it refuses, unless --hotfix REASON: a fix for this
                                               release, recorded in the lock's note (the freeze date stays)
   python -m kanta.refs freeze STEP DATE [--next-release]
-                                              set the freeze date (YYYY-MM-DD, the last day fetch may change the
-                                              files) of thl, injection, harmonisation or coding
+                                              set the freeze date (YYYY-MM-DD, the first day fetch refuses to
+                                              change the files: today freezes at once) of thl, injection, harmonisation or coding
 
 Freezes. thl -> injection -> harmonisation is a chain: a new THL list renames tests, which the injection results are
 keyed by, and the harmonisation table is built on the injected units. Freezing a step also freezes the steps before it
@@ -54,7 +54,7 @@ def _date(text):
 
 
 def is_frozen(entry, today=None) -> bool:
-    return bool(entry["freeze_after"]) and (today or date.today().isoformat()) > entry["freeze_after"]
+    return bool(entry["frozen_from"]) and (today or date.today().isoformat()) >= entry["frozen_from"]
 
 
 def freeze_problems(lock) -> list[str]:
@@ -64,11 +64,11 @@ def freeze_problems(lock) -> list[str]:
     steps = [n for n in CHAIN if n in lock]
     for i, a in enumerate(steps):
         for b in steps[i + 1:]:
-            da, db = lock[a]["freeze_after"], lock[b]["freeze_after"]
+            da, db = lock[a]["frozen_from"], lock[b]["frozen_from"]
             if db and (not da or da > db):
                 out.append(f"{a} (freeze {da or 'none'}) freezes after {b} ({db}): the chain "
                            f"{' -> '.join(CHAIN)} freezes in order (python -m kanta.refs freeze {a} DATE)")
-    dates = sorted({lock[n]["freeze_after"] or "none" for n in CODING if n in lock})
+    dates = sorted({lock[n]["frozen_from"] or "none" for n in CODING if n in lock})
     if len(dates) > 1:
         out.append(f"the coding tables have different freeze dates ({', '.join(dates)}): one date for all four "
                    f"(python -m kanta.refs freeze coding DATE)")
@@ -83,7 +83,7 @@ def stale_steps(lock) -> list[str]:
 
 
 def _freeze_text(entry, today):
-    d = entry["freeze_after"]
+    d = entry["frozen_from"]
     return f"{d}{' (frozen)' if is_frozen(entry, today) else ''}" if d else "not frozen"
 
 
@@ -102,13 +102,13 @@ def cmd_status(args, lock):
     today = date.today().isoformat()
     for name, e in lock.items():
         state = "MISMATCH" if name in bad else "ok"
-        print(f"{name:24} {state:8} fetched {e['fetched'] or '?':10}  freeze_after {e['freeze_after'] or '-':10}"
+        print(f"{name:24} {state:8} fetched {e['fetched'] or '?':10}  frozen_from {e['frozen_from'] or '-':10} "
               f"{'  (frozen)' if is_frozen(e, today) else ''}\n{'':24} {e['path']}  sha256 {e['sha256'][:12]}…"
               f"\n{'':24} {e['source']}"
               + (f"\n{'':24} commit {e['commit']}" if e["commit"] else "")
               + (f"\n{'':24} settings {e['settings']}" if e["settings"] else "")
               + (f"\n{'':24} note {e['note']}" if e["note"] else ""))
-    print("\nfreezes (fetch refuses after the date):")
+    print("\nfreezes (fetch refuses from the date on):")
     print("  chain   " + " -> ".join(f"{n} {_freeze_text(lock[n], today)}" for n in CHAIN if n in lock))
     coding = [n for n in CODING if n in lock]
     if coding:
@@ -150,21 +150,21 @@ def cmd_freeze(args, lock):
         if args.next_release:
             names = [args.step, *after]
         else:
-            ahead = [n for n in after if lock[n]["freeze_after"] and lock[n]["freeze_after"] < when]
+            ahead = [n for n in after if lock[n]["frozen_from"] and lock[n]["frozen_from"] < when]
             if ahead:
-                dated = ", ".join(f"{n} ({lock[n]['freeze_after']})" for n in ahead)
+                dated = ", ".join(f"{n} ({lock[n]['frozen_from']})" for n in ahead)
                 raise SystemExit(f"{args.step} can't freeze after {dated}: the chain {' -> '.join(CHAIN)} freezes in "
                                  f"order. Move the later steps first, or pass --next-release to move {args.step} "
                                  f"and every step after it to {when}.")
             names = [args.step]
-        names += [n for n in CHAIN[:i] if n in lock and (not lock[n]["freeze_after"] or lock[n]["freeze_after"] > when)]
-    moved = [n for n in names if lock[n]["freeze_after"] != when]
+        names += [n for n in CHAIN[:i] if n in lock and (not lock[n]["frozen_from"] or lock[n]["frozen_from"] > when)]
+    moved = [n for n in names if lock[n]["frozen_from"] != when]
     if not moved:
-        print(f"{args.step}: already frozen after {when}; nothing to change")
+        print(f"{args.step}: already frozen from {when}; nothing to change")
         return 0
     for n in moved:
-        print(f"{n}: freeze_after {lock[n]['freeze_after'] or 'none'} -> {when}")
-        lock[n]["freeze_after"] = when
+        print(f"{n}: frozen_from {lock[n]['frozen_from'] or 'none'} -> {when}")
+        lock[n]["frozen_from"] = when
     L.write_lock(lock)
     print(f"Updated {config.REFS_LOCK_FILE.name}. Next: commit it on its own (data: refs freeze {args.step} {when}).")
     return 0
@@ -277,7 +277,7 @@ def cmd_fetch(args, lock):
     built = bool(SOURCES[name].built_from)
     frozen = is_frozen(e, today)
     if frozen and not args.hotfix:
-        raise SystemExit(f"{name} is frozen after {e['freeze_after']}: it won't change for this release. A fix this "
+        raise SystemExit(f"{name} is frozen since {e['frozen_from']}: it won't change for this release. A fix this "
                          f"release can't do without: --hotfix REASON (the freeze date stays). For the next release: "
                          f"python -m kanta.refs freeze {freeze_unit(name)} YYYY-MM-DD --next-release, then fetch.")
     if args.hotfix and not frozen:
@@ -329,7 +329,7 @@ def main(argv=None):
         p.add_argument("--show", type=int, default=40, help="changed rows to print (default 40)")
     z = sub.add_parser("freeze", help="set the freeze date of a step of the chain or of the coding tables")
     z.add_argument("step", choices=[*CHAIN, "coding"])
-    z.add_argument("date", type=_date, help="YYYY-MM-DD: the last day fetch may change the files")
+    z.add_argument("date", type=_date, help="YYYY-MM-DD: the first day fetch refuses (today: at once)")
     z.add_argument("--next-release", action="store_true",
                    help="a step of the chain: also move every step after it to DATE (a new release)")
     args = ap.parse_args(argv)

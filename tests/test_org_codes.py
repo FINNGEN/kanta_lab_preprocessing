@@ -162,7 +162,7 @@ def test_fetching_an_input_rebuilds_org_codes(tmp_path, monkeypatch, capsys):
         dst = tmp_path / lock[name]["path"]
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(refs_lock.file_of(lock[name]), dst)
-    keep = {n: lock[n] for n in ("org_codes", *orgs.INPUTS)}
+    keep = {n: lock[n] | {"frozen_from": ""} for n in ("org_codes", *orgs.INPUTS)}  # the rebuild, not the freeze
     lock_file = tmp_path / "refs.lock.tsv"
     refs_lock.write_lock(keep, lock_file)
     monkeypatch.setattr(config, "REFS_LOCK_FILE", lock_file)

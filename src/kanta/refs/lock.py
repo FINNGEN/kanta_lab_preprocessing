@@ -1,10 +1,10 @@
 """The refs lock (config.REFS_LOCK_FILE): one row per external reference file, with where it came from, its sha256, when
-it was fetched, the last day fetch may change it for the release (freeze_after, written by `python -m kanta.refs
-freeze`), and for the files fetched from GitHub the commit they came from; for the injection results, the settings
-they were made with (from the injection repo's data/injection_metadata.json at that commit, as `key=value;...`);
-note: why a frozen file was fetched anyway (`fetch --hotfix REASON`), empty otherwise.
+it was fetched, the first day fetch refuses to change it for the release (frozen_from, written by `python -m
+kanta.refs freeze`), and for the files fetched from GitHub the commit they came from; for the injection results, the
+settings they were made with (from the injection repo's data/injection_metadata.json at that commit, as
+`key=value;...`); note: why a frozen file was fetched anyway (`fetch --hotfix REASON`), empty otherwise.
 
-    name  path  source  sha256  fetched  freeze_after  commit  settings  note
+    name  path  source  sha256  fetched  frozen_from  commit  settings  note
 
 `path` is relative to the kanta package. The engine and the learners only read the committed files: verify() checks
 them against the lock, so a run can't use a file nobody fetched on purpose.
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from kanta import config
 
-FIELDS = ["name", "path", "source", "sha256", "fetched", "freeze_after", "commit", "settings", "note"]
+FIELDS = ["name", "path", "source", "sha256", "fetched", "frozen_from", "commit", "settings", "note"]
 PACKAGE_DIR = Path(config.__file__).parent
 
 

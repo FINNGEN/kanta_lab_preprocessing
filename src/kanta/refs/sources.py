@@ -281,7 +281,7 @@ SOURCES = {
         then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
 }
 
-# Release freezes (python -m kanta.refs freeze; the lock's freeze_after column). The chain freezes in this order: a new
+# Release freezes (python -m kanta.refs freeze; the lock's frozen_from column). The chain freezes in this order: a new
 # THL list renames tests, which the injection results are keyed by, and the harmonisation table is built on the
 # injected units. The coding tables (the organisation codes and what they are built from) stay out of it: they float,
 # and are frozen only on demand (e.g. to keep the QC portal stable), all four on one date.
