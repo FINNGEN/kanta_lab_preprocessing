@@ -70,3 +70,29 @@ def test_commit_rules(tmp_path):
     assert "modifies goldens (tests/test_a/output_GOLDEN.json) together with 1 other file(s) (src/kanta/engine/x.py)" in out
     assert "modifies data (src/kanta/engine/data/table.tsv)" in out
     assert "modifies data (published/summaries/s.tsv)" in out
+
+
+def test_staged(tmp_path):
+    """--staged (the pre-commit hook): the staged files as the next commit, same rule."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    table = "src/kanta/engine/data/table.tsv"
+    commit(repo, "start", {"src/kanta/engine/x.py": "1", table: "a\n1\n"})
+
+    def staged(files):
+        for path, text in files.items():
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_text(text)
+            git(repo, "add", path)
+        r = subprocess.run([sys.executable, str(SCRIPT), "--staged", "--repo", str(repo)], capture_output=True, text=True)
+        git(repo, "reset", "-q", "--hard")
+        git(repo, "clean", "-qfd")
+        return r.returncode, r.stdout
+
+    code, out = staged({table: "a\n2\n", "src/kanta/engine/x.py": "2"})
+    assert code == 1
+    assert "modifies data (src/kanta/engine/data/table.tsv) together with 1 other file(s)" in out
+    assert staged({table: "a\n2\n"})[0] == 0  # the table alone
+    assert staged({"src/kanta/engine/x.py": "2"})[0] == 0  # code alone
+    assert staged({"src/kanta/engine/data/new.tsv": "b\n", "src/kanta/engine/y.py": "1"})[0] == 0  # new table + reader

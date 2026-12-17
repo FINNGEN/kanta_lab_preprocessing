@@ -14,6 +14,7 @@ committed are checked, so older history doesn't fail.
 
 Usage:
   check_commits.py                       # origin/master..HEAD
+  check_commits.py --staged              # the staged files, as the next commit (the pre-commit hook)
   check_commits.py BASE HEAD             # e.g. the CI event's range; BASE of all zeros (a new branch) means
                                          # the merge base with origin/master
 Exit 1 when a commit breaks the rule.
@@ -46,18 +47,17 @@ def kind_of(path):
     return None
 
 
+def name_status(out):
+    """[(status, path)] from --name-status lines: M / D / A / R<score>; for renames the new path."""
+    return [(parts[0], parts[-1]) for parts in (line.split("\t") for line in out.splitlines() if line)]
+
+
 def changes(sha, repo):
-    """[(status, path)] of a commit: M / D / A / R<score>; for renames the new path."""
-    out = []
-    for line in git("diff-tree", "--no-commit-id", "-r", "-M", "--name-status", sha, repo=repo).splitlines():
-        parts = line.split("\t")
-        out.append((parts[0], parts[-1]))
-    return out
+    return name_status(git("diff-tree", "--no-commit-id", "-r", "-M", "--name-status", sha, repo=repo))
 
 
-def problem(sha, repo):
-    """Why the commit breaks the rule, or None."""
-    files = changes(sha, repo)
+def problem(files):
+    """Why a commit with these changes breaks the rule, or None."""
     for kind in KINDS:
         touched = [p for s, p in files if kind_of(p) == kind and not (s == "A" or s == "R100")]
         if touched:
@@ -74,7 +74,16 @@ def main(argv=None):
     ap.add_argument("base", nargs="?", default="origin/master", help="Start of the range, excluded (default: origin/master)")
     ap.add_argument("head", nargs="?", default="HEAD", help="End of the range (default: HEAD)")
     ap.add_argument("--repo", default=".", help="Repository (default: the current folder)")
+    ap.add_argument("--staged", action="store_true", help="check the staged files as the next commit (pre-commit hook)")
     args = ap.parse_args(argv)
+
+    if args.staged:
+        why = problem(name_status(git("diff", "--cached", "-M", "--name-status", repo=args.repo)))
+        if why:
+            print(f"the staged commit {why}.\nSplit it: commit the code first (git restore --staged <table>), then the "
+                  "goldens / data tables in a commit of their own (`goldens: <reason>`, `data: <table> from <run or "
+                  "source>`).")
+        return 1 if why else 0
 
     base = args.base
     known = subprocess.run(["git", "-C", args.repo, "cat-file", "-e", f"{base}^{{commit}}"], capture_output=True)
@@ -91,7 +100,7 @@ def main(argv=None):
 
     bad = []
     for sha in reversed(todo):
-        why = problem(sha, args.repo)
+        why = problem(changes(sha, args.repo))
         if why:
             subject = git("log", "-1", "--format=%s", sha, repo=args.repo).strip()
             bad.append(f"{sha[:10]} {subject}\n    {why}")
