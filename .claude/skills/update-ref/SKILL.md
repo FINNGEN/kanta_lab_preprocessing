@@ -27,9 +27,9 @@ Everything runs on this machine, on aggregates (the tally is people-gated).
 PY=/home/pete/.venvs/kanta/bin/python
 REPO=/home/pete/Projects/kanta_lab_preprocessing
 TALLY=<the tally's path, the skill's argument>
-q() { PYTHONDONTWRITEBYTECODE=1 "$PY" "$REPO/.claude/skills/update-ref/q.py" --tally "$TALLY" "$@"; }
+q() { PYTHONDONTWRITEBYTECODE=1 "$PY" "$REPO/.claude/skills/_shared/review.py" --spec "$REPO/.claude/skills/update-ref/spec.py" --tally "$TALLY" "$@"; }
 ```
-`q` reads SQL on stdin (`q.py --help`; the runner is shared with `/update-posneg`, this review's views and card are
+`q` reads SQL on stdin (`q --help`; the runner is shared with `/update-posneg`, this review's views and card are
 in `spec.py`). In SQL the `use` column is called `used` (`use` is a duckdb keyword); the file keeps `use`. Views (all
 strings: order by `CAST(n AS BIGINT)`, compare limits with `num(x)`):
 - `m` the table (working tree), `h` the table at HEAD, `t` the tally, `d` the answers so far, `p` the pairs passed

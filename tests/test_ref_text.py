@@ -32,19 +32,17 @@ def table(rows=TABLE) -> pd.DataFrame:
 
 
 @pytest.fixture
-def limits_file(tmp_path, monkeypatch):
+def limits_file(tmp_path, monkeypatch, fresh_refs):
     """Point the engine at a synthetic curated table, with no pickle cache."""
 
     def write(rows=TABLE):
         path = tmp_path / "ref_text_limits.tsv"
         table(rows).to_csv(path, sep="\t", index=False)
         monkeypatch.setattr(config, "REF_TEXT_LIMITS_FILE", path)
-        reference_data.get_text_limits.cache_clear()
+        fresh_refs()
         return path
 
-    monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
-    yield write
-    reference_data.get_text_limits.cache_clear()
+    return write
 
 
 def chunk(rows) -> pd.DataFrame:

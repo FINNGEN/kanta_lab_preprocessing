@@ -1,14 +1,7 @@
 import json
-import subprocess
-import tempfile
 from pathlib import Path
 
-from tests import (
-    check_golden,
-    fill_templates_with_mocks,
-    generate_source_list,
-    parquet_to_ppjson,
-)
+from tests import check_golden, run_mocks
 
 # One row per scope of pos_text_mapping.tsv, each using that scope's top entry by COUNT so the
 # expected result is very unlikely to change when the table gets curated:
@@ -58,74 +51,20 @@ EXPECTED = {
 }
 
 
-def test_finngen_qc_e2e(update_goldens):
+def test_finngen_qc_e2e(update_goldens, tmp_path):
     """End-to-end test that the negpos and plus-plus free-text lookups set OUTCOME_POS_EXTRACTED"""
+    release_json = run_mocks(MOCK_MAIN, MOCK_FREETEXT, MOCK_PHENO_SEX, tmp_path)
+    # Targeted checks on the lookup results
+    rows_by_id = {row["FINNGENID"]: row for row in json.loads(release_json.read_text(encoding="utf-8"))}
+    failures = []
+    for finngenid, fields in EXPECTED.items():
+        row = rows_by_id.get(finngenid)
+        if row is None:
+            failures.append(f"  {finngenid}: row missing from release output")
+            continue
+        for field, expected in fields.items():
+            if row.get(field) != expected:
+                failures.append(f"  {finngenid}: {field} is {row.get(field)!r}, expected {expected!r}")
+    assert not failures, "Pos/neg free-text lookup broken:\n" + "\n".join(failures)
 
-    # Get paths relative to test file
-    test_dir = Path(__file__).parent
-    golden_file = test_dir / "output_GOLDEN.json"
-    main_script = test_dir.parent.parent / "src" / "kanta" / "__main__.py"
-
-    # Verify paths exist
-    assert main_script.exists(), f"Main script not found at {main_script}"
-
-    # Create temporary output directory
-    tmpdir = tempfile.TemporaryDirectory(delete=False)
-
-    path_main_gzip, path_freetext_gzip, path_pheno_sex_gzip = fill_templates_with_mocks(
-        MOCK_MAIN, MOCK_FREETEXT, MOCK_PHENO_SEX, Path(tmpdir.name)
-    )
-
-    source_list = generate_source_list(
-        path_main_gzip, path_freetext_gzip, Path(tmpdir.name)
-    )
-
-    try:
-        # Run the CLI command
-        command = [
-            'uv', 'run', 'python', '-m', 'kanta',
-            '--source-list-file', str(source_list),
-            '--phenotype-file', path_pheno_sex_gzip,
-            '--output-dir', tmpdir.name
-        ]
-        print("command=\n" + " ".join(map(str, command)))
-        subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=True
-        )
-
-        output_files = list(Path(tmpdir.name).glob("finngen_R*_kanta_laboratory_responses_1.0_*.parquet"))
-        actual_release_file = next(filter(lambda ff: "RELEASE" in ff.name, output_files))
-        actual_release_ppjson_file = parquet_to_ppjson(actual_release_file)
-
-        with open(actual_release_ppjson_file, 'r', encoding='utf-8') as ff:
-            actual_data = json.load(ff)
-
-        # Targeted checks on the lookup results
-        rows_by_id = {row["FINNGENID"]: row for row in actual_data}
-        failures = []
-        for finngenid, fields in EXPECTED.items():
-            row = rows_by_id.get(finngenid)
-            if row is None:
-                failures.append(f"  {finngenid}: row missing from release output")
-                continue
-            for field, expected in fields.items():
-                if row.get(field) != expected:
-                    failures.append(f"  {finngenid}: {field} is {row.get(field)!r}, expected {expected!r}")
-        assert not failures, "Pos/neg free-text lookup broken:\n" + "\n".join(failures)
-
-        check_golden(actual_release_ppjson_file, golden_file, update_goldens)
-
-    except subprocess.CalledProcessError as ee:
-        print(f"Failure in the pipeline itself. Temporary directory preserved at: {tmpdir.name}")
-        print(ee.stdout)
-        print(ee.stderr)
-        raise
-    except:
-        print(f"Test failed. Temporary directory preserved at: {tmpdir.name}")
-        raise
-    else:
-        tmpdir.cleanup()
+    check_golden(release_json, Path(__file__).parent / "output_GOLDEN.json", update_goldens)

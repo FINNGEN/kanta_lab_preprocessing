@@ -33,14 +33,9 @@ def test_columns_and_line_format(raw, table):
     assert tabs == {len(COLUMNS) - 1}, f"rows with different column counts: {tabs}"
 
 
-def test_committed_table_passes_the_loader_checks(monkeypatch):
+def test_committed_table_passes_the_loader_checks(fresh_refs):
     """The engine's loader checks the table (columns, unique keys, values, OMOP_ID / DESC form) and fails loud."""
-    monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
-    reference_data.get_pos_text_table.cache_clear()
-    try:
-        assert len(reference_data.get_pos_text_table()) > 0
-    finally:
-        reference_data.get_pos_text_table.cache_clear()
+    assert len(reference_data.get_pos_text_table()) > 0
 
 
 def test_test_specific_rows_mirror_the_any_test_row(table):
@@ -68,7 +63,7 @@ MOCK_TABLE = [
 
 
 @pytest.fixture
-def table_file(tmp_path, monkeypatch):
+def table_file(tmp_path, monkeypatch, fresh_refs):
     """Write a pos/neg table of (OMOP_ID, text, IS_POS[, DECIDED, DESC]) rows and point the loader at it."""
     def write(rows):
         path = tmp_path / "pos_text_mapping.tsv"
@@ -76,11 +71,9 @@ def table_file(tmp_path, monkeypatch):
         lines = ["\t".join(COLUMNS)] + ["\t".join([o, t, v, d, desc, "10", "10", "NA"]) for o, t, v, d, desc in full]
         path.write_text("\n".join(lines) + "\n")
         monkeypatch.setattr(config, "POS_TEXT_MAP_FILE", path)
-        reference_data.get_pos_text_table.cache_clear()
+        fresh_refs()
         return path
-    monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
-    yield write
-    reference_data.get_pos_text_table.cache_clear()
+    return write
 
 
 @pytest.fixture

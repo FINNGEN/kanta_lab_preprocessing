@@ -77,8 +77,8 @@ each other as files.
 
 Agents read `AGENTS.md` (and a folder's own, e.g. `src/kanta/engine/AGENTS.md`). Claude Code also loads `CLAUDE.md`
 and the shared `.claude/`: skills `/engine-change`, `/learn-update`, `/refs-update`, `/update-posneg` and
-`/update-ref` (the last two review a tally into their table and commit it on its own); hooks that run `test_layers`
-after each edit of a Python file and the quick checks before a turn ends; goldens, fetched files and `published/`
+`/update-ref` (the last two review a tally into their table and commit it on its own); a hook that runs the quick checks
+(`test_layers`, `test_structure`, the privacy scan) before a turn ends; goldens, fetched files and `published/`
 protected from direct edits, edits to the engine's tables asked first. Personal setup goes in `CLAUDE.local.md` and
 `.claude/settings.local.json` (not in git).
 

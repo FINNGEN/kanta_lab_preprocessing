@@ -57,8 +57,11 @@ changed, unit fix, harmonised value, conversion and unit, QC and imputed outcome
 a summary.
 
 ```
-python3 compare_runs.py <old>.parquet <new>.parquet [--out DIR] [--mode auto|rows|pairs]
+python3 compare_runs.py <old>.parquet <new>.parquet [--out DIR] [--mode auto|rows|pairs] [--expect FIELDS|none] [--expect-tests TESTS]
 ```
+
+`--expect` lists the fields allowed to change (`none`: nothing may change, e.g. a refactor) and `--expect-tests` the
+tests; any other change is reported as unexpected in `summary.json` and the exit code is 1 (`/engine-change` uses it).
 
 `rows` joins the two outputs row by row (small inputs); `pairs` uses group-bys only, so it is safe on a full run;
 `auto` (default) picks by size. On real data, `pairs.tsv` lists test names with row counts: it stays in the data

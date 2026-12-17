@@ -29,9 +29,9 @@ Everything runs on this machine, on aggregates (every key >= 5 people).
 PY=/home/pete/.venvs/kanta/bin/python
 REPO=/home/pete/Projects/kanta_lab_preprocessing
 TALLY=<the tally's path, the skill's argument>
-q() { PYTHONDONTWRITEBYTECODE=1 "$PY" "$REPO/.claude/skills/update-posneg/q.py" --tally "$TALLY" "$@"; }
+q() { PYTHONDONTWRITEBYTECODE=1 "$PY" "$REPO/.claude/skills/_shared/review.py" --spec "$REPO/.claude/skills/update-posneg/spec.py" --tally "$TALLY" "$@"; }
 ```
-`q` reads SQL on stdin (see `q.py --help`; the runner `../_shared/review.py` is shared with `/update-ref`, this
+`q` reads SQL on stdin (see `q --help`; the runner `../_shared/review.py` is shared with `/update-ref`, this
 review's views, macros and card are in `spec.py`). Views, short columns `OMOP, TEXT, IS_POS, DECIDED, "DESC", COUNT,
 Npeople, NOTES` (strings: order by `CAST(COUNT AS BIGINT)`; `DESC` is a keyword: write `t."DESC"` or `"DESC"`):
 - `m` the table (working tree), `h` the table at HEAD, `t` the tally, `d` the answers so far, `p` the keys passed

@@ -5,10 +5,8 @@ from kanta.engine import reference_data
 from kanta.engine.filters.harmonization import extract_measurement
 
 
-def test_time_point_goes_into_the_test_name(monkeypatch):
-    monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
+def test_time_point_goes_into_the_test_name(fresh_refs, monkeypatch):
     monkeypatch.setattr(reference_data, "get_known_units", lambda *a, **k: {"mmol/l", "nmol/l"})
-    reference_data.get_unit_map.cache_clear()
     cases = [
         # free text                              test        -> value  unit      test name
         ("5.4 (0)",                              "p-gluk",     "5.4", "NA",     "p-gluk-0min"),
@@ -37,18 +35,14 @@ def test_time_point_goes_into_the_test_name(monkeypatch):
         "MEASUREMENT_VALUE": "NA",
         "MEASUREMENT_UNIT": "NA",
     })
-    try:
-        out = extract_measurement(df.copy())
-    finally:
-        reference_data.get_unit_map.cache_clear()
+    out = extract_measurement(df.copy())
     got = list(zip(out["MEASUREMENT_FREE_TEXT"], out["MEASUREMENT_VALUE"], out["MEASUREMENT_UNIT"],
                    out["TEST_NAME_ABBREVIATION"]))
     want = [(c[0], c[2], c[3], c[4]) for c in cases]
     assert got == want
 
 
-def test_time_point_only_when_the_value_is_missing(monkeypatch):
-    monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
+def test_time_point_only_when_the_value_is_missing(fresh_refs, monkeypatch):
     monkeypatch.setattr(reference_data, "get_known_units", lambda *a, **k: {"mmol/l"})
     df = pd.DataFrame({"MEASUREMENT_FREE_TEXT": ["6.1 (2h)"], "TEST_NAME_ABBREVIATION": ["p-gluk"],
                        "MEASUREMENT_VALUE": ["6.1"], "MEASUREMENT_UNIT": ["mmol/l"]})
