@@ -107,7 +107,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `TEST_ID_IS_NATIONAL` | `TEST_ID_IS_NATIONAL` | Whether `TEST_ID` is national | `1` national (THL), `0` local. Boolean in the release. |
 | `TEST_NAME_ABBREVIATION` | `TEST_NAME` | Name of the test | The local name, or for national IDs the THL abbreviation from [`thl_lab_id_abbrv_map.txt`](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt) (from [Kuntaliitto - Laboratoriotutkimusnimikkeistö](https://koodistopalvelu.kanta.fi/codeserver/pages/classification-view-page.xhtml?classificationKey=88&versionKey=120)). Stray characters and dashes are cleaned (`ABBREVIATION_*` in the config); the name as sent is in `source::TEST_NAME_ABBREVIATION`. A time point taken from the free text is appended in minutes (`p-gluk-120min`, see [Harmonization](#harmonization)). |
 | `MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_CLEANED` | Numeric value, on the scale the lab reported | Filled from the free text when the value column is empty (`IS_VALUE_EXTRACTED`). Not harmonized. |
-| `MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_CLEANED` | Unit, cleaned and completed | Cleaned (dictionary + regex), taken from the free text when missing, completed by primary unit injection, then fixed by test name and unit from the harmonisation table [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv) (see [Unit injection](#unit-injection)). Each stage is kept: `source::MEASUREMENT_UNIT` (as sent), `cleaned-pre-inj::` and `cleaned-post-inj::MEASUREMENT_UNIT`, and `IS_UNIT_EXTRACTED`; what the cleaning does to each spelling is in `_unit_lookup.tsv`. |
+| `MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_CLEANED` | Unit, cleaned and completed | Cleaned (dictionary + regex), taken from the free text when missing, completed by primary unit injection, then fixed by test name and unit from the harmonisation table [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv) (see [the engine's tables](#reference-files)). Each stage is kept: `source::MEASUREMENT_UNIT` (as sent), `cleaned-pre-inj::` and `cleaned-post-inj::MEASUREMENT_UNIT`, and `IS_UNIT_EXTRACTED`; what the cleaning does to each spelling is in `_unit_lookup.tsv`. |
 | `IS_VALUE_EXTRACTED` | `IS_VALUE_EXTRACTED` | Value taken from the free text | `1`: the value column was empty and the free text was a number (e.g. `tulos: 4.82 e12/l`). |
 | `IS_UNIT_EXTRACTED` | `IS_UNIT_EXTRACTED` | Unit taken from the free text | `1`: the free text after the number was a known unit (in the harmonisation table, or in the unit column with >= 100 records and not a bare number; see [Harmonization](#harmonization)). |
 | `harmonization_omop::MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_HARMONIZED` | Value in the OMOP concept's target unit | The value times the factor, or through the formula in `X` (e.g. `(X+23.50)/10.93`, rounded to 2 decimals), given by the row's test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). Only for APPROVED rows with a conversion; `NA` otherwise or when the value isn't numeric. |
@@ -208,23 +208,6 @@ flowchart TD
   report -->|kanta_sp_names.tsv| qc
 ```
 
-# UNIT INJECTION
-<a name="unit-injection"></a>
-
-Many lab records carry a numeric value but no unit. Units are injected in two steps inside the harmonization filter
-(see below):
-- **primary injection** guesses a missing unit per test name from the value distributions of the units seen for that
-  test: `injection_results.tsv`, made by [FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection)
-  from a dry run's output (see [Running a release](#running-a-release));
-- **secondary injection** fixes missing, incomplete or wrong units by test name and unit: the harmonisation table's
-  `UNIT` where it differs from its `MEASUREMENT_UNIT` (e.g. b-hkr `osuus` → `ratio`, p-krea `mmol/l` → `umol/l`, -cdt
-  no unit → `mg/l`), maintained in
-  [FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public).
-
-Both tables are committed in [`src/kanta/engine/data/`](/src/kanta/engine/data/) and pinned in the refs lock (see
-[Reference files and freezes](#reference-files)). The engine checks the harmonisation table when loading it (unique
-test name × unit keys, known statuses, conversions that are a number or a formula in `X`) and logs its checksum.
-
 # MERGE OF RAW DATA
 
 The intake ([`kanta.intake.assemble`](/src/kanta/intake/assemble.py), WDL `intake.assemble`) reads the source list:
@@ -303,8 +286,11 @@ The table has one row per test name × text: the limits parsed from the text (pl
   Only a bare time fits in the brackets: `(2h p.p.)`, `(ei paasto)`, `(08:00)` or a second value (HbA1c `7.2 (55)`)
   are left alone.
 - primary unit injection: a missing unit is guessed per test name from the value distributions
-  (`injection_results.tsv`; see [Unit injection](#unit-injection)); overlapping value ranges are noted in `QC_NOTES`
-- one lookup of the test name and the unit (after primary injection) in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv), which gives:
+  ([`injection_results.tsv`](/src/kanta/engine/data/injection_results.tsv), made by kanta_lab_injection); overlapping
+  value ranges are noted in `QC_NOTES`
+- one lookup of the test name and the unit (after primary injection) in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv)
+  (checked when loaded: unique test name x unit keys, known statuses, conversions that are a number or a formula in
+  `X`; its checksum is logged), which gives:
   - secondary unit injection: the fixed unit, whatever the mapping status
   - the OMOP mapping: concept, quantity, status, LOINC group(s) and vocabulary (concept, groups and vocabulary on
     APPROVED rows only, OMOP ID `0` for the others)
@@ -361,12 +347,9 @@ tables are loaded once per run ([`reference_data.py`](/src/kanta/engine/referenc
 
 A release takes several engine runs: each run produces the reference tables the next one needs, and they are plugged
 back in before rerunning. The intake runs once per data delivery (again if the sample list changes); the engine runs
-below all start from its tidied parquet. Along the way the external reference files are frozen in order, `thl` ->
-`injection` -> `harmonisation` (`python -m kanta.refs freeze <step> <date>`, the date being the first frozen day), so a
-later step can't pick up an upstream change by accident: see [Reference files and freezes](#reference-files).
+below all start from its tidied parquet.
 
-1. **Dry run**, with THL's lab list frozen first (`freeze thl <date>`): the injection learns under its test names, so
-   a new THL list later means a new injection. Its engine output is the input of the unit injection,
+1. **Dry run.** Its engine output is the input of the unit injection,
    [FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection): the run cleans up the units (and
    the test names and values) the injection learns from, and dumps the cleaned unit before any injection
    (`cleaned-pre-inj::MEASUREMENT_UNIT`). In principle the injection could start from the intake output and replicate
@@ -379,33 +362,34 @@ later step can't pick up an upstream change by accident: see [Reference files an
    (from the `learn` task) with `/update-ref` (new, changed and undecided pairs, one at a time), which writes
    [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv). The coding systems need nothing: their
    organisations come from THL's register ([`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz)), which
-   changes only with `/refs-update sote`.
-2. **Dry run with the new injection** (`/refs-update injection`, then `freeze injection <date>`) and the reference
-   limits of step 1. Its `summaries` outputs go to the OMOP
-   mapping (`summaryReference` carries the mean reference limits per test × unit, the ones filled from
-   `ref_text_limits.tsv` included)
+   changes only with `/refs-update sote`. **Step 1 ends by freezing THL's lab list and the coding tables**
+   (`python -m kanta.refs freeze thl <date>`, `freeze coding <date>`): the injection learns under this run's test
+   names.
+2. **Dry run with the new injection** (`/refs-update injection`) and the reference limits of step 1. Its `summaries`
+   outputs go to the OMOP mapping (`summaryReference` carries the mean reference limits per test × unit, the ones
+   filled from `ref_text_limits.tsv` included)
    ([FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)).
+   **Step 2 ends by freezing the injection** (`freeze injection <date>`).
 3. **OMOP feedback loop.** With the updated mapping (`/refs-update harmonisation`), rerun and check the results with
-   the phenotype team; repeat until the OMOP mapping is set, then freeze it (`freeze harmonisation <date>`): step 4
-   learns from it.
+   the phenotype team; repeat until the OMOP mapping is set. **Step 3 ends by fetching the final mapping and freezing
+   it** (`/refs-update harmonisation`, then `freeze harmonisation <date>`): step 4 learns from it.
 4. **Run on the final OMOP mapping** to build the OMOP-dependent tables in the `learn` task: `pos_text_tally.tsv`
    (reviewed with `/update-posneg` into [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)) and
    the abnormality limits (for
    [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv)). Review them and plug
    them back in. Also refine the QC limits, rerunning as needed: [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv)
    is for now a standalone table edited by hand, with no WDL task producing it.
-5. **Final run**: the release, with the chain frozen (`python -m kanta.refs status`: every step frozen, none stale),
-   and the coding tables too if the QC portal must match it (`freeze coding <date>`).
+5. **Final run**: the release, with every reference file frozen (`python -m kanta.refs status`: none stale).
 
 ```mermaid
 flowchart TD
-  run1["1. Dry run<br/>(thl frozen)"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
+  run1["1. Dry run"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
   uval -->|rules changed:<br/>rerun| run1
-  uval -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
+  uval -->|cleaned units;<br/>freeze thl, coding| inj["Unit injection<br/>kanta_lab_injection"]
   run1 -->|reference limits| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   data -->|reference limits<br/>plugged in| run2
-  inj -->|refs fetch and<br/>freeze injection| run2["2. Dry run"]
-  run2 -->|summaries, incl.<br/>reference limits| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
+  inj -->|refs fetch injection| run2["2. Dry run"]
+  run2 -->|summaries, incl.<br/>reference limits;<br/>freeze injection| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
   omop -->|refs fetch harmonisation| run3["3. Rerun, review with<br/>the phenotype team"]
   run3 -->|update the mapping,<br/>rerun until set| run3
   run3 -->|mapping set:<br/>freeze harmonisation| run4["4. Run on the final<br/>OMOP mapping"]
@@ -447,8 +431,8 @@ release can't pick up an upstream change by accident. The files freeze in two un
   step also freezes the steps before it (`freeze harmonisation D` sets `thl` and `injection` to D, unless they are
   frozen earlier). A step can't move past a step after it; `--next-release` moves the step and every step after it.
 - **The coding tables** (`sote`, `municipality_history`, `municipality_to_region`, `org_codes`) only name
-  organisations and maakunnat (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`). They float, with no freeze unless one
-  is set: `freeze coding D` freezes all four, e.g. to keep the QC portal stable.
+  organisations and maakunnat (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`), so they aren't tied to the chain:
+  `freeze coding D` freezes all four together (it also keeps the QC portal stable).
 
 The release steps above say when each is frozen.
 
@@ -457,6 +441,27 @@ the freeze date and records the reason in the lock's `note`. A postponed release
 (`freeze STEP LATER_DATE`, the later steps first); nothing clears one. The next release: `freeze STEP DATE
 --next-release`, then fetch. `status` warns when a step was fetched before the step before it (e.g. `thl` hotfixed
 after `injection` was made): the later step may need redoing.
+
+**The engine's tables.** Every table the engine reads, in [`src/kanta/engine/data/`](/src/kanta/engine/data/) (and the
+coding inputs in [`src/kanta/refs/data/`](/src/kanta/refs/data/)):
+
+| Table | Source | Made by | Description |
+|---|---|---|---|
+| `thl_lab_id_abbrv_map.txt` | external: THL (chain, step 1) | `kanta.refs fetch thl` (`/refs-update`) | THL's national lab code list: national test code → test name (abbreviation); names the national tests |
+| `injection_results.tsv` | external: [kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection) (chain, step 2) | made upstream from a dry run's output; `kanta.refs fetch injection` (`/refs-update`) | primary unit injection: per test name, the unit to give a value with none, from the value distributions of the units seen for that test |
+| `harmonisationTable.tsv` | external: [kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public) (chain, step 3) | made upstream from the summaries; `kanta.refs fetch harmonisation` (`/refs-update`) | test name × unit → OMOP concept, harmonised unit and conversion; its `UNIT` where it differs from `MEASUREMENT_UNIT` is the secondary injection (e.g. b-hkr `osuus` → `ratio`) |
+| `refs/data/sote.txt.gz` | external: THL (coding) | `kanta.refs fetch sote` (`/refs-update`) | THL's sote organisation register; input of `org_codes` |
+| `refs/data/municipality_history.tsv` | external: Statistics Finland (coding) | `kanta.refs fetch municipality_history` | every municipality code since 1990 → maakunta; input of `org_codes` |
+| `refs/data/municipality_to_region.tsv` | external: Statistics Finland (coding) | by hand, recorded with `kanta.refs fetch municipality_to_region --from-file` | municipality → maakunta and hyvinvointialue (2024 classification); input of `org_codes` |
+| `org_codes.tsv.gz` | built from the external tables (coding) | `kanta.refs.orgs`, rebuilt by any fetch of its inputs (`fetch org_codes` after a change to its rules) | organisation code → name and maakunta: `CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA` |
+| `unit_mapping.txt` | internal | by hand, reviewed on a dry run with `kanta.report.unit_review` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
+| `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |
+| `pos_text_mapping.tsv` | internal | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg` | (OMOP concept, or `*` for any test; free text) → positive or negative (`extracted::IS_POS`) |
+| `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → `/learn-update` | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
+| `omop_qc.tsv` | internal | by hand | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
+
+`legacy/LABfi.tsv` (the old Usagi mapping) is not read by the engine: the QC portal uses it for runs made before the
+harmonisation table.
 
 # WDL
 
