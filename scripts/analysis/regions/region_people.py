@@ -1,7 +1,7 @@
 """Most likely maakunta per individual, from the maakunta of the service providers (SP) of their lab events.
 
-Each event's SERVICE_PROVIDER is mapped to a maakunta via kanta_sp_names.tsv, the SP table of the same engine run
-(the pipeline's sp_names step), so the regions are the ones the QC reports show: an SP whose regional rows are under
+Each event's SERVICE_PROVIDER is mapped to a maakunta by the SP rule (kanta.sp, counted over --input), so the regions
+are the ones the QC reports show: an SP whose regional rows are under
 5% of its rows with an organisation (a nationwide private chain) has none there. SPs whose maakunta is too mixed
 (--sp-min-pct) count as having none too. Events whose SP has no maakunta are dropped, so everything below is computed
 over each person's regional events only. Per person, the most prevalent maakunta is returned, plus a `maakunta`
@@ -28,8 +28,9 @@ import numpy as np
 import pandas as pd
 from kanta import config
 from kanta.runs import latest_engine_output
+from kanta.sp import Labels, org_counts
 
-# regionofbirthname uses English names for some maakunta: translate to the Finnish names used in kanta_sp_names.tsv
+# regionofbirthname uses English names for some maakunta: translate to the Finnish names of the SP rule (kanta.sp)
 BIRTH_TO_MAAKUNTA = {
     'North_Ostrobothnia': 'Pohjois-Pohjanmaa', 'Central_Finland': 'Keski-Suomi', 'North_Karelia': 'Pohjois-Karjala',
     'Lapland': 'Lappi', 'South_Ostrobothnia': 'Etelä-Pohjanmaa', 'Ostrobothnia': 'Pohjanmaa',
@@ -54,8 +55,6 @@ ap.add_argument('--input', type=Path, default=latest_engine_output(),
                 help="Engine output parquet (needs FINNGENID, SERVICE_PROVIDER) "
                      f"(default: the most recent run in {ENGINE_DIR}, now %(default)s)")
 ap.add_argument('--out', type=Path, default=config.DATA_ROOT / 'service-provider' / 'region', help="Output directory; writes person_maakunta_t<threshold>.tsv and the other t<threshold>-tagged outputs there")
-ap.add_argument('--sp-names', type=Path, default=None,
-                help="kanta_sp_names.tsv of the same engine run (the pipeline's sp_names step; default: next to --input)")
 ap.add_argument('--sp-min-pct', type=float, default=0, help="Only use SPs whose own maakunta purity (pct_maakunta) is at least this (default: 0, all SPs with a maakunta)")
 ap.add_argument('--threshold', type=float, default=50,
                 help="%% threshold: the person's top maakunta goes in column `maakunta` only if its share of their "
@@ -85,10 +84,6 @@ print(f"Input: {args.input}")
 pheno = args.pheno.expanduser()
 if not pheno.exists():
     raise SystemExit(f"{pheno} not found (--pheno)")
-sp_names = args.sp_names or args.input.parent / 'kanta_sp_names.tsv'
-if not sp_names.exists():
-    raise SystemExit(f"{sp_names} not found: pass --sp-names, or build it from the same engine output with the "
-                     f"pipeline's sp_names step")
 args.out.mkdir(parents=True, exist_ok=True)
 # every output below depends on --threshold (person_maakunta via its `maakunta` column, the rest by using only
 # people above it), so its value goes into each file name, e.g. person_maakunta_t50_reg5.tsv
@@ -148,11 +143,14 @@ if not person_fresh:
     print(f"Loaded existing {out_file} (--force to recompute): {n_with:,} people with a regional event, "
           f"{k:,} with top maakunta > {args.threshold:g}% of their regional events")
 else:
-    # SP -> maakunta, only SPs that have one
-    con.sql(f"""create table sp as select SERVICE_PROVIDER s, maakunta
-                from read_csv('{sp_names}', delim='\t', header=true, all_varchar=true, quote='', escape='')
-                where nullif(maakunta, '') is not null and pct_maakunta::double >= {args.sp_min_pct}""")
-    print(f"{con.sql('select count(*) from sp').fetchone()[0]:,} SPs mapped to a maakunta ({sp_names.name}"
+    # SP -> maakunta by the SP rule, only SPs that have one
+    labels = Labels()
+    labels.add_orgs(org_counts(con, args.input))
+    sp_df = labels.table()
+    sp_df = sp_df[sp_df["maakunta"].notna() & (sp_df["pct_maakunta"] >= args.sp_min_pct)]
+    con.register("sp_df", sp_df[["SERVICE_PROVIDER", "maakunta"]])
+    con.sql("create table sp as select SERVICE_PROVIDER s, maakunta from sp_df")
+    print(f"{con.sql('select count(*) from sp').fetchone()[0]:,} SPs mapped to a maakunta (kanta.sp"
           f"{f', pct_maakunta >= {args.sp_min_pct:g}' if args.sp_min_pct else ''})")
 
     # events per (person, SP), then per (person, maakunta), dropping events whose SP has no maakunta

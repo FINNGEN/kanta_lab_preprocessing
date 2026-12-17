@@ -13,10 +13,9 @@ The SP's region: among its rows whose organisation has a maakunta
 regional rows are at least --region-min of its rows with an organisation (pct_regional), so a nationwide private
 chain with a few stray municipal rows has none.
 
-Used by the QC portal (kanta.qc_portal: the same Labels), so the names agree everywhere.
-
-Input: the engine output parquet. Writes --out/kanta_sp_names.tsv, one row per SP with at least one row with an
-organisation (the others are named "SP …<tail>"):
+Used by the QC portal (kanta.qc_portal) and scripts/analysis/regions/region_people.py, which count the organisations
+over their input (org_counts) and feed them to Labels, so the names agree everywhere. Labels.table() gives one row per SP
+with at least one row with an organisation (the others are named "SP …<tail>"):
   SERVICE_PROVIDER    the pseudonym
   name                the name (organisation or region), without the tail
   label               the name as the reports print it: at most 28 characters, then " …" and the pseudonym's last 6
@@ -26,11 +25,7 @@ organisation (the others are named "SP …<tail>"):
   maakunta            the SP's region (empty when it has none); pct_maakunta and pct_regional as above
   top_maakunta        the top maakunta among its regional rows, also when under --region-min
   n_org_rows          the SP's rows with an organisation
-The file holds pseudonyms and row counts: it stays on the data side (not for publishing).
-
-Usage (the pipeline's sp_names step)
------
-  python -m kanta.report.sp_names [--input <engine_output>.parquet] [--out DIR]
+The table holds pseudonyms and row counts: it stays on the data side (not for publishing).
 """
 import re
 from pathlib import Path
@@ -44,7 +39,6 @@ ORG_CODE = re.compile(r"^1\.2\.246\.(?:537\.)?10\.(\d+)\.")
 SP_COLS = ("SERVICE_PROVIDER", "SERVICE_PROVIDER_ID")
 ORG_COLS = ("CODING_SYSTEM_MAP", "CODING_SYSTEM_ORG")
 MK_COLS = ("CODING_SYSTEM_MAAKUNTA",)
-OUT_NAME = "kanta_sp_names.tsv"
 COLUMNS = ["SERVICE_PROVIDER", "name", "label", "named_after", "top_org", "top_org_pct", "top_org_regional",
            "maakunta", "pct_maakunta", "pct_regional", "top_maakunta", "n_org_rows"]
 
@@ -126,7 +120,7 @@ class Labels:
     """SP -> name (see the module docstring). Fed with (k_sp, org, n[, mk]) counts through add_orgs (the whole input's
     first, then a per-OMOP table only fills gaps).
     self.region: SP -> (top maakunta, pct_maakunta, pct_regional) as fractions; REGION_MIN: the regional share under
-    which the SP has no region (region_people.py reads the result, kanta_sp_names.tsv)."""
+    which the SP has no region."""
     REGION_MIN = 0.05
 
     def __init__(self, org_map=ORG_MAP):
@@ -189,7 +183,7 @@ class Labels:
         return reg[0] if reg and reg[2] >= self.REGION_MIN else None
 
     def table(self):
-        """One row per SP with an organisation: the kanta_sp_names.tsv columns, largest SPs first."""
+        """One row per SP with an organisation (COLUMNS, see the module docstring), largest SPs first."""
         rows = []
         for sp in self.org:
             name, after = self.named(sp)
@@ -203,12 +197,3 @@ class Labels:
         t = pd.DataFrame(rows, columns=COLUMNS)
         return t.sort_values(["n_org_rows", "SERVICE_PROVIDER"], ascending=[False, True], na_position="last")
 
-
-def write_tsv(df, path):
-    """Plain TSV, empty for missing, written atomically."""
-    tmp = Path(str(path) + ".part")
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write("\t".join(df.columns) + "\n")
-        for row in df.itertuples(index=False):
-            f.write("\t".join("" if v is None or (not isinstance(v, str) and pd.isna(v)) else str(v) for v in row) + "\n")
-    tmp.replace(path)

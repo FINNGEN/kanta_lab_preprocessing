@@ -135,13 +135,3 @@ Privacy: totals of fewer than `--min-people` people are written as `BELOW_THRESH
 are left out of the lists. `--drop-below-threshold` (used by the WDL) also leaves out the appended spellings under the
 threshold, as `_unit_lookup.tsv` does; the mapping rows stay, their spellings being in the repo. Shares are not
 secondary-suppressed: the output is for review, not for publishing.
-
-## sp_names
-
-The Service Provider rule itself is `kanta.sp` (`Labels`): change it there only; the QC portal and
-`scripts/analysis/regions/region_people.py` use the same rule (the portal imports it, region_people reads this table).
-
-**`kanta.report.sp_names`**: names each SP the way the QC reports do (the QC portal imports `kanta.sp.Labels`, so the names agree everywhere). An SP is named after its top coding-system organisation (`CODING_SYSTEM_MAP`). If that organisation has no maakunta of its own (a private company such as Fimlab, a lab serving several regions such as NordLab) and the SP has a region, the SP is named after the region instead (e.g. `Pirkanmaa`). The region is the top maakunta among the regional rows, which must be at least `--region-min` (5%) of the SP's rows with an organisation. The script writes `kanta_sp_names.tsv`, one row per SP with an organisation: `name`, `label` (the name as the reports print it, plus the pseudonym's last 6 characters), `named_after` (organisation / region / oid), `top_org` and its share, `maakunta`, `pct_maakunta`, `pct_regional`, and `n_org_rows`. The file holds pseudonyms and row counts, so it stays on the data side. It is one group-by over the engine output, and `wdl/engine.wdl` runs it (task `sp_names`, output `service_provider_names`). To use the pipeline's table in the reports instead of counting again, pass `sp_qc.py --sp-names kanta_sp_names.tsv` (and the same to `qc_portal.py`).
-```
-python -m kanta.report.sp_names [--input <engine_output>.parquet] [--out DIR]
-```
