@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from kanta import config
-from kanta.refs.lock import format_settings
+from kanta.refs.lock import INTERNAL_SOURCE, format_settings
 
 USER_AGENT = "kanta-lab-preprocessing/refs"
 
@@ -150,6 +150,10 @@ def diff_municipality(old: bytes, new: bytes):
     return keyed_diff(_tsv(old), _tsv(new), ["MunicipalityCode"])
 
 
+def diff_unit_mapping(old: bytes, new: bytes):
+    return keyed_diff(_tsv(old), _tsv(new), ["OLD_UNIT"])
+
+
 def diff_org_codes(old: bytes, new: bytes):
     """Organisation codes added or removed, and changes in name, maakunta, how...; what the engine would name
     differently. The committed file may not exist yet (old empty)."""
@@ -232,6 +236,9 @@ class Source:
     extra: Callable | None = None
     # a table built from other reference files, not downloaded: rebuilt whenever one of them is fetched
     built_from: tuple = ()
+    # a table edited in this repo, not fetched (unit_mapping): in the lock only to be frozen, and checked against it
+    # only while frozen; `fetch NAME --hotfix REASON` records an edit made in a freeze
+    internal: bool = False
 
 
 def _url(entry, opts):
@@ -274,6 +281,11 @@ SOURCES = {
         "municipality_to_region", "municipality -> maakunta / hyvinvointialue (Statistics Finland, 2024 classification)",
         None, diff_municipality, "Statistics Finland municipality classification 2024 (updated by hand)",
         then="org_codes.tsv.gz was rebuilt from it: run the golden tests, then commit both files and the lock"),
+    "unit_mapping": Source(
+        "unit_mapping", "unit spelling -> clean unit, edited by hand (reviewed on a dry run: kanta.report.unit_review)",
+        lambda e, o: config.UNIT_MAP_FILE.read_bytes(), diff_unit_mapping, INTERNAL_SOURCE, internal=True,
+        then="the injection learns from the cleaned units: a new dry run and injection, then commit the file and "
+             "the lock"),
     "org_codes": Source(
         "org_codes", "organisation code -> name and maakunta, built from sote and the municipality tables (no download)",
         lambda e, o: __import__("kanta.refs.orgs", fromlist=["x"]).build(), diff_org_codes,
@@ -281,17 +293,20 @@ SOURCES = {
         then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
 }
 
-# Release freezes (python -m kanta.refs freeze; the lock's frozen_from column). The chain freezes in this order: a new
-# THL list renames tests, which the injection results are keyed by, and the harmonisation table is built on the
-# injected units. The coding tables (the organisation codes and what they are built from) stay out of it: they float,
-# and are frozen only on demand (e.g. to keep the QC portal stable), all four on one date.
-CHAIN = ("thl", "injection", "harmonisation")
+# Release freezes (python -m kanta.refs freeze; the lock's frozen_from column). The chain freezes step by step, in this
+# order: the test names and cleaned units the injection learns from (THL's list names the national tests,
+# unit_mapping cleans the units), then the injection results, keyed by test name, then the harmonisation table, built
+# on the injected units. The files of a step freeze together. The coding tables (the organisation codes and what they
+# are built from) stay out of the chain, all four on one date.
+CHAIN = (("thl", "unit_mapping"), ("injection",), ("harmonisation",))
 CODING = ("sote", "municipality_history", "municipality_to_region", "org_codes")
+CHAIN_NAMES = tuple(n for step in CHAIN for n in step)
+STEP = {n: i for i, step in enumerate(CHAIN) for n in step}  # name -> its step of the chain
 
 
 def freeze_unit(name: str) -> str:
-    """What `freeze` takes for a reference file: its own name for a step of the chain, else "coding"."""
-    return name if name in CHAIN else "coding"
+    """What `freeze` takes for a reference file: its own name for a file of the chain, else "coding"."""
+    return name if name in STEP else "coding"
 
 
 # where each file lives, relative to the kanta package (the lock's path column)
@@ -303,4 +318,5 @@ PATHS = {
     "municipality_history": config.MUNICIPALITY_HISTORY_FILE,
     "municipality_to_region": config.MUNICIPALITY_TO_REGION_FILE,
     "org_codes": config.ORG_CODES_FILE,
+    "unit_mapping": config.UNIT_MAP_FILE,
 }

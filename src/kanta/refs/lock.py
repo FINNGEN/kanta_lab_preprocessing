@@ -7,17 +7,25 @@ settings they were made with (from the injection repo's data/injection_metadata.
     name  path  source  sha256  fetched  frozen_from  commit  settings  note
 
 `path` is relative to the kanta package. The engine and the learners only read the committed files: verify() checks
-them against the lock, so a run can't use a file nobody fetched on purpose.
+them against the lock, so a run can't use a file nobody fetched on purpose. A table edited in this repo (source
+"internal": unit_mapping) is in the lock only to be frozen, and checked against it only while frozen.
 """
 
 import csv
 import hashlib
+from datetime import date
 from pathlib import Path
 
 from kanta import config
 
 FIELDS = ["name", "path", "source", "sha256", "fetched", "frozen_from", "commit", "settings", "note"]
 PACKAGE_DIR = Path(config.__file__).parent
+INTERNAL_SOURCE = "internal"  # the source of a table edited in this repo
+
+
+def is_frozen(entry: dict, today: str | None = None) -> bool:
+    """Whether a lock row is frozen today (or on `today`): its frozen_from is the first frozen day."""
+    return bool(entry["frozen_from"]) and (today or date.today().isoformat()) >= entry["frozen_from"]
 
 
 def sha256(path: Path) -> str:
@@ -71,6 +79,8 @@ def problems(names=None, lock: dict | None = None) -> list[str]:
         if name not in lock:
             out.append(f"{name}: not in the refs lock {config.REFS_LOCK_FILE.name}")
             continue
+        if lock[name]["source"] == INTERNAL_SOURCE and not is_frozen(lock[name]):
+            continue  # edited here: pinned only while frozen
         path = file_of(lock[name])
         if not path.is_file():
             out.append(f"{name}: {path} is missing")

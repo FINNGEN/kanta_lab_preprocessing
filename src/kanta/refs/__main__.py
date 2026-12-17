@@ -12,16 +12,19 @@ checked against the refs lock (src/kanta/refs/refs.lock.tsv).
                                               download, show the changes, write the file and update the lock. After
                                               the file's freeze date it refuses, unless --hotfix REASON: a fix for this
                                               release, recorded in the lock's note (the freeze date stays)
-  python -m kanta.refs freeze STEP DATE [--next-release]
-                                              set the freeze date (YYYY-MM-DD, the first day fetch refuses to
-                                              change the files: today freezes at once) of thl, injection, harmonisation or coding
+  python -m kanta.refs freeze NAME DATE [--next-release]
+                                              set the freeze date (YYYY-MM-DD, the first day fetch refuses to change
+                                              the files: today freezes at once) of a file of the chain or of coding
 
-Freezes. thl -> injection -> harmonisation is a chain: a new THL list renames tests, which the injection results are
-keyed by, and the harmonisation table is built on the injected units. Freezing a step also freezes the steps before it
-(those with no date or a later one); a step can't move past a step after it (move that one first), and --next-release
-moves the step and every step after it to DATE, for the next release. The coding tables (sote, municipality_history,
-municipality_to_region, org_codes) are outside the chain: they have no freeze unless one is set (`freeze coding DATE`,
-e.g. to keep the QC portal stable), one date for all four. A later date lifts a freeze; nothing clears one.
+Freezes. The chain freezes step by step: (thl, unit_mapping) -> injection -> harmonisation. The injection learns under
+THL's test names from the units unit_mapping cleans, its results are keyed by test name, and the harmonisation table is
+built on the injected units. The files of a step freeze together (`freeze thl` also freezes unit_mapping). Freezing a
+step also freezes the steps before it (those with no date or a later one); a step can't move past a step after it
+(move that one first), and --next-release moves the step and every step after it to DATE, for the next release. The
+coding tables (sote, municipality_history, municipality_to_region, org_codes) are outside the chain, one date for all
+four (`freeze coding DATE`). A later date lifts a freeze; nothing clears one. unit_mapping is edited here, not fetched:
+it enters the lock when first frozen, freeze records its sha256, verify checks it only while frozen, and
+`fetch unit_mapping --hotfix REASON` records an edit made in a freeze.
 
 For the files on GitHub (injection, harmonisation) check and fetch also resolve the branch to its commit, and for the
 injection results read the settings they were made with (the injection repo's data/injection_metadata.json at that
@@ -43,7 +46,8 @@ from pathlib import Path
 
 from kanta import config
 from kanta.refs import lock as L
-from kanta.refs.sources import CHAIN, CODING, PATHS, SOURCES, freeze_unit
+from kanta.refs.lock import is_frozen
+from kanta.refs.sources import CHAIN, CHAIN_NAMES, CODING, PATHS, SOURCES, STEP, freeze_unit
 
 
 def _date(text):
@@ -53,33 +57,37 @@ def _date(text):
         raise argparse.ArgumentTypeError(f"not a date (YYYY-MM-DD): {text}") from None
 
 
-def is_frozen(entry, today=None) -> bool:
-    return bool(entry["frozen_from"]) and (today or date.today().isoformat()) >= entry["frozen_from"]
+CHAIN_TEXT = " -> ".join("(" + ", ".join(step) + ")" if len(step) > 1 else step[0] for step in CHAIN)
 
 
 def freeze_problems(lock) -> list[str]:
-    """Freeze dates `freeze` wouldn't write: a step of the chain frozen later than (or without) a step after it, the
-    coding tables on different dates."""
+    """Freeze dates `freeze` wouldn't write: a file of the chain frozen later than (or without) a file of a later
+    step, the files of a step or the coding tables on different dates. A table edited here with no lock row counts as
+    not frozen."""
     out = []
-    steps = [n for n in CHAIN if n in lock]
-    for i, a in enumerate(steps):
-        for b in steps[i + 1:]:
-            da, db = lock[a]["frozen_from"], lock[b]["frozen_from"]
-            if db and (not da or da > db):
-                out.append(f"{a} (freeze {da or 'none'}) freezes after {b} ({db}): the chain "
-                           f"{' -> '.join(CHAIN)} freezes in order (python -m kanta.refs freeze {a} DATE)")
-    dates = sorted({lock[n]["frozen_from"] or "none" for n in CODING if n in lock})
-    if len(dates) > 1:
-        out.append(f"the coding tables have different freeze dates ({', '.join(dates)}): one date for all four "
-                   f"(python -m kanta.refs freeze coding DATE)")
+    when = lambda n: lock[n]["frozen_from"] if n in lock else ""  # noqa: E731
+    names = [n for n in CHAIN_NAMES if n in lock or SOURCES[n].internal]
+    for a in names:
+        for b in names:
+            da, db = when(a), when(b)
+            if STEP[a] < STEP[b] and db and (not da or da > db):
+                out.append(f"{a} (freeze {da or 'none'}) freezes after {b} ({db}): the chain {CHAIN_TEXT} freezes in "
+                           f"order (python -m kanta.refs freeze {a} DATE)")
+    for group, what in [*((step, f"the files of step {', '.join(step)}") for step in CHAIN if len(step) > 1),
+                        (CODING, "the coding tables")]:
+        dates = sorted({when(n) or "none" for n in group if n in lock or SOURCES[n].internal})
+        if len(dates) > 1:
+            out.append(f"{what} have different freeze dates ({', '.join(dates)}): one date for all "
+                       f"(python -m kanta.refs freeze {freeze_unit(group[0])} DATE)")
     return out
 
 
 def stale_steps(lock) -> list[str]:
-    """Steps of the chain fetched before the step before them: they may be built on its old version."""
-    steps = [n for n in CHAIN if n in lock]
+    """Fetched files of the chain fetched before the one before them: they may be built on its old version (the
+    tables edited here have no fetch date to compare)."""
+    names = [n for n in CHAIN_NAMES if n in lock and not SOURCES[n].internal]
     return [f"{b} may be stale: {a} was fetched on {lock[a]['fetched']}, after {b} ({lock[b]['fetched'] or '?'})"
-            for a, b in zip(steps, steps[1:]) if lock[a]["fetched"] > lock[b]["fetched"]]
+            for a, b in zip(names, names[1:]) if lock[a]["fetched"] > lock[b]["fetched"]]
 
 
 def _freeze_text(entry, today):
@@ -109,7 +117,9 @@ def cmd_status(args, lock):
               + (f"\n{'':24} settings {e['settings']}" if e["settings"] else "")
               + (f"\n{'':24} note {e['note']}" if e["note"] else ""))
     print("\nfreezes (fetch refuses from the date on):")
-    print("  chain   " + " -> ".join(f"{n} {_freeze_text(lock[n], today)}" for n in CHAIN if n in lock))
+    steps = [[n for n in step if n in lock] for step in CHAIN]
+    print("  chain   " + " -> ".join(f"{', '.join(step)} {_freeze_text(lock[step[0]], today)}"
+                                    for step in steps if step))
     coding = [n for n in CODING if n in lock]
     if coding:
         print(f"  coding  {_freeze_text(lock[coding[0]], today)} ({', '.join(coding)})")
@@ -140,31 +150,41 @@ def cmd_verify(args, lock):
 
 def cmd_freeze(args, lock):
     """Set the freeze date of a step of the chain (and of the steps before it with no date or a later one), or of the
-    coding tables."""
+    coding tables. A table edited here enters the lock when first frozen, with the sha256 of the file as it is."""
     when = args.date
+    for n in CHAIN_NAMES + CODING:  # the tables edited here, not in the lock yet
+        if SOURCES[n].internal and n not in lock:
+            lock[n] = _entry(n, lock) | {"source": L.INTERNAL_SOURCE}
     if args.step == "coding":
         names = [n for n in CODING if n in lock]
     else:
-        i = CHAIN.index(args.step)
-        after = [n for n in CHAIN[i + 1:] if n in lock]
+        i = STEP[args.step]
+        later = lambda: [n for n in CHAIN_NAMES if STEP[n] > i and n in lock]  # noqa: E731
+        same = [n for n in CHAIN[i] if n in lock]
         if args.next_release:
-            names = [args.step, *after]
+            names = same + later()
         else:
-            ahead = [n for n in after if lock[n]["frozen_from"] and lock[n]["frozen_from"] < when]
+            ahead = [n for n in later() if lock[n]["frozen_from"] and lock[n]["frozen_from"] < when]
             if ahead:
                 dated = ", ".join(f"{n} ({lock[n]['frozen_from']})" for n in ahead)
-                raise SystemExit(f"{args.step} can't freeze after {dated}: the chain {' -> '.join(CHAIN)} freezes in "
-                                 f"order. Move the later steps first, or pass --next-release to move {args.step} "
-                                 f"and every step after it to {when}.")
-            names = [args.step]
-        names += [n for n in CHAIN[:i] if n in lock and (not lock[n]["frozen_from"] or lock[n]["frozen_from"] > when)]
+                raise SystemExit(f"{args.step} can't freeze after {dated}: the chain {CHAIN_TEXT} freezes in order. "
+                                 f"Move the later steps first, or pass --next-release to move {args.step} and every "
+                                 f"step after it to {when}.")
+            names = same
+        names += [n for n in CHAIN_NAMES if STEP[n] < i and n in lock
+                  and (not lock[n]["frozen_from"] or lock[n]["frozen_from"] > when)]
     moved = [n for n in names if lock[n]["frozen_from"] != when]
+    for n in list(lock):  # a table edited here that this freeze leaves unfrozen stays out of the lock
+        if lock[n]["source"] == L.INTERNAL_SOURCE and not lock[n]["frozen_from"] and n not in moved:
+            del lock[n]
     if not moved:
         print(f"{args.step}: already frozen from {when}; nothing to change")
         return 0
     for n in moved:
         print(f"{n}: frozen_from {lock[n]['frozen_from'] or 'none'} -> {when}")
         lock[n]["frozen_from"] = when
+        if SOURCES[n].internal:  # frozen as it is now
+            lock[n]["sha256"] = L.sha256(L.file_of(lock[n]))
     L.write_lock(lock)
     print(f"Updated {config.REFS_LOCK_FILE.name}. Next: commit it on its own (data: refs freeze {args.step} {when}).")
     return 0
@@ -199,7 +219,7 @@ def _show(name, old: bytes, new: bytes, show_rows: int):
 
 def cmd_check(args, lock):
     changed = errors = 0
-    for name in args.names or [n for n in lock if SOURCES[n].get is not None]:
+    for name in args.names or [n for n in lock if SOURCES[n].get is not None and not SOURCES[n].internal]:
         e = _entry(name, lock)
         print(f"== {name}: {SOURCES[name].describe}")
         try:
@@ -328,7 +348,8 @@ def main(argv=None):
         p.add_argument("--url", help="download from this URL instead of the lock's source")
         p.add_argument("--show", type=int, default=40, help="changed rows to print (default 40)")
     z = sub.add_parser("freeze", help="set the freeze date of a step of the chain or of the coding tables")
-    z.add_argument("step", choices=[*CHAIN, "coding"])
+    z.add_argument("step", metavar="NAME", choices=[*CHAIN_NAMES, "coding"],
+                   help=f"a file of the chain {CHAIN_TEXT} (its step freezes), or coding")
     z.add_argument("date", type=_date, help="YYYY-MM-DD: the first day fetch refuses (today: at once)")
     z.add_argument("--next-release", action="store_true",
                    help="a step of the chain: also move every step after it to DATE (a new release)")

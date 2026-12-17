@@ -26,9 +26,11 @@ python -m kanta.refs verify
 If fetch refuses because the file is frozen (from its freeze date on), stop: an update in a freeze is a release decision
 made by the user, never by default: a fix for this release (`fetch <name> --hotfix REASON`, in their words), or the
 next release (`python -m kanta.refs freeze <step> DATE --next-release`, then fetch). Freezes go in order
-`thl` -> `injection` -> `harmonisation`; the coding tables (`sote`, the municipality tables, `org_codes`) freeze
-together as `coding`. After a fetch of `thl` or `injection`, report the steps `status` says may be stale: they may
-need redoing (a new THL list renames tests, which the injection results are keyed by).
+(`thl`, `unit_mapping`) -> `injection` -> `harmonisation`; the coding tables (`sote`, the municipality tables,
+`org_codes`) freeze together as `coding`. `unit_mapping.txt` is edited here, not fetched: when `verify` fails on it, it
+was edited in a freeze, and recording the edit (`fetch unit_mapping --hotfix REASON`) is the user's decision too.
+After a fetch of `thl` or `injection`, report the steps `status` says may be stale: they may need redoing (a new THL
+list renames tests, which the injection results are keyed by).
 
 **The organisation codes.** `org_codes.tsv.gz` (`src/kanta/engine/data/`, the engine's coding system -> organisation
 and maakunta) is built from `sote` and the municipality tables by `kanta.refs.orgs`, never downloaded and never edited:

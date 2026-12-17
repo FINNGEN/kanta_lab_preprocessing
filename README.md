@@ -362,9 +362,11 @@ below all start from its tidied parquet.
    (from the `learn` task) with `/update-ref` (new, changed and undecided pairs, one at a time), which writes
    [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv). The coding systems need nothing: their
    organisations come from THL's register ([`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz)), which
-   changes only with `/refs-update sote`. **Step 1 ends by freezing THL's lab list and the coding tables**
-   (`python -m kanta.refs freeze thl <date>`, `freeze coding <date>`): the injection learns under this run's test
-   names.
+   changes only with `/refs-update sote`. **Step 1 ends by freezing THL's lab list with the unit mapping, and the
+   coding tables** (`python -m kanta.refs freeze thl <date>`, which freezes `unit_mapping.txt` too, and `freeze coding
+   <date>`): the injection learns under this run's test names from its cleaned units. The unit regexes and the other
+   text rules in `config.py` (`UNIT_REPLACEMENTS`, the test-name and free-text rules) are code, not frozen: leave them
+   alone after step 1 too.
 2. **Dry run with the new injection** (`/refs-update injection`) and the reference limits of step 1. Its `summaries`
    outputs go to the OMOP mapping (`summaryReference` carries the mean reference limits per test × unit, the ones
    filled from `ref_text_limits.tsv` included)
@@ -385,7 +387,7 @@ below all start from its tidied parquet.
 flowchart TD
   run1["1. Dry run"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
   uval -->|rules changed:<br/>rerun| run1
-  uval -->|cleaned units;<br/>freeze thl, coding| inj["Unit injection<br/>kanta_lab_injection"]
+  uval -->|cleaned units;<br/>freeze thl + unit mapping,<br/>coding| inj["Unit injection<br/>kanta_lab_injection"]
   run1 -->|reference limits| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   data -->|reference limits<br/>plugged in| run2
   inj -->|refs fetch injection| run2["2. Dry run"]
@@ -414,30 +416,34 @@ The external files are pinned in [`src/kanta/refs/refs.lock.tsv`](/src/kanta/ref
 (for the GitHub files also the commit, and for the injection results the settings they were made with), sha256, fetch
 date, freeze date and a note. The engine never downloads: a run stops when a file doesn't match the lock, and
 `python -m kanta.refs` is the only way to change one (`/refs-update` walks through it). Every fetch or freeze is a
-data commit of its own: the file (if any) and the lock.
+data commit of its own: the file (if any) and the lock. One table edited here is in the lock too, so it can be
+frozen: `unit_mapping.txt` (source `internal`), pinned only while frozen.
 
 | Command | What it does |
 |---|---|
 | `python -m kanta.refs status` | each file against the lock; the freezes and the steps that may be stale |
 | `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream; never writes |
 | `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and the municipality tables also rebuild `org_codes.tsv.gz`) |
-| `python -m kanta.refs freeze STEP DATE [--next-release]` | sets a freeze date |
+| `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
 | `python -m kanta.refs verify` | exit 1 when a file doesn't match the lock or the freeze dates are out of order (CI) |
 
 **Freezes.** A freeze date is the first day `fetch` refuses to change a file (a freeze dated today holds at once), so a
 release can't pick up an upstream change by accident. The files freeze in two units:
-- **The chain** `thl` → `injection` → `harmonisation`, frozen in that order: a new THL list renames tests, the
-  injection results are keyed by test name, and the harmonisation table is built on the injected units. Freezing a
-  step also freezes the steps before it (`freeze harmonisation D` sets `thl` and `injection` to D, unless they are
-  frozen earlier). A step can't move past a step after it; `--next-release` moves the step and every step after it.
+- **The chain** (`thl`, `unit_mapping`) → `injection` → `harmonisation`, frozen in that order: the injection learns
+  under THL's test names from the units `unit_mapping.txt` cleans, its results are keyed by test name, and the
+  harmonisation table is built on the injected units. The files of a step freeze together (`freeze thl` also freezes
+  `unit_mapping`). Freezing a step also freezes the steps before it (`freeze harmonisation D` sets the others to D,
+  unless they are frozen earlier). A step can't move past a step after it; `--next-release` moves the step and every
+  step after it.
 - **The coding tables** (`sote`, `municipality_history`, `municipality_to_region`, `org_codes`) only name
   organisations and maakunnat (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`), so they aren't tied to the chain:
   `freeze coding D` freezes all four together (it also keeps the QC portal stable).
 
 The release steps above say when each is frozen.
 
-**After a freeze** `fetch` refuses. A fix this release can't do without: `fetch NAME --hotfix "REASON"`, which keeps
-the freeze date and records the reason in the lock's `note`. A postponed release: a later date lifts a freeze
+**After a freeze** `fetch` refuses, and `verify` (CI) fails on an edit of a frozen `unit_mapping.txt`. A fix this
+release can't do without: `fetch NAME --hotfix "REASON"`, which keeps the freeze date and records the reason in the
+lock's `note` (for `unit_mapping`, it records the edited file). A postponed release: a later date lifts a freeze
 (`freeze STEP LATER_DATE`, the later steps first); nothing clears one. The next release: `freeze STEP DATE
 --next-release`, then fetch. `status` warns when a step was fetched before the step before it (e.g. `thl` hotfixed
 after `injection` was made): the later step may need redoing.
@@ -451,7 +457,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 | `injection_results.tsv` | external: [kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection) (chain, step 2) | made upstream from a dry run's output; `kanta.refs fetch injection` (`/refs-update`) | primary unit injection: per test name, the unit to give a value with none, from the value distributions of the units seen for that test |
 | `harmonisationTable.tsv` | external: [kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public) (chain, step 3) | made upstream from the summaries; `kanta.refs fetch harmonisation` (`/refs-update`) | test name × unit → OMOP concept, harmonised unit and conversion; its `UNIT` where it differs from `MEASUREMENT_UNIT` is the secondary injection (e.g. b-hkr `osuus` → `ratio`) |
 | `org_codes.tsv.gz`, built from `refs/data/`: `sote.txt.gz`, `municipality_history.tsv`, `municipality_to_region.tsv` | external: THL's sote organisation register and Statistics Finland's municipality classifications (coding) | `kanta.refs fetch sote` / `municipality_history` (`/refs-update`); `municipality_to_region` by hand, recorded with `fetch --from-file`. Any fetch rebuilds `org_codes` (`kanta.refs.orgs`; `fetch org_codes` after a change to its rules) | organisation code → name and maakunta (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`); the engine reads only `org_codes`, the other three are its inputs |
-| `unit_mapping.txt` | internal | by hand, reviewed on a dry run with `kanta.report.unit_review` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
+| `unit_mapping.txt` | internal (chain, step 1) | by hand, reviewed on a dry run with `kanta.report.unit_review`; frozen with `freeze thl` / `unit_mapping` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
 | `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |
 | `pos_text_mapping.tsv` | internal | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg` | (OMOP concept, or `*` for any test; free text) → positive or negative (`extracted::IS_POS`) |
 | `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → `/learn-update` | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |

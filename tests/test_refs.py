@@ -175,10 +175,14 @@ def test_fetch_records_commit_and_settings(monkeypatch, tmp_path):
 # --- release freezes: the chain thl -> injection -> harmonisation, and the coding tables ----------------------------
 
 def freeze_lock(monkeypatch, tmp_path, **dates):
-    """A lock in tmp_path with a row for every source (no files), freeze dates as given; returns the lock module."""
+    """A lock in tmp_path with a row for every fetched source (no files), freeze dates as given; a table edited here
+    (unit_mapping) gets a row only when given a date, as in the real lock. Returns the lock module."""
     L = lock_mod()
     rows = {n: dict.fromkeys(L.FIELDS, "") | {"name": n, "path": f"{n}.tsv", "frozen_from": dates.get(n, "")}
-            for n in sources.SOURCES}
+            for n, src in sources.SOURCES.items() if not src.internal or n in dates}
+    for n in rows:
+        if sources.SOURCES[n].internal:  # the real table (only read)
+            rows[n] |= {"source": L.INTERNAL_SOURCE, "path": refs_cli._entry(n, {})["path"]}
     lock_file = tmp_path / "refs.lock.tsv"
     L.write_lock(rows, lock_file)
     monkeypatch.setattr(config, "REFS_LOCK_FILE", lock_file)
@@ -189,43 +193,78 @@ def freezes(L):
     return {n: e["frozen_from"] for n, e in L.read_lock().items()}
 
 
+def chain(L):
+    got = freezes(L)
+    return [got.get(n, "") for n in sources.CHAIN_NAMES]  # thl, unit_mapping, injection, harmonisation
+
+
 def test_every_source_is_in_the_chain_or_the_coding_tables():
-    assert set(sources.CHAIN) | set(sources.CODING) == set(sources.SOURCES)
-    assert not set(sources.CHAIN) & set(sources.CODING)
+    assert set(sources.CHAIN_NAMES) | set(sources.CODING) == set(sources.SOURCES)
+    assert not set(sources.CHAIN_NAMES) & set(sources.CODING)
 
 
 def test_freezing_a_step_freezes_the_steps_before_it(monkeypatch, tmp_path):
     L = freeze_lock(monkeypatch, tmp_path)
     assert refs_cli.main(["freeze", "injection", "2027-01-10"]) == 0
-    got = freezes(L)
-    assert got["thl"] == got["injection"] == "2027-01-10" and got["harmonisation"] == ""
-    assert not any(got[n] for n in sources.CODING)  # the coding tables float
+    assert chain(L) == ["2027-01-10", "2027-01-10", "2027-01-10", ""]  # thl and unit_mapping: the step before
+    assert not any(freezes(L)[n] for n in sources.CODING)  # the coding tables float
     assert refs_cli.main(["freeze", "harmonisation", "2027-01-20"]) == 0
-    assert refs_cli.main(["freeze", "thl", "2027-01-05"]) == 0  # earlier: only thl moves
-    assert [freezes(L)[n] for n in sources.CHAIN] == ["2027-01-05", "2027-01-10", "2027-01-20"]
+    assert refs_cli.main(["freeze", "unit_mapping", "2027-01-05"]) == 0  # earlier: only its step moves
+    assert chain(L) == ["2027-01-05", "2027-01-05", "2027-01-10", "2027-01-20"]
     assert refs_cli.main(["freeze", "harmonisation", "2027-01-01"]) == 0  # pulls the earlier steps down with it
-    assert [freezes(L)[n] for n in sources.CHAIN] == ["2027-01-01"] * 3
+    assert chain(L) == ["2027-01-01"] * 4
     assert refs_cli.freeze_problems(L.read_lock()) == []
 
 
 def test_a_step_cant_move_past_a_later_one(monkeypatch, tmp_path):
-    L = freeze_lock(monkeypatch, tmp_path, thl="2027-01-05", injection="2027-01-10", harmonisation="2027-01-20")
+    L = freeze_lock(monkeypatch, tmp_path, thl="2027-01-05", unit_mapping="2027-01-05", injection="2027-01-10",
+                    harmonisation="2027-01-20")
     with pytest.raises(SystemExit, match="can't freeze after injection"):
         refs_cli.main(["freeze", "thl", "2027-01-15"])
-    assert freezes(L)["thl"] == "2027-01-05"
+    assert chain(L)[:2] == ["2027-01-05"] * 2
     # --next-release moves the step and every step after it
     assert refs_cli.main(["freeze", "thl", "2027-03-01", "--next-release"]) == 0
-    assert [freezes(L)[n] for n in sources.CHAIN] == ["2027-03-01"] * 3
+    assert chain(L) == ["2027-03-01"] * 4
     # a later step can move later on its own (lifting its freeze)
     assert refs_cli.main(["freeze", "harmonisation", "2027-04-01"]) == 0
-    assert [freezes(L)[n] for n in sources.CHAIN] == ["2027-03-01", "2027-03-01", "2027-04-01"]
+    assert chain(L) == ["2027-03-01"] * 3 + ["2027-04-01"]
 
 
 def test_the_coding_tables_freeze_together_and_alone(monkeypatch, tmp_path):
     L = freeze_lock(monkeypatch, tmp_path)
     assert refs_cli.main(["freeze", "coding", "2027-02-01"]) == 0
     got = freezes(L)
-    assert {got[n] for n in sources.CODING} == {"2027-02-01"} and not any(got[n] for n in sources.CHAIN)
+    assert {got[n] for n in sources.CODING} == {"2027-02-01"} and not any(chain(L))
+    assert "unit_mapping" not in got  # a table edited here enters the lock only when frozen
+
+
+def test_unit_mapping_is_pinned_only_while_frozen(monkeypatch, tmp_path):
+    """unit_mapping is edited here: freeze records its sha256; an edit in a freeze fails verify until recorded with
+    fetch --hotfix; before its freeze date it isn't checked."""
+    L = freeze_lock(monkeypatch, tmp_path)
+    table = tmp_path / "unit_mapping.txt"
+    table.write_text("OLD_UNIT\tMEASUREMENT_UNIT\tSOURCE\tNOTES\nmmol\tmmol/l\tmanual\t\n")
+    monkeypatch.setattr(config, "UNIT_MAP_FILE", table)
+    monkeypatch.setitem(sources.PATHS, "unit_mapping", table)
+    monkeypatch.setattr(L, "PACKAGE_DIR", tmp_path)
+    assert refs_cli.main(["freeze", "unit_mapping", "2026-01-01"]) == 0  # in the past: frozen now
+    row = L.read_lock()["unit_mapping"]
+    assert row["source"] == L.INTERNAL_SOURCE and row["sha256"] == L.sha256(table)
+    assert freezes(L)["thl"] == "2026-01-01"  # the same step
+    assert L.problems(["unit_mapping"]) == []
+    table.write_text(table.read_text() + "umol\tumol/l\tmanual\t\n")
+    assert L.problems(["unit_mapping"])  # an edit in a freeze
+    with pytest.raises(SystemExit, match="frozen since 2026-01-01"):
+        refs_cli.main(["fetch", "unit_mapping", "--show", "0"])
+    assert refs_cli.main(["fetch", "unit_mapping", "--hotfix", "umol typo", "--show", "0"]) == 0
+    row = L.read_lock()["unit_mapping"]
+    assert row["sha256"] == L.sha256(table) and row["note"].endswith(": umol typo")
+    assert L.problems(["unit_mapping"]) == []
+    # lifted (a later date): edits are free again
+    for step in ("harmonisation", "injection", "unit_mapping"):
+        assert refs_cli.main(["freeze", step, "2099-01-01"]) == 0
+    table.write_text(table.read_text() + "x\tNA\tmanual\t\n")
+    assert L.problems(["unit_mapping"]) == []
 
 
 def test_freeze_refuses_a_bad_date(monkeypatch, tmp_path):
@@ -235,11 +274,13 @@ def test_freeze_refuses_a_bad_date(monkeypatch, tmp_path):
 
 
 def test_freeze_problems_of_a_hand_edited_lock(monkeypatch, tmp_path):
-    L = freeze_lock(monkeypatch, tmp_path, injection="2027-01-10", harmonisation="2027-01-05", sote="2027-01-01")
+    L = freeze_lock(monkeypatch, tmp_path, injection="2027-01-10", harmonisation="2027-01-05", sote="2027-01-01",
+                    unit_mapping="2027-01-01")
     got = refs_cli.freeze_problems(L.read_lock())
     assert any(p.startswith("thl (freeze none) freezes after injection") for p in got)
     assert any(p.startswith("injection (freeze 2027-01-10) freezes after harmonisation") for p in got)
     assert any("coding tables have different freeze dates" for p in got)
+    assert any("files of step thl, unit_mapping have different freeze dates" for p in got)
     assert refs_cli.main(["verify"]) == 1
 
 
