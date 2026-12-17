@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-import shlex, os, argparse, subprocess
+import shlex, os, argparse, subprocess, sys
 from pathlib import Path
 
 path = Path(__file__).parent.absolute()
@@ -51,8 +51,14 @@ if __name__ == "__main__":
         if refs("verify") == 1:
             raise SystemExit("The reference tables don't match the refs lock (above): not built")
         if refs("check", "--strict", "--show", "10", "injection", "harmonisation") == 1:
-            raise SystemExit("Upstream has newer reference tables (above): update them with /refs-update first, "
-                             "or build with the current ones with --skip-refs-check. Not built")
+            print("Upstream has newer reference tables (above): update them with /refs-update first, or build with "
+                  "the current ones.")
+            try:
+                answer = input("Build anyway with the current ones? [y/N] ") if sys.stdin.isatty() else ""
+            except EOFError:
+                answer = ""
+            if answer.strip().lower() not in ("y", "yes"):
+                raise SystemExit("Not built (--skip-refs-check builds without asking)")
 
     # Build Command
     build_cmd = f"docker build -t {full_image_tag} -f {os.path.join(path, 'Dockerfile')} {path.parent} {args.args}"

@@ -5,14 +5,14 @@ problem, so no table leaves unchecked. Prints only counts of table rows and test
 
   1. no people count (any n_subjects* column of any table) of --min-subjects or fewer
   2. summaryReference: each published side's n_records_<side> and n_subjects_<side> match a recount from the run
-  3. back-calculation: for summaryOutcomes, and for each side of summaryReference on its own, the people with a record
-     of a test x unit that is not in a published category (summaryTest minus the published rows) are 0 or more than
-     --min-subjects, for every test x unit with a published category
-  4. every test x unit of summaryOutcomes and summaryReference is in summaryTest
+  3. back-calculation: for summaryOutcomes and summaryPosNeg, and for each side of summaryReference on its own, the
+     people with a record of a test x unit that is not in a published category (summaryTest minus the published rows)
+     are 0 or more than --min-subjects, for every test x unit with a published category
+  4. every test x unit of summaryOutcomes, summaryPosNeg and summaryReference is in summaryTest
   5. with --old: the published summaryReference vs the new one (rows, sides, rows in only one; a report, not a check)
 
-The run is read once into a slim table (test, unit, bin, hashed person, outcome, has a low / high limit) in an
-on-disk database in --out-cache, deleted at the end. --test checks the _test tables on the same people as
+The run is read once into a slim table (test, unit, bin, hashed person, outcome, pos/neg reading, has a low / high
+limit) in an on-disk database in --out-cache, deleted at the end. --test checks the _test tables on the same people as
 summaries --test (FINNGENID hashing to 0 in --test-every).
 
 Usage
@@ -20,17 +20,39 @@ Usage
   python -m kanta.report.summaries_check [--input RUN.parquet] [--summaries DIR] [--old summaryReference.tsv] [--test]
 """
 import argparse
+import csv
 import os
 import time
 from pathlib import Path
 
 import duckdb
+import pandas as pd
 
 from kanta import config
 from kanta.runs import RAM_GB, latest_engine_output
 
-TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'Reference')
+TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'PosNeg', 'Reference')
 SIDES = ('low', 'high')
+
+
+def posneg_lookup(path=None):
+    """summaryPosNeg's pos/neg reading, the same on every test: free text -> "0" / "1", from the reviewed pos/neg table
+    (config.POS_TEXT_MAP_FILE). The any-test entries ("*", as the engine uses them), plus every test-specific text whose
+    decisions agree on every OMOP_ID it has one for (an entry with a 0/1 value, or marked DECIDED; undecided entries
+    without a value don't count). A text with an any-test entry keeps it; one with disagreeing decisions (or that all
+    say NA, e.g. "+/-") is left out. Returns (lookup with columns pn_text, pn_val; counts for the log)."""
+    omop, text, val = "harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT", "extracted::IS_POS"
+    t = pd.read_csv(path or config.POS_TEXT_MAP_FILE, sep="\t", usecols=[omop, text, val, "DECIDED"], dtype=str,
+                    keep_default_na=False, quoting=csv.QUOTE_NONE)
+    any_test = t[(t[omop] == config.POS_TEXT_ANY_TEST) & t[val].isin(["0", "1"])].drop_duplicates(text)
+    spec = t[(t[omop] != config.POS_TEXT_ANY_TEST) & (t[val].isin(["0", "1"]) | (t["DECIDED"] == "1"))]
+    votes = spec.groupby(text)[val].agg(lambda v: "/".join(sorted(set(v))))
+    agreed = votes[votes.isin(["0", "1"]) & ~votes.index.isin(any_test[text])]
+    lookup = pd.DataFrame({"pn_text": [*any_test[text], *agreed.index], "pn_val": [*any_test[val], *agreed]})
+    counts = {"texts_any_test": len(any_test), "texts_test_specific_agreed": len(agreed),
+              "texts_test_specific_disagree": int(votes.str.contains("/").sum()),
+              "texts_test_specific_all_na": int((votes == "NA").sum())}
+    return lookup, counts
 
 
 def check(input_file, summaries_dir, out_cache, min_subjects=5, adult_age=18, test=False, test_every=30, old=None,
@@ -89,16 +111,26 @@ def _check(con, input_file, summaries_dir, sfx, m, adult_age, test_every, old, l
            f"when 'f' then 'Female' end")
     low = num(pick('REFERENCE_RANGE_LOWER_VALUE', 'REFERENCE_RANGE_LOW_VALUE'))
     high = num(pick('REFERENCE_RANGE_UPPER_VALUE', 'REFERENCE_RANGE_HIGH_VALUE'))
+    # summaryPosNeg's reading: pos/neg from posneg_lookup() first (also next to a number), else with no number "<x" / ">x"
+    con.register('pn_df', posneg_lookup()[0])
+    con.sql("create table pn_lookup as select * from pn_df")
+    otext = txt(pick('extracted::TEST_OUTCOME_TEXT', 'TEST_OUTCOME_TEXT_EXTRACTED'))
+    no_value = f"{num(pick('MEASUREMENT_VALUE', 'MEASUREMENT_VALUE_CLEANED'))} is null"
+    posneg = (f"case when pn_val = '1' then 'POS' when pn_val = '0' then 'NEG' "
+              f"when {no_value} and {otext} like '<%' then 'BELOW' when {no_value} and {otext} like '>%' then 'ABOVE' end")
     where = f"{txt(F)} is not null" + (f" and hash({F}) % {test_every} = 0" if sfx else "")
     con.sql(f"""create table r as
         select coalesce(trim(cast({T} as varchar)), '') t, coalesce({txt(U)}, '') u,
                (case when {age} < {adult_age} then 'Minor' when {age} >= {adult_age} then 'Adult' end) || '-' || {sex} b,
-               hash({txt(F)}) f, {txt(pick('TEST_OUTCOME'))} outcome, {low} is not null has_low, {high} is not null has_high
-        from read_parquet('{input_file}') where {where}""")
+               hash({txt(F)}) f, {txt(pick('TEST_OUTCOME'))} outcome, {posneg} posneg,
+               {low} is not null has_low, {high} is not null has_high
+        from read_parquet('{input_file}') left join pn_lookup on cast({pick('MEASUREMENT_FREE_TEXT')} as varchar) = pn_text
+        where {where}""")
     log(f"   ({con.sql('select count(*) from r').fetchone()[0]:,} rows of the run read)")
     key = lambda cat: (f"coalesce(TEST_NAME, '') t, coalesce(MEASUREMENT_UNIT, '') u, {cat} c")  # noqa: E731
     con.sql(f"create table ref as select {key('DEMOGRAPHICS_BIN')}, * from {rd(tables['Reference'])}")
     con.sql(f"create table outc as select {key('TEST_OUTCOME')}, * from {rd(tables['Outcomes'])}")
+    con.sql(f"create table pn as select {key('POS_NEG')}, * from {rd(tables['PosNeg'])}")
     con.sql(f"create table tst as select coalesce(TEST_NAME, '') t, coalesce(MEASUREMENT_UNIT, '') u from {rd(tables['Test'])}")
 
     # 2. summaryReference counts against a recount (two-stage: bin x person, then bin)
@@ -116,7 +148,7 @@ def _check(con, input_file, summaries_dir, sfx, m, adult_age, test_every, old, l
 
     # 3. back-calculation against summaryTest: people in records outside the published categories, per test x unit
     log(f"3. test x unit groups whose records outside the published rows are 1-{m} people")
-    sets = [("summaryOutcomes", "outc", "true", "outcome")] + \
+    sets = [("summaryOutcomes", "outc", "true", "outcome"), ("summaryPosNeg", "pn", "true", "posneg")] + \
            [(f"summaryReference {side}", "ref", f"n_subjects_{side} is not null", f"case when has_{side} then b end")
             for side in SIDES]
     for label, table, published, cat in sets:
@@ -133,7 +165,7 @@ def _check(con, input_file, summaries_dir, sfx, m, adult_age, test_every, old, l
 
     # 4. every published pair is in summaryTest
     log("4. test x unit groups not in summaryTest")
-    for label, table in (("summaryOutcomes", "outc"), ("summaryReference", "ref")):
+    for label, table in (("summaryOutcomes", "outc"), ("summaryPosNeg", "pn"), ("summaryReference", "ref")):
         report(label, con.sql(f"select count(*) from (select distinct t, u from {table}) anti join tst using (t, u)").fetchone()[0])
 
     # 5. old vs new summaryReference (table rows and sides; a report)

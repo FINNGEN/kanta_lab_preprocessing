@@ -1,7 +1,8 @@
-"""summaryReference (python -m kanta.report.summaries): per side (low, high) of a test x unit x bin, the median limit over
+"""python -m kanta.report.summaries. summaryReference: per side (low, high) of a test x unit x bin, the median limit over
 the side's records with the side's records and people, published only when more than --min-subjects people have that
 limit and it is on at least --min-limit-share of the bin's records; each side masked against summaryTest on its own.
-Privacy traps: sides of 3 and 4 people, and leftovers of 2 and 3 people, must never show."""
+summaryPosNeg: POS / NEG / BELOW / ABOVE readings of the free text, the same on every test, masked like summaryOutcomes.
+Privacy traps: sides and categories of 2-4 people, and leftovers of 2 and 3 people, must never show."""
 import os
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ import sys
 
 import pandas as pd
 
+from kanta import config
 from kanta.refs import lock
 from kanta.report import summaries_check
 
@@ -59,20 +61,19 @@ COLS = ["REFERENCE_RANGE_LOW_MEDIAN", "n_records_low", "n_subjects_low",
         "REFERENCE_RANGE_HIGH_MEDIAN", "n_records_high", "n_subjects_high"]
 
 
-def test_reference_medians(tmp_path):
-    rows, start = [], 0
-    for g in GROUPS:
-        rows += people(*g[:6], start, *g[6:])
-        start += g[2]
-    df = pd.DataFrame(rows)
-    for c, v in {"cleaned-post-inj::MEASUREMENT_UNIT": "u", "cleaned-pre-inj::MEASUREMENT_UNIT": "u",
-                 "IS_UNIT_EXTRACTED": "0", "MEASUREMENT_VALUE": "5", "IS_VALUE_EXTRACTED": "0", "QC_PASS": "1"}.items():
-        df[c] = v
+def run_summaries(tmp_path, df):
+    """Write df (with the other input columns filled in) as an engine run, with its log, and run the summaries on it."""
+    for c, v in {"cleaned-post-inj::MEASUREMENT_UNIT": "u", "cleaned-pre-inj::MEASUREMENT_UNIT": "u", "SEX": "female",
+                 "EVENT_AGE": "50", "REFERENCE_RANGE_LOWER_VALUE": "NA", "REFERENCE_RANGE_UPPER_VALUE": "NA",
+                 "TEST_OUTCOME": "N", "IS_UNIT_EXTRACTED": "0", "IS_VALUE_EXTRACTED": "0", "QC_PASS": "1"}.items():
+        if c not in df:
+            df[c] = v
     df.to_parquet(tmp_path / "run.parquet", index=False)
-    # the engine's log next to its output, naming the injection results it used (as kanta.engine logs them)
+    # the engine's log next to its output, naming the injection results and the tables it used (as kanta.engine logs them)
     sha = lock.read_lock()["injection"]["sha256"]
-    (tmp_path / "run.log").write_text(f"... Reference injection: pinned snapshot engine/data/injection_results.tsv, "
-                                      f"sha256 {sha[:12]} (no download; ...)\n")
+    (tmp_path / "run.log").write_text(
+        f"... INFO - META table  engine/data/pos_text_mapping.tsv sha256 {lock.sha256(config.POS_TEXT_MAP_FILE)}\n"
+        f"... Reference injection: pinned snapshot engine/data/injection_results.tsv, sha256 {sha[:12]} (no download; ...)\n")
 
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "KANTA_DATA_ROOT": str(tmp_path)}
     r = subprocess.run([sys.executable, "-m", "kanta.report.summaries", "--input", str(tmp_path / "run.parquet"),
@@ -81,6 +82,17 @@ def test_reference_medians(tmp_path):
                        capture_output=True, text=True, env=env, cwd=tmp_path, timeout=120)
     assert r.returncode == 0, r.stderr[-2000:]
     assert "Privacy check: OK, no problems" in r.stdout, r.stdout[-3000:]
+
+
+def test_reference_medians(tmp_path):
+    rows, start = [], 0
+    for g in GROUPS:
+        rows += people(*g[:6], start, *g[6:])
+        start += g[2]
+    df = pd.DataFrame(rows)
+    for c, v in {"MEASUREMENT_VALUE": "5", "MEASUREMENT_FREE_TEXT": "NA", "extracted::TEST_OUTCOME_TEXT": "NA"}.items():
+        df[c] = v
+    run_summaries(tmp_path, df)
 
     out = pd.read_csv(tmp_path / "out" / "summaryReference.tsv", sep="\t", dtype=str, keep_default_na=False)
     assert list(out.columns) == ["TEST_NAME", "MEASUREMENT_UNIT", "DEMOGRAPHICS_BIN", *COLS]
@@ -118,3 +130,53 @@ def test_reference_medians(tmp_path):
     for t in ("Reference", "Outcomes"):
         shutil.copy(tmp_path / "cache" / f"summary{t}_unmasked.tsv", bad / f"summary{t}.tsv")
     assert summaries_check.check(tmp_path / "run.parquet", bad, tmp_path / "cache2", threads=2, log=lambda m: None) == 4
+
+
+POSNEG = [  # test, people, MEASUREMENT_VALUE, MEASUREMENT_FREE_TEXT, extracted::TEST_OUTCOME_TEXT
+    ("p-kinds", 20, "NA", "NEGAT", "NA"),     # any-test negative
+    ("p-kinds", 10, "NA", "+", "NA"),         # test-specific, decided positive on every OMOP_ID
+    ("p-kinds", 8, "2", "2+*", "NA"),         # the same, next to a number: still POS
+    ("p-kinds", 9, "NA", "<3", "<3"),         # no number, "<x": BELOW
+    ("p-kinds", 7, "NA", "ALLE 2000", ">2000"),   # ABOVE (whatever the text: the engine's parse decides)
+    ("p-kinds", 12, "NA", "+/-", "NA"),       # decided NA everywhere: not counted
+    ("p-kinds", 15, "5", "NA", "NA"),         # a plain number: not counted
+    ("q-number", 10, "4", "<5", "<5"),        # "<x" next to a number: not counted
+    ("q-number", 10, "NA", "negat", "NA"),
+    ("r-trap", 30, "NA", "NEGAT", "NA"),      # POS of 3 people hidden, its leftover too small: NEG goes too
+    ("r-trap", 3, "NA", "POSIT", "NA"),
+    ("s-trap", 20, "NA", "NEGAT", "NA"),      # ABOVE of 2 hidden: the smaller of NEG / BELOW (NEG) goes too
+    ("s-trap", 25, "NA", "<3", "<3"),
+    ("s-trap", 2, "NA", ">9", ">9"),
+    ("t-undecided", 10, "NA", "+1", "NA"),    # only undecided test-specific entries: not counted
+    ("t-undecided", 10, "NA", "NEGAT", "NA"),
+]
+# (test, POS_NEG): (n_POS_NEG, n_subjects)
+EXPECTED_POSNEG = {
+    ("p-kinds", "NEG"): ("20", "20"), ("p-kinds", "POS"): ("18", "18"), ("p-kinds", "BELOW"): ("9", "9"),
+    ("p-kinds", "ABOVE"): ("7", "7"), ("q-number", "NEG"): ("10", "10"), ("s-trap", "BELOW"): ("25", "25"),
+    ("t-undecided", "NEG"): ("10", "10"),
+}
+
+
+def test_posneg(tmp_path):
+    rows, start = [], 0
+    for test, n, value, text, otext in POSNEG:
+        rows += [{"FINNGENID": f"FG{start + i:05d}", "TEST_NAME_ABBREVIATION": test, "MEASUREMENT_VALUE": value,
+                  "MEASUREMENT_FREE_TEXT": text, "extracted::TEST_OUTCOME_TEXT": otext} for i in range(n)]
+        start += n
+    run_summaries(tmp_path, pd.DataFrame(rows))
+
+    out = pd.read_csv(tmp_path / "out" / "summaryPosNeg.tsv", sep="\t", dtype=str, keep_default_na=False)
+    assert list(out.columns) == ["TEST_NAME", "MEASUREMENT_UNIT", "POS_NEG", "n_POS_NEG", "n_subjects"]
+    assert {(t, c): (n, p) for t, _, c, n, p in out.itertuples(index=False)} == EXPECTED_POSNEG
+
+    settings = (tmp_path / "out" / "upstreamSettings.yaml").read_text()
+    for line in (f"  sha256: \"{lock.sha256(config.POS_TEXT_MAP_FILE)}\"", "summaryPosNeg, summaryReference]"):
+        assert line in settings, (line, settings)
+    assert settings.split("pos_neg_table:")[1].split("\n")[2].strip().startswith("matches_engine_run_log: true")
+
+    # the check fails on the unmasked table: r-trap's NEG and s-trap's NEG leave 3 and 2 people
+    bad = tmp_path / "unmasked"
+    shutil.copytree(tmp_path / "out", bad)
+    shutil.copy(tmp_path / "cache" / "summaryPosNeg_unmasked.tsv", bad / "summaryPosNeg.tsv")
+    assert summaries_check.check(tmp_path / "run.parquet", bad, tmp_path / "cache2", threads=2, log=lambda m: None) == 2

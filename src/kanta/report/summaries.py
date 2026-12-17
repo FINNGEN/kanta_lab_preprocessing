@@ -12,6 +12,14 @@ column). Missing values are written as '' in every table.
                              decile (0.1 .. 0.9), decile_MEASUREMENT_VALUE (smallest value with >= decile of the records
                              at or below it); only test x unit combos with n_subjects // 10 > --min-subjects
   [out] summaryOutcomes      TEST_NAME, MEASUREMENT_UNIT, TEST_OUTCOME, n_TEST_OUTCOME, n_subjects
+  [out] summaryPosNeg        TEST_NAME, MEASUREMENT_UNIT, POS_NEG, n_POS_NEG, n_subjects: results given as a reading, not
+                             a number, the same way on every test (so the OMOP mapping doesn't change it). POS / NEG: the
+                             free text is a positive / negative text of the reviewed pos/neg table, an any-test one or a
+                             test-specific one decided the same on every OMOP_ID (summaries_check.posneg_lookup(); also
+                             next to a number, e.g. "1+" on a urine strip); else, with no number, BELOW / ABOVE: the
+                             engine parsed a "<x" / ">x" from it ("alle" / "yli" included; extracted::TEST_OUTCOME_TEXT).
+                             Other rows are not counted. upstreamSettings.yaml has the table's sha256 and whether the
+                             engine run read the same one.
   [out] summaryReference     TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN (Adult-Male, Adult-Female, Minor-Male,
                              Minor-Female; minor = age < --adult-age), then per side (low, high): REFERENCE_RANGE_<SIDE>_MEDIAN
                              (median over the side's records: the smallest limit with >= half of them at or below it;
@@ -29,14 +37,14 @@ column). Missing values are written as '' in every table.
 
   [cache] value_counts       TEST_NAME x unit x value -> records, for the deciles (row-level detail: not for export)
 
-summaryOutcomes and summaryReference are masked against back-calculation: per test x unit, the records left out of
-the published rows (no outcome / no range or no age-sex, or a category with too few people) can be computed as
-summaryTest's n_records minus the published ones, so they must cover nobody or more than --min-subjects people. Where
-they don't, the smallest published category is dropped too, until they do (secondary suppression). summaryReference
-is checked once per side (summaryTest minus the published low sides, then minus the published high sides): a side
-that is dropped loses its median and its counts together, and a bin left with neither side is dropped. Counts are
-never blanked on their own. The two source tables are not masked: their leftover only says how records were
-processed (unit or value source), nothing about the people.
+summaryOutcomes, summaryPosNeg and summaryReference are masked against back-calculation: per test x unit, the records
+left out of the published rows (no outcome / no reading / no range or no age-sex, or a category with too few people)
+can be computed as summaryTest's n_records minus the published ones, so they must cover nobody or more than
+--min-subjects people. Where they don't, the smallest published category is dropped too, until they do (secondary
+suppression). summaryReference is checked once per side (summaryTest minus the published low sides, then minus the
+published high sides): a side that is dropped loses its median and its counts together, and a bin left with neither
+side is dropped. Counts are never blanked on their own. The two source tables are not masked: their leftover only
+says how records were processed (unit or value source), nothing about the people.
 
 At the end, kanta.report.summaries_check checks the tables again from the run, with its own code (people counts,
 summaryReference counts, back-calculation against summaryTest per table and side); the run fails when it finds a
@@ -53,10 +61,10 @@ Usage
 --input defaults to the most recent engine run in $KANTA_DATA_ROOT/engine (latest date in the folder name;
 KANTA_DATA_ROOT: see kanta.config).
 """
-import argparse, json, os, re, time
+import argparse, itertools, json, os, re, time
 from pathlib import Path
 import duckdb
-from kanta import config
+from kanta import config, log_utils
 from kanta.refs import lock as refs_lock
 from kanta.report import summaries_check
 from kanta.runs import RAM_GB, latest_engine_output, run_file
@@ -69,11 +77,13 @@ COLUMNS = {
     'unit_extracted': ('IS_UNIT_EXTRACTED', 'IS_UNIT_EXTRACTED'),
     'v': ('MEASUREMENT_VALUE', 'MEASUREMENT_VALUE_CLEANED'), 'v_extracted': ('IS_VALUE_EXTRACTED', 'IS_VALUE_EXTRACTED'),
     'qc_pass': ('QC_PASS', 'QC_PASS'), 'outcome': ('TEST_OUTCOME', 'TEST_OUTCOME'),
+    'free_text': ('MEASUREMENT_FREE_TEXT', 'MEASUREMENT_FREE_TEXT'),
+    'outcome_text': ('extracted::TEST_OUTCOME_TEXT', 'TEST_OUTCOME_TEXT_EXTRACTED'),
     'sex': ('SEX', 'SEX'), 'age': ('EVENT_AGE', 'EVENT_AGE'),
     'ref_low': ('REFERENCE_RANGE_LOWER_VALUE', 'REFERENCE_RANGE_LOW_VALUE'),
     'ref_high': ('REFERENCE_RANGE_UPPER_VALUE', 'REFERENCE_RANGE_HIGH_VALUE'),
 }
-TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'Reference')
+TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'PosNeg', 'Reference')
 ENGINE_DIR = config.ENGINE_RUNS_DIR
 
 
@@ -119,7 +129,8 @@ log(f"summary tables -> {args.out}; row-level files -> {args.out_cache}")
 sfx = '_test' if args.test else ''
 F = {name: args.out / f"summary{name}{sfx}.tsv" for name in TABLES}
 VC = args.out_cache / f"value_counts{sfx}.parquet"
-RAW = {name: args.out_cache / f"summary{name}_unmasked{sfx}.tsv" for name in ('Outcomes', 'Reference')}  # not for export
+# the masked tables before masking: not for export
+RAW = {name: args.out_cache / f"summary{name}_unmasked{sfx}.tsv" for name in ('Outcomes', 'PosNeg', 'Reference')}
 TSV = "format csv, delimiter '\t', header true, nullstr ''"
 
 
@@ -170,16 +181,27 @@ unit_source = f"""case when {unit} is null then null
                        else 'Source' end"""
 value_source = f"""case when {v} is null then null when try_cast({s('qc_pass')} as tinyint) = 0 then 'QCOut'
                         when {flag('v_extracted')} then 'Extracted' else 'Source' end"""
+# a reading instead of a number: pos/neg from the free text first (also next to a number), then "<x" / ">x". The pos/neg
+# lookup is the same on every test (summaries_check.posneg_lookup), joined on the free text for summaryPosNeg only
+pn_lookup, pn_counts = summaries_check.posneg_lookup()
+con.register('pn_df', pn_lookup)
+con.sql("create temp table pn_lookup as select * from pn_df")
+log("pos/neg lookup texts: " + ", ".join(f"{k} {n:,}" for k, n in pn_counts.items()))
+src_pn = f"(select * from {src} r left join pn_lookup on cast(r.{col('free_text')} as varchar) = pn_text)"
+pos_neg = f"""case pn_val when '1' then 'POS' when '0' then 'NEG' else
+                  case when {v} is null and starts_with({s('outcome_text')}, '<') then 'BELOW'
+                       when {v} is null and starts_with({s('outcome_text')}, '>') then 'ABOVE' end end"""
 sex = f"case lower({s('sex')}) when 'male' then 'Male' when 'm' then 'Male' when 'female' then 'Female' when 'f' then 'Female' end"
 demo = f"(case when {num('age')} < {args.adult_age} then 'Minor' when {num('age')} >= {args.adult_age} then 'Adult' end) || '-' || {sex}"
 
 
-def counts(keys, where='true', n_name='n_records'):
-    """n_records and n_subjects per `keys` ({output name: expression}), people counted as key x person -> key."""
+def counts(keys, where='true', n_name='n_records', source=None):
+    """n_records and n_subjects per `keys` ({output name: expression}), people counted as key x person -> key; from
+    `source` (default: the input)."""
     names = ', '.join(keys)
     return f"""
     with tf as (select {', '.join(f'{e} as {k}' for k, e in keys.items())}, {person} f, count(*) n
-                from {src} where {s('f')} is not null and ({where}) group by all)
+                from {source or src} where {s('f')} is not null and ({where}) group by all)
     select {names}, sum(n)::bigint {n_name}, count(*)::bigint n_subjects
     from tf group by all having count(*) > {args.min_subjects} order by {names}"""
 
@@ -190,6 +212,7 @@ build(F['Test'], deps, counts(TU), TSV)
 build(F['UnitSource'], deps, counts(TU | {'unit_source': unit_source}, f"{unit} is not null"), TSV)
 build(F['ValuesSource'], deps, counts(TU | {'value_source': value_source}, f"{v} is not null"), TSV)
 build(RAW['Outcomes'], deps, counts(TU | {'TEST_OUTCOME': s('outcome')}, f"{s('outcome')} is not null", 'n_TEST_OUTCOME'), TSV)
+build(RAW['PosNeg'], deps, counts(TU | {'POS_NEG': pos_neg}, f"{pos_neg} is not null", 'n_POS_NEG', src_pn), TSV)
 
 # --- Reference ranges, per side (low, high) of each test x unit x bin. A side is published only when more than
 # --min-subjects people have that limit and it is on at least --min-limit-share of the bin's records with a limit (a
@@ -234,17 +257,17 @@ build(RAW['Reference'], [*deps, REF_VC], f"""
     order by TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN""", TSV, header='REFERENCE_RANGE_LOW_MEDIAN')
 
 
-def suppress(label, pub_sql, row_cat):
+def suppress(label, pub_sql, row_cat, source=None):
     """Secondary suppression of one set of published categories. pub_sql gives them as (t, u, c, s people, n records);
     rows (all of the input's) put each record in a category with row_cat (null: in none). Per test x unit with any
     published category, the people in the records not published (row_cat null, or a category not in the set) must be 0
     or > --min-subjects; otherwise the published category with the fewest people (then records, then name) is dropped
     and the check repeated. Leaves the surviving categories in temp table pub_<label>; returns (groups masked,
-    categories dropped, rounds)."""
+    categories dropped, rounds). `source`: the rows (default: the input)."""
     pub = f"pub_{label}"
     con.sql(f"create or replace temp table {pub} as {pub_sql}")
     rows = f"""select coalesce({test}, '') t, coalesce({unit}, '') u, {row_cat} c, {person} f
-               from {src} where {s('f')} is not null"""
+               from {source or src} where {s('f')} is not null"""
     left = lambda base: f"""
         select t, u, count(*) people from (
             select distinct r.t, r.u, r.f from ({base}) r semi join (select distinct t, u from {pub}) g using (t, u)
@@ -266,7 +289,7 @@ def suppress(label, pub_sql, row_cat):
     return n_flag, dropped, rounds
 
 
-def mask(name, cat_col, sides):
+def mask(name, cat_col, sides, source=None):
     """F[name] from RAW[name] (unmasked) with secondary suppression (suppress()) for each of `sides`: (label, its people
     column, its records column, its columns, row_cat). A side's columns are kept where its category survives, blank
     elsewhere; a row is kept where any side survives. summaryOutcomes has one side (the whole row), summaryReference
@@ -281,7 +304,8 @@ def mask(name, cat_col, sides):
     notes = []
     for label, s_col, n_col, _, row_cat in sides:
         n_flag, dropped, rounds = suppress(label, f"""
-            select {key}, {cat_col} c, {s_col}::bigint s, {n_col}::bigint n from {rd} where {s_col} is not null""", row_cat)
+            select {key}, {cat_col} c, {s_col}::bigint s, {n_col}::bigint n from {rd} where {s_col} is not null""", row_cat,
+            source)
         notes.append(f"{label}: {n_flag:,} test x unit groups masked, {dropped:,} categories dropped in {rounds} round(s)")
     on = lambda l: (f"coalesce(r.TEST_NAME, '') = pub_{l}.t and coalesce(r.MEASUREMENT_UNIT, '') = pub_{l}.u "
                     f"and r.{cat_col} = pub_{l}.c")
@@ -298,6 +322,7 @@ def mask(name, cat_col, sides):
 
 mask('Outcomes', 'TEST_OUTCOME',
      [('outcome', 'n_subjects', 'n_TEST_OUTCOME', ['n_TEST_OUTCOME', 'n_subjects'], s('outcome'))])
+mask('PosNeg', 'POS_NEG', [('posneg', 'n_subjects', 'n_POS_NEG', ['n_POS_NEG', 'n_subjects'], pos_neg)], src_pn)
 mask('Reference', 'DEMOGRAPHICS_BIN',
      [(side, f'n_subjects_{side}', f'n_records_{side}',
        [f'REFERENCE_RANGE_{side.upper()}_MEDIAN', f'n_records_{side}', f'n_subjects_{side}'],
@@ -364,6 +389,27 @@ def injection_in_run(sha):
     return None
 
 
+def table_in_run(path):
+    """True / False: the engine run's log (its META table lines, kanta.log_utils) lists this engine/data table with the
+    same sha256; None when there is no log, or it doesn't list the table."""
+    log_file = run_file(args.input, f"{args.input.stem}.log")
+    if log_file is None:
+        return None
+    name = Path(path).relative_to(Path(config.__file__).parent).as_posix()
+    with open(log_file, errors='replace') as fh:
+        head = ''.join(itertools.islice(fh, 1000))   # the META lines are at the top
+    for key, value in log_utils.parse_header(head):
+        table, _, sha = value.partition(' sha256 ')
+        if key == 'table' and table == name:
+            return sha.strip() == refs_lock.sha256(path)
+    return None
+
+
+pn_sha = refs_lock.sha256(config.POS_TEXT_MAP_FILE)
+pn_match = table_in_run(config.POS_TEXT_MAP_FILE)
+if pn_match is False:
+    print(f"WARNING: {config.POS_TEXT_MAP_FILE.name} (sha256 {pn_sha[:12]}) is not the one the engine run read: "
+          f"summaryPosNeg's pos/neg texts may differ from the run's")
 inj = refs_lock.read_lock().get('injection', {})
 inj_settings = refs_lock.parse_settings(inj.get('settings', ''))
 inj_match = injection_in_run(inj.get('sha256', ''))
@@ -381,8 +427,13 @@ lines = [
     f"reference_adult_age: {yaml_value(args.adult_age)}  # summaryReference: Adult from this age, Minor below",
     "reference_statistic: median  # summaryReference: per side, the median limit over the side's records",
     "reference_rounding: \"2 decimals; below 0.1, 2 significant digits\"  # summaryReference medians",
-    "masked_tables: [summaryOutcomes, summaryReference]  # secondary suppression against back-calculation from summaryTest "
-    "(summaryReference: each side on its own)",
+    "masked_tables: [summaryOutcomes, summaryPosNeg, summaryReference]  # secondary suppression against back-calculation "
+    "from summaryTest (summaryReference: each side on its own)",
+    "pos_neg_table:  # summaryPosNeg: the reviewed pos/neg texts it read (engine/data/pos_text_mapping.tsv)",
+    f"  sha256: {yaml_value(pn_sha)}",
+    f"  matches_engine_run_log: {yaml_value(pn_match)}  # null: no engine log next to the input, or it lists no tables "
+    "(runs before the engine logged them, 2026-12-17)",
+    *(f"  {k}: {n}" for k, n in pn_counts.items()),
     f"n_records_unit_injection_threshold: {yaml_value(inj_settings.get('min_count'))}  # unit injection: no-unit records "
     "a TEST_NAME needs to enter it (kanta_lab_injection --min-count)",
     "injection:  # the unit-injection results the engine used (refs lock, src/kanta/refs/refs.lock.tsv)",

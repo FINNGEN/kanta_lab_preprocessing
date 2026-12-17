@@ -48,7 +48,7 @@ skips a pair for now: it is no decision and no evidence, the write step ignores 
 
 ## 1. The tally
 The input is the path of a `ref_text_tally.tsv` (the skill's argument). Without one, stop and ask for it. It comes
-from the WDL's `learn_tallies` task (release folder `tallies/`) or from the learner run by hand on the data
+from the WDL's `learn` task (release folder `tallies/`) or from the learner run by hand on the data
 VM, each path on its own line:
 ```bash
 OUT=/mnt/disks/data/kanta/tmp/ref_tally
