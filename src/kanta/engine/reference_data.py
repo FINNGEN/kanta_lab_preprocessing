@@ -459,7 +459,7 @@ def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
         for col in ("stripped", "cleaned", "how"):
             lookup[col] = described[col].values
         lookup["unit"] = described["unit"].values
-        lookup = lookup.sort_values("n_records", ascending=False)
+        lookup = lookup.sort_values(["n_records", "unit"], ascending=[False, True])  # ties by name: a stable file
         return lookup.set_index("unit")[["stripped", "cleaned", "how", "n_records", "n_people"]]
 
     lookup = _cached("unit_lookup", compute)

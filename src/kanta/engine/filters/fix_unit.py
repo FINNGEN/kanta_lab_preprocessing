@@ -51,30 +51,15 @@ def describe_units(units: pd.Series) -> pd.DataFrame:
     return pd.DataFrame({"unit": units.values, "stripped": stripped.values, "cleaned": cleaned.values, "how": how})
 
 
-def strip_unit_characters(df: pd.DataFrame) -> pd.DataFrame:
-    """Remove stray characters from MEASUREMENT_UNIT, then lowercase non-NA values."""
-    df["MEASUREMENT_UNIT"] = _strip_unit_chars(df["MEASUREMENT_UNIT"])
-    return df
-
-
-def fix_measurement_unit(df: pd.DataFrame) -> pd.DataFrame:
-    """Fix MEASUREMENT_UNIT: exact-match dictionary lookup, then regex clean-up on the rest."""
-    df["MEASUREMENT_UNIT"] = _apply_unit_fixes(df["MEASUREMENT_UNIT"])[0]
-    return df
-
-
-def apply_unit_lookup(df: pd.DataFrame, lookup: pd.DataFrame) -> pd.DataFrame:
-    """strip_unit_characters + fix_measurement_unit through the run's unit lookup (reference_data.get_unit_lookup():
-    every distinct unit value of the input, processed once): one dictionary lookup per row, the same result. A value
-    missing from the lookup (it cannot happen when the lookup comes from the same input) is processed row by row."""
-    col = "MEASUREMENT_UNIT"
-    in_lookup = df[col].isin(lookup.index)
-    if not in_lookup.all():
-        rest = df.loc[~in_lookup].copy()
-        rest = fix_measurement_unit(strip_unit_characters(rest))
-        df.loc[~in_lookup, col] = rest[col]
-    if in_lookup.any():
-        df.loc[in_lookup, col] = df.loc[in_lookup, col].map(lookup["cleaned"]).astype(df[col].dtype)
+def clean_unit_column(df: pd.DataFrame) -> pd.DataFrame:
+    """MEASUREMENT_UNIT through the unit cleaning (describe_units' "cleaned"), each distinct value once: through the
+    run's unit lookup (reference_data.get_unit_lookup(), built from the same input), else over the chunk's own values
+    (outside an engine run)."""
+    col = df["MEASUREMENT_UNIT"]
+    lookup = reference_data.get_unit_lookup()
+    if lookup is None or not col.isin(lookup.index).all():
+        lookup = describe_units(pd.Series(col.unique())).set_index("unit")
+    df["MEASUREMENT_UNIT"] = col.map(lookup["cleaned"]).astype(col.dtype)
     return df
 
 
@@ -90,12 +75,8 @@ def fix_test_outcome(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def run(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    lookup = reference_data.get_unit_lookup()
     before = df["MEASUREMENT_UNIT"].copy() if verbose else None
-    if lookup is not None:
-        df = df.pipe(apply_unit_lookup, lookup).pipe(fix_test_outcome)
-    else:  # outside an engine run: no lookup, row by row
-        df = df.pipe(strip_unit_characters).pipe(fix_measurement_unit).pipe(fix_test_outcome)
+    df = df.pipe(clean_unit_column).pipe(fix_test_outcome)
     if verbose:
         print(f"[fix_unit] {int((before != df['MEASUREMENT_UNIT']).sum())} units changed (strip + dictionary + regex)")
     return df
