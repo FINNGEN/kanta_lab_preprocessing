@@ -23,6 +23,7 @@ If failing due to OOM in the sort+dedup stage, try increasing the bucket count.
 The GCP VM type appears to matter. N2D is about 2x faster than E2.
 """
 
+import shutil
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -408,4 +409,4 @@ if __name__ == "__main__":
     )
 
     if not args.keep_intermediate_files:
-        output.teardown_dir(tmp_dir)
+        shutil.rmtree(tmp_dir)

@@ -283,38 +283,11 @@ def read_harmonisation_table(path: Path | str) -> tuple[pd.DataFrame, list[str],
     return df[HARMONISATION_COLUMNS].replace("", "NA"), warns, hashlib.sha256(raw).hexdigest()[:12]
 
 
-LEGACY_MAPPING_COLUMNS = {  # the old Usagi mapping table (LABfi.tsv, before harmonisationTable.tsv) -> the new names
-    "TEST_NAME_ABBREVIATION": "TEST_NAME", "MEASUREMENT_UNIT": "MEASUREMENT_UNIT",
-    "harmonization_omop::OMOP_ID": "concept_id", "harmonization_omop::OMOP_NAME": "concept_name",
-    "harmonization_omop::OMOP_QUANTITY": "has_property", "harmonization_omop::MAPPING_STATUS": "mapping_status"}
-
-
-def read_legacy_mapping_table(path: Path | str) -> pd.DataFrame:
-    """The old Usagi mapping table (LABfi.tsv) in the harmonisation table's layout, for scripts looking at a run made
-    before the switch: concept, name, quantity and status per (test, unit); no unit fix (UNIT = MEASUREMENT_UNIT) and
-    no harmonised unit or conversion (they were in other files), so those are "NA"."""
-    df = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
-    df = df[list(LEGACY_MAPPING_COLUMNS)].rename(columns=LEGACY_MAPPING_COLUMNS).replace("", "NA")
-    df["UNIT"] = df["MEASUREMENT_UNIT"]
-    for c in HARMONISATION_COLUMNS:
-        if c not in df:
-            df[c] = "NA"
-    return df[HARMONISATION_COLUMNS]
-
-
 @lru_cache(maxsize=4)
 def load_harmonisation_table(table_file: Path | str | None = None) -> pd.DataFrame:
-    """For scripts: a harmonisationTable.tsv read as the engine reads it, without any network refresh. Default: the
-    engine's local snapshot (config.HARMONISATION_TABLE_FILE), which each engine run refreshes from its branch. An old
-    Usagi mapping table (LABfi.tsv, e.g. data/legacy/) is read too (read_legacy_mapping_table: names and quantities
-    only), for runs made before the switch."""
-    path = Path(table_file or config.HARMONISATION_TABLE_FILE)
-    with open(path) as f:
-        header = f.readline().rstrip("\n").split("\t")
-    if set(LEGACY_MAPPING_COLUMNS) <= set(header):
-        logger.info(f"[reference_data] {path.name}: old Usagi mapping table, read for names and quantities only")
-        return read_legacy_mapping_table(path)
-    return read_harmonisation_table(path)[0]
+    """For scripts: a harmonisationTable.tsv read as the engine reads it. Default: the engine's committed snapshot
+    (config.HARMONISATION_TABLE_FILE, pinned in the refs lock)."""
+    return read_harmonisation_table(Path(table_file or config.HARMONISATION_TABLE_FILE))[0]
 
 
 def concept_conversion_of(t: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -459,7 +432,7 @@ def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
         for col in ("stripped", "cleaned", "how"):
             lookup[col] = described[col].values
         lookup["unit"] = described["unit"].values
-        lookup = lookup.sort_values("n_records", ascending=False)
+        lookup = lookup.sort_values(["n_records", "unit"], ascending=[False, True])  # ties by name: a stable file
         return lookup.set_index("unit")[["stripped", "cleaned", "how", "n_records", "n_people"]]
 
     lookup = _cached("unit_lookup", compute)

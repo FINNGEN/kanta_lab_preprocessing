@@ -42,6 +42,7 @@ Usage
 import argparse, collections, contextlib, csv, gzip, io, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 from kanta import config
+from kanta.sp import OID_ORG_CODE, complete_old_form_code
 
 try:  # parallel gzip decompression if installed (pip install rapidgzip); else the rapidgzip CLI, else gzip
     import rapidgzip
@@ -70,25 +71,10 @@ def read_register(path: Path) -> list[dict]:
         return list(csv.DictReader(fin, delimiter=";"))
 
 
-# --- Y-tunnus of an OID, the same rule as kanta.engine.filters.filter_minimal
-def ytunnus_check_digit(body):
-    """Check digit of a 7-digit Y-tunnus body (weights 7,9,10,5,8,4,2, mod 11); None if no valid one exists."""
-    remainder = sum(int(d) * w for d, w in zip(body, (7, 9, 10, 5, 8, 4, 2))) % 11
-    return None if remainder == 1 else (0 if remainder == 0 else 11 - remainder)
-
-
-def complete_old_form_code(code):
-    """Old-form OIDs embed the 7-digit Y-tunnus body without check digit, leading zero kept: complete it."""
-    if len(code) == 7 and code.startswith("0") and code.isdigit():
-        check = ytunnus_check_digit(code)
-        if check is not None:
-            return (code + str(check)).lstrip("0")
-    return code
-
-
+# --- Y-tunnus of an OID: the engine's rule (kanta.sp)
 def org_code(oid: str):
     """Y-tunnus digits in an OID: 1.2.246.[537.]10.<code>...; used to group an organization's units."""
-    m = re.match(r"1\.2\.246\.(?:537\.)?10\.(\d+)\.", oid + ".")
+    m = OID_ORG_CODE.match(oid)
     return complete_old_form_code(m.group(1)).lstrip("0") if m else None
 
 

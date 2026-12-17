@@ -5,6 +5,7 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
+from kanta.engine.filters import clean_free_text, to_float
 from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
@@ -54,11 +55,7 @@ def extract_measurement(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame
     value_col = "MEASUREMENT_VALUE"
     unit_col = "MEASUREMENT_UNIT"
 
-    text = df[ft_col].astype(str).str.lower().str.strip()
-    for pattern in config.FREE_TEXT_RESULT_STRINGS:
-        text = text.str.replace(rf"^\s*{pattern}\s*", "", regex=True)
-    for pattern, replacement in config.FREE_TEXT_MEASUREMENT_REPLACEMENTS:
-        text = text.str.replace(pattern, replacement, regex=True)
+    text = clean_free_text(df[ft_col].astype(str).str.lower().str.strip())
 
     parts = text.str.extract(_VALUE_TRAILING_RE)
     parts.columns = ["num", "trailing"]
@@ -218,12 +215,7 @@ def harmonise(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     factor = matched["harmonization_omop::CONVERSION_FACTOR"].fillna("NA").astype(str)
     df["harmonization_omop::CONVERSION_FACTOR"] = factor
 
-    # MEASUREMENT_VALUE is Arrow-backed (string[pyarrow]) from the parquet read, so a
-    # non-numeric string like "NA" coerces to a NaN *value* that pyarrow's own validity
-    # bitmap still marks as "not null" -- .notna() on the raw pd.to_numeric() result would
-    # then wrongly report True for every unit-less row. Casting to plain float64 first
-    # switches to standard IEEE NaN semantics, where .notna() correctly excludes it.
-    value = pd.to_numeric(df["MEASUREMENT_VALUE"], errors="coerce").astype("float64")
+    value = to_float(df["MEASUREMENT_VALUE"])  # Arrow-backed: see to_float
     has_conversion = (factor != "NA") & value.notna()
     is_formula = factor.str.contains("X", regex=False)
 

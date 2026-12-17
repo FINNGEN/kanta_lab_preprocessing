@@ -3,6 +3,7 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
+from kanta.engine.filters import clean_free_text, to_float
 from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
@@ -19,11 +20,7 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
 
     df[col] = "NA"
 
-    cleaned = df[ft_col].str.lower()
-    for pattern in config.FREE_TEXT_RESULT_STRINGS:
-        cleaned = cleaned.str.replace(rf"^\s*{pattern}\s*", "", regex=True)
-    for pattern, replacement in config.FREE_TEXT_MEASUREMENT_REPLACEMENTS:
-        cleaned = cleaned.str.replace(pattern, replacement, regex=True)
+    cleaned = clean_free_text(df[ft_col].str.lower())
 
     status_mask = cleaned.str.contains("|".join(config.STATUS_INDICATORS), na=False)
     if not status_mask.any():
@@ -55,11 +52,7 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     parts.loc[has_unit, "unit"] = normalize_unit_candidate(parts.loc[has_unit, "unit"].astype(str)).values
 
     valid_units = reference_data.get_known_units()
-    # parts["value"] stays Arrow-backed (string[pyarrow]) through str.split(expand=True), so
-    # .notna() on the raw pd.to_numeric() result would wrongly admit a non-numeric token that
-    # happens to coerce to a NaN value (pyarrow's validity bitmap still marks it "not null") --
-    # see the same fix/reasoning in harmonization.py's harmonise().
-    is_numeric_value = pd.to_numeric(parts["value"], errors="coerce").astype("float64").notna()
+    is_numeric_value = to_float(parts["value"]).notna()  # parts["value"] stays Arrow-backed: see to_float
     is_valid = (
         parts["comp"].isin(["<", ">"])
         & is_numeric_value
