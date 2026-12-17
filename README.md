@@ -51,7 +51,7 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.sp` | the Service Provider rule: name and region of each SP | |
 | `kanta.intake`, `kanta.engine` | the pipeline (below); `engine/data/` holds the tables the engine reads | `python -m kanta.intake`, `python -m kanta.engine` |
 | `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv`; builds the organisation codes (`org_codes.tsv.gz`) from the register | `python -m kanta.refs status\|check\|fetch` |
-| `kanta.learn` | tables the engine reads, learned from a run (abnormality limits, pos/neg, reference-text limits, coding systems): proposals to review and commit | WDL tasks |
+| `kanta.learn` | tables the engine reads, learned from a run: the abnormality limits, and the tallies the review skills read (pos/neg texts, reference-text limits) | WDL task `learn` |
 | `kanta.report` | counts, summaries, unit-rule review, SP names | WDL tasks |
 | `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks |
 | `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run\|sp\|audit\|site` |
@@ -70,15 +70,17 @@ each other as files.
 | `pytest tests` | golden tests (mock rows through intake and engine, compared with `output_GOLDEN.json` column by column), unit tests, `test_layers` (the dependency rule), `test_structure` (paths, commands, WDL inputs, refs vs lock), `test_privacy_scan` (`published/` and the package's `data/` folders) | CI on every push and PR; before every commit |
 | `pytest <test> --update-goldens` | the only way to write a golden: prints the column diff, rewrites the file, reports the test as skipped | after the diff is approved; commit the golden on its own (`goldens: <reason>`) |
 | `python -m kanta.privacy scan [paths]` | counts under 5 in tables, JSON and pages, reported by position only | before committing anything derived from data |
-| `.githooks/pre-commit` | the privacy scan on the staged versions of files in `published/` and the package's `data/` folders; blocks the commit on a finding | every commit, once turned on per clone: `git config core.hooksPath .githooks` |
+| `.githooks/pre-commit` | on the staged versions: the commit rule below (`check_commits.py --staged`; merge commits skipped), then the privacy scan of files in `published/` and the package's `data/` folders; blocks the commit on a finding | every commit, once turned on per clone: `git config core.hooksPath .githooks` |
 | `.gitattributes` (`*.gz diff=gz`) | `git diff` / `git log -p` show the gzipped tables (`org_codes.tsv.gz`, `sote.txt.gz`) as text | once per clone: `git config diff.gz.textconv zcat` |
-| `scripts/dev/check_commits.py` | goldens and data tables (`src/kanta/**/data/`, the refs lock, `published/`) change only in commits of their own | CI (`commit_rules`) |
+| `scripts/dev/check_commits.py` | goldens and data tables (`src/kanta/**/data/`, the refs lock, `published/`) change only in commits of their own (a new file may come with its code) | CI (`commit_rules`); the pre-commit hook (`--staged`) |
 | `scripts/dev/synthetic/compare_runs.py --expect <fields>` | an engine change against its plan on synthetic data: exit 1 on any other change | every engine change |
 
 Agents read `AGENTS.md` (and a folder's own, e.g. `src/kanta/engine/AGENTS.md`). Claude Code also loads `CLAUDE.md`
-and the shared `.claude/`: skills `/engine-change`, `/learn-update` and `/refs-update`; hooks that run `test_layers`
-after each edit of a Python file and the quick checks before a turn ends; goldens and fetched files protected from
-direct edits. Personal setup goes in `CLAUDE.local.md` and `.claude/settings.local.json` (not in git).
+and the shared `.claude/`: skills `/engine-change`, `/learn-update`, `/refs-update`, `/update-posneg` and
+`/update-ref` (the last two review a tally into their table and commit it on its own); hooks that run `test_layers`
+after each edit of a Python file and the quick checks before a turn ends; goldens, fetched files and `published/`
+protected from direct edits, edits to the engine's tables asked first. Personal setup goes in `CLAUDE.local.md` and
+`.claude/settings.local.json` (not in git).
 
 ### Quick queries
 
