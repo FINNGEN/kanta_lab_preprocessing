@@ -1,9 +1,7 @@
 """Shared machinery of the QC portal's three steps (sp_qc, audit, portal): run folders, the per-OMOP row cache and its
-aggregates (outcomes, LOINC groups, SP organisations), the Service Provider names (kanta.sp), the profiler, lazy
-matplotlib. The privacy gating is kanta.privacy. The three steps import from here and kanta.privacy only, never from
+aggregates (outcomes, LOINC groups, SP organisations), the Service Provider names (kanta.sp), the profiler. The privacy gating is kanta.privacy. The three steps import from here and kanta.privacy only, never from
 each other.
 """
-import csv
 import json
 import os
 import re
@@ -16,43 +14,12 @@ import pandas as pd
 
 from kanta import config
 from kanta import sp as sp_names
+from kanta.engine import reference_data
 from kanta.privacy import SKETCH, _explode
-from kanta.runs import RAM_GB, latest_engine_output, run_file  # noqa: F401  (C.RAM_GB, C.latest_engine_output in the steps)
+from kanta.runs import RAM_GB, latest_engine_output  # noqa: F401  (C.RAM_GB, C.latest_engine_output in the steps)
 
 
-_T_START = time.perf_counter()  # the imports below (duckdb, pandas; matplotlib only when drawing) are timed
-
-
-class _Lazy:
-    """A module (or class) imported on first use: matplotlib takes ~1 s to import, and a --no-pdf job (most of
-    run_qc_all.sh's) draws nothing."""
-
-    def __init__(self, load):
-        self._load, self._obj = load, None
-
-    def __getattr__(self, name):
-        if self._obj is None:
-            self._obj = self._load()
-        return getattr(self._obj, name)
-
-    def __call__(self, *a, **k):
-        if self._obj is None:
-            self._obj = self._load()
-        return self._obj(*a, **k)
-
-
-def _mpl(what):
-    import importlib
-
-    import matplotlib as m
-    m.use("Agg")
-    importlib.import_module("matplotlib.ticker")
-    mod, _, attr = what.partition(":")
-    obj = importlib.import_module(mod)
-    return getattr(obj, attr) if attr else obj
-
-
-plt = _Lazy(lambda: _mpl("matplotlib.pyplot"))
+_T_START = time.perf_counter()  # the imports below (duckdb, pandas) are timed
 
 
 ENGINE_DIR = config.ENGINE_RUNS_DIR
@@ -61,7 +28,7 @@ ENGINE_DIR = config.ENGINE_RUNS_DIR
 ORG_MAP = config.ORG_CODES_FILE
 
 
-# the engine's local snapshot of the harmonisation table (each engine run refreshes it); --harmonisation-table overrides
+# the engine's committed snapshot of the harmonisation table; --harmonisation-table overrides
 HARMONISATION_TABLE = config.HARMONISATION_TABLE_FILE
 
 
@@ -216,8 +183,7 @@ def wq_hist(bins, n, q):
     return bins[o][min(np.searchsorted(cw, q * cw[-1]), len(bins) - 1)]
 
 
-# The naming rule lives in kanta.sp (also a standalone script, run by wdl/engine.wdl), so
-# the reports, the portal and the pipeline name the SPs the same way.
+# The naming rule lives in kanta.sp, so the reports and the portal name the SPs the same way.
 Labels = sp_names.Labels
 
 
@@ -231,8 +197,8 @@ def up_to_date(path, rows_dir):
 
 
 def done_marker(cache, script, omop, sfx=""):
-    """An OMOP's "done" stamp, written when a script finished it (with or without the PDF): --skip-done reads it
-    (or the PDF, from runs before the stamps). In the cache, out of the folders the portal reads."""
+    """An OMOP's "done" stamp, written when a script finished it: --skip-done reads it. In the cache, out of the
+    folders the portal reads."""
     return Path(cache) / "done" / f"{script}_{omop}{sfx}"
 
 
@@ -241,24 +207,9 @@ def mark_done(path):
     path.touch()
 
 
-def resolve_sp_names(args):
-    """--sp-names left unset: the run's own kanta_sp_names.tsv (kanta.report.sp_names, the WDL's sp_names output),
-    next to --input or in its lookups/, so the reports name the Service Providers as the run does. Without one (a run
-    outside the WDL), the names are counted over the input with the same rule, with a warning."""
-    if getattr(args, "sp_names", None) is not None or getattr(args, "input", None) is None:
-        return
-    args.sp_names = run_file(Path(args.input), sp_names.OUT_NAME)
-    if args.sp_names is None:
-        log(f"WARNING Names: no {sp_names.OUT_NAME} next to {args.input} or in its lookups/: counted over the input "
-            f"(same rule; pass --sp-names to use a table)")
-
-
 def load_labels(args, rows):
-    """The SP names: from --sp-names (sp_names.py's kanta_sp_names.tsv, e.g. the pipeline's) when given, else counted over
-    the whole input into the row cache (SP_ORGS); per-OMOP organisations later only fill gaps."""
-    if getattr(args, "sp_names", None):
-        log(f"Names: service providers named from {args.sp_names}")
-        return Labels.from_tsv(args.sp_names, args.org_map)
+    """The SP names, counted over the whole input into the row cache (SP_ORGS); per-OMOP organisations later only fill
+    gaps."""
     labels = Labels(args.org_map)
     if (rows / SP_ORGS).exists():
         labels.add_orgs(pd.read_parquet(rows / SP_ORGS))
@@ -682,35 +633,6 @@ def loc_class(pattern):
 OC_CLASSES = ["H", "L", "N", "A", "other", "NA"]  # TEST_OUTCOME classes (outcome_counts: HH / LL / AA merged in)
 
 
-# the old Usagi mapping table (LABfi.tsv, before harmonisationTable.tsv) -> the harmonisation table's column names
-LEGACY_MAPPING_COLUMNS = {
-    "TEST_NAME_ABBREVIATION": "TEST_NAME", "MEASUREMENT_UNIT": "MEASUREMENT_UNIT",
-    "harmonization_omop::OMOP_ID": "concept_id", "harmonization_omop::OMOP_NAME": "concept_name",
-    "harmonization_omop::OMOP_QUANTITY": "has_property", "harmonization_omop::MAPPING_STATUS": "mapping_status"}
-
-
-_TABLE_COLUMNS = ["TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "concept_id", "concept_name", "has_property",
-                  "mapping_status", "HARMONISED_UNIT", "CONVERSION"]
-
-
-_TABLES = {}
-
-
-def harmonisation_table(table_file=None):
-    """The columns the QC scripts use (_TABLE_COLUMNS, strings, empty -> "NA") of a harmonisationTable.tsv (default:
-    the engine's local snapshot, HARMONISATION_TABLE), or of the old Usagi LABfi.tsv (names and quantities only: no
-    unit fix, harmonised unit or conversion). Plain pandas, no kanta import, so it works under any python3. Raises
-    when the file is missing or has neither layout."""
-    path = Path(table_file or HARMONISATION_TABLE)
-    if path not in _TABLES:
-        t = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
-        if set(LEGACY_MAPPING_COLUMNS) <= set(t.columns):
-            t = t[list(LEGACY_MAPPING_COLUMNS)].rename(columns=LEGACY_MAPPING_COLUMNS)
-            t["UNIT"] = t["MEASUREMENT_UNIT"]
-            t["HARMONISED_UNIT"] = t["CONVERSION"] = ""
-            log(f"Names: {path} is an old Usagi mapping table: names and quantities only")
-        missing = [c for c in _TABLE_COLUMNS if c not in t.columns]
-        if missing:
-            raise ValueError(f"{path}: not a harmonisation table (or old LABfi.tsv): no {missing}")
-        _TABLES[path] = t[_TABLE_COLUMNS].replace("", "NA")
-    return _TABLES[path]
+# The harmonisation table as the engine reads it (default: its committed snapshot, config.HARMONISATION_TABLE_FILE;
+# empty cells as "NA"), cached per table.
+harmonisation_table = reference_data.load_harmonisation_table
