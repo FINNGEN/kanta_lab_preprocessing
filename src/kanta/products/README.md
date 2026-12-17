@@ -14,10 +14,10 @@ Unpacks the Nightingale metabolomics panel, whose results exist only as free tex
 - the 8 risk-score tests (11274–11281): one row per result, with the risk category, risk %, and comparison percentile parsed out
 
 ```
-python -m kanta.products.metabolomics [--input <engine_output>.parquet] [--out DIR] [--test]
+python -m kanta.products.metabolomics [--input <engine_output>.parquet] [--out DIR] [--prefix NAME] [--test]
 ```
 
-Outputs:
+Outputs, each name starting with `<prefix>_` (`--prefix`, default: the input file's name without `.parquet`):
 
 - `nightingale_results_metabolomics.tsv.gz`: one row per extracted biomarker, with the Finnish name, the English name, the value and the unit
 - `nightingale_results_risks.tsv.gz`: one row per risk-score result

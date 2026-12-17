@@ -41,7 +41,7 @@ other source for these values to compare against or clean against, so no
 harmonization happens here.
 
 Usage:
-  python -m kanta.products.metabolomics [--input PATH] [--out PATH] [--chunksize N]
+  python -m kanta.products.metabolomics [--input PATH] [--out PATH] [--prefix NAME] [--chunksize N]
   python -m kanta.products.metabolomics --test   # run against the synthetic rows hardcoded below
 """
 
@@ -474,6 +474,9 @@ def main():
     parser.add_argument("--out", type=Path, default=None,
                          help=f"Output directory (ignored with --test, which prints to screen instead). "
                               f"Default: {DEFAULT_OUT_DIR}")
+    parser.add_argument("--prefix", default=None,
+                         help="Start of the output file names: <prefix>_nightingale_results_*.tsv.gz. "
+                              "Default: the input file's name without .parquet (e.g. finngen_R15_2026_12_17)")
     parser.add_argument("--chunksize", type=int, default=2_000_000, help="Rows per read batch")
     parser.add_argument("--test", action="store_true",
                          help="Run against the synthetic rows hardcoded in this script instead of real data")
@@ -507,8 +510,9 @@ def main():
 
     out_dir = args.out or DEFAULT_OUT_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
-    ngmuut_path = out_dir / "nightingale_results_metabolomics.tsv.gz"
-    risk_path = out_dir / "nightingale_results_risks.tsv.gz"
+    prefix = args.prefix or Path(kanta_input).stem
+    ngmuut_path = out_dir / f"{prefix}_nightingale_results_metabolomics.tsv.gz"
+    risk_path = out_dir / f"{prefix}_nightingale_results_risks.tsv.gz"
     ngmuut.to_csv(ngmuut_path, sep="\t", index=False, compression="gzip")
     risk.to_csv(risk_path, sep="\t", index=False, compression="gzip")
     print(f"-> {ngmuut_path}")

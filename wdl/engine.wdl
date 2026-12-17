@@ -151,18 +151,13 @@ task learn {
 
   command <<<
     set -euxo pipefail
-    # Per-OMOP_ID abnormality limits (engine's abnormality_estimation.table.tsv), estimated from TEST_OUTCOME on
-    # QC_PASS > 0 rows of the release file. DuckDB spills to the working directory.
+    # Abnormality limits per OMOP_ID (engine table).
     python3 -m kanta.learn.abnormality --parquet_file ~{release_parquet}
-    # The tallies the review skills read (nothing here is copied into the engine as is):
-    # - the free texts pos_text_mapping.tsv can map (pos/neg on any test, "+" per test), for /update-posneg
+    # Tally for /update-posneg.
     python3 -m kanta.learn.posneg ~{engine_parquet}
-    # - per test name x reference text: the limits parsed from each text, the value/sex/age checks and their
-    #   people-gated evidence, for /update-ref. Step 1 is one duckdb pass; its cache (row-level, never an output) and
-    #   spill files go to ./tmp on the local disk.
+    # Tally for /update-ref (row-level cache in ./tmp, not an output).
     python3 -m kanta.learn.ref_text_limits --input ~{engine_parquet} --out . --tmp tmp
-    # all three leave the data side (the abnormality table is committed): fail the task on any count under the
-    # privacy threshold
+    # Fail on any count under the privacy threshold.
     python3 -m kanta.privacy scan abnormality_estimation.table.tsv pos_text_tally.tsv ref_text_tally.tsv
   >>>
 
@@ -173,7 +168,7 @@ task learn {
 
   runtime {
     docker: docker
-    cpu: 8
+    cpu: 32
     memory: "32 GB"
     disks: "local-disk ~{ceil(size(release_parquet, 'GB') * 3 + size(engine_parquet, 'GB') * 2) + 20} HDD"
   }
@@ -195,34 +190,22 @@ task report {
     set -euxo pipefail
     name="~{release_name}"
     export MPLCONFIGDIR="$(pwd)/mpl"
-    # Two lanes side by side, each duckdb step with half the cores and 20GB of the 64GB, so they fit together.
+    # Two lanes in parallel, each with half the cores and <= 20GB.
     half=$(( $(nproc) / 2 ))
-    # Lane 1, the longest step: per test name x unit, counts, unit and value sources, value deciles, outcomes, pos/neg
-    # and below/above readings of the free text (summaryPosNeg), median reference limits per side, sex and age
-    # (summaryReference, with the limits filled from text), and upstreamSettings.yaml. Needs the main output
-    # (post-injection unit). Ends with an independent privacy check (kanta.report.summaries_check) and fails when it
-    # finds a problem. Its log goes to summaries.log, printed when it ends.
+    # Lane 1 (background): summary tables, ends with a privacy check.
     python3 -m kanta.report.summaries --input ~{engine_parquet} --run-name "$name" --out . --out-cache cache/summaries \
       --memory-limit 20GB --threads "$half" > summaries.log 2>&1 &
     summaries_pid=$!
 
-    # Lane 2, one step after the other:
-    # - what changed since the earlier run, and why: per OMOP concept (rows, people, values, outcomes, failed QC,
-    #   reference limits), per test x unit its mapping (OMOP, unit, harmonised unit, conversion factor) and the
-    #   reference limits by source. The errors files are passed explicitly (each input is in a folder of its own).
+    # Lane 2 (sequential): release diff, unit review, SP names.
     python3 -m kanta.report.release_diff --old ~{old_parquet} --new ~{engine_parquet} \
-      --new-errors ~{errors_parquet} --old-errors ~{old_errors_parquet} --out release_diff \
+      --new-errors ~{errors_parquet} --old-errors ~{old_errors_parquet} --out release_diff --prefix "$name" \
       --memory-limit 20GB --threads "$half"
-    mv release_diff/release_diff.html "${name}_release_diff.html"
-    # - unit_mapping.txt rule by rule, plus the spellings only the regexes (UNIT_REPLACEMENTS) change: records, people,
-    #   test names, OMOP IDs and share harmonised per rule (each row's unit as sent, source::MEASUREMENT_UNIT, run
-    #   through the unit cleaning). Appended spellings of < 5 people are left out, as in _unit_lookup.tsv.
     python3 -m kanta.report.unit_review --input ~{engine_parquet} --out "${name}_unit_mapping_review.tsv" \
       --tmp cache/unit_review --drop-below-threshold --memory-limit 20GB --threads "$half"
-    # - Service provider -> name (coding-system organisation, or its region for private / multi-region labs), the
-    #   naming the QC reports use (python -m kanta.qc_portal ... --sp-names; region_people reads it too)
     python3 -m kanta.report.sp_names --input ~{engine_parquet} --out . --memory-limit 12GB
 
+    # Wait for lane 1; fail if it failed.
     status=0
     wait "$summaries_pid" || status=$?
     cat summaries.log
@@ -233,7 +216,7 @@ task report {
     Array[File] summaries = ["summaryTest.tsv", "summaryUnitSource.tsv", "summaryValuesSource.tsv",
                              "summaryValues.tsv", "summaryOutcomes.tsv", "summaryPosNeg.tsv",
                              "summaryReference.tsv", "upstreamSettings.yaml"]
-    File release_diff_report = "~{release_name}_release_diff.html"
+    File release_diff_report = "release_diff/~{release_name}_release_diff.html"
     File unit_mapping_review = "~{release_name}_unit_mapping_review.tsv"
     File sp_names = "kanta_sp_names.tsv"
   }
@@ -257,11 +240,9 @@ task products {
 
   command <<<
     set -euxo pipefail
-    name="~{release_name}"
     # Nightingale panel (S-NGMuut) and the 8 disease-risk scores, parsed out of free text.
     # Needs the main output: _RELEASE has no free text. Single-threaded, streams in batches.
-    python3 -m kanta.products.metabolomics --input ~{engine_parquet} --out .
-    for f in nightingale_results_metabolomics.tsv.gz nightingale_results_risks.tsv.gz; do mv "$f" "${name}_${f}"; done
+    python3 -m kanta.products.metabolomics --input ~{engine_parquet} --out . --prefix ~{release_name}
   >>>
 
   output {

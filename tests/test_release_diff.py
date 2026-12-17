@@ -40,7 +40,7 @@ def release_diff(tmp_path, old, new):
                         "--out", str(tmp_path / "out"), "--threads", "2", "--memory-limit", "1GB"],
                        capture_output=True, text=True, env=env, cwd=tmp_path, timeout=180)
     assert r.returncode == 0, r.stderr[-3000:]
-    return json.loads((tmp_path / "out" / "summary.json").read_text()), (tmp_path / "out" / "release_diff.html").read_text()
+    return json.loads((tmp_path / "out" / "summary.json").read_text()), (tmp_path / "out" / f"{new.stem.removesuffix('_RELEASE')}_release_diff.html").read_text()
 
 
 def test_engine_outputs(tmp_path):

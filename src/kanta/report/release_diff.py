@@ -1,6 +1,6 @@
 """Compare two engine runs on the same input: one HTML report (figures embedded) with what changed and why.
 
-  python -m kanta.report.release_diff --old <old>.parquet --new <new>.parquet [--out release_diff]
+  python -m kanta.report.release_diff --old <old>.parquet --new <new>.parquet [--out release_diff] [--prefix NAME]
 
 --old / --new take an engine main output or a _RELEASE parquet (its column names are read through
 config.OUTPUT_COLUMNS); the run's <prefix>_errors.parquet next to it is used when it is there (--old-errors /
@@ -16,7 +16,7 @@ Sections:
                        harmonised unit, conversion factor; and its rows, harmonised values, failed QC (why)
   4. Reference limits  rows by limit source, tests whose limit rows changed, high limits of 0 under a positive low one
 
-Writes to --out: release_diff.html, its figures (*.png, only those with something to show), omop_counts.tsv, pairs.tsv (changed pairs) and summary.json.
+Writes to --out: <prefix>_release_diff.html (prefix: the --new file's name), its figures (*.png, only those with something to show), omop_counts.tsv, pairs.tsv (changed pairs) and summary.json.
 Every table has counts per concept or test, some of few people: the report stays in the secure environment.
 Memory: plain group-bys (people as key x person, then key), which spill to <out>/tmp; no count(distinct).
 """
@@ -72,9 +72,12 @@ def parse_args(argv=None):
     ap.add_argument("--old-errors", type=Path, help="The old run's _errors parquet (default: next to --old)")
     ap.add_argument("--new-errors", type=Path, help="The new run's _errors parquet (default: next to --new)")
     ap.add_argument("--out", type=Path, default=Path("release_diff"), help="Output folder (default: ./release_diff)")
+    ap.add_argument("--prefix", help="HTML name: <prefix>_release_diff.html (default: the --new file's name, "
+                                     "without .parquet and _RELEASE)")
     add_duckdb_args(ap)
     ap.add_argument("--test", action="store_true", help="Only the people whose FINNGENID hashes to 0 mod 30 (quick check)")
     args = ap.parse_args(argv)
+    args.prefix = args.prefix or args.new.stem.removesuffix("_RELEASE")
     if args.old.resolve() == args.new.resolve():
         ap.error(f"--old and --new are the same file: {args.new}")
     for name in ("old_errors", "new_errors"):
@@ -380,10 +383,11 @@ def main(argv=None):
            "<p class=warn>Counts per concept and test, some of few people: keep this report in the secure "
            f"environment.</p><nav>{nav}</nav>"
            + "".join(f'<h2 id="{k}">{html.escape(t)}</h2>{b}' for k, t, b in sections) + "</body></html>")
-    (args.out / "release_diff.html").write_text(doc, encoding="utf-8")
+    page = args.out / f"{args.prefix}_release_diff.html"
+    page.write_text(doc, encoding="utf-8")
     (args.out / "summary.json").write_text(json.dumps(summary, indent=1, default=int), encoding="utf-8")
     shutil.rmtree(tmp, ignore_errors=True)
-    log(f"wrote {args.out / 'release_diff.html'}")
+    log(f"wrote {page}")
 
 
 if __name__ == "__main__":

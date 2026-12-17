@@ -19,12 +19,13 @@ embedded; the WDL's `release_diff` task, against `engine.old_engine_parquet`, wi
    changed, high limits of 0 under a positive low one.
 
 ```
-python -m kanta.report.release_diff --old <old>.parquet --new <new>.parquet [--old-errors F] [--new-errors F] [--out DIR] [--test]
+python -m kanta.report.release_diff --old <old>.parquet --new <new>.parquet [--old-errors F] [--new-errors F] [--out DIR] [--prefix NAME] [--test]
 ```
 
 The errors files default to `<prefix>_errors.parquet` next to each run. Two `_RELEASE` files work too, without the
-mapping and limits sections (the release has no post-injection unit, conversion factor or limit source). Next to the
-HTML: its figures as PNGs, `omop_counts.tsv`, `pairs.tsv` (the changed pairs) and `summary.json`. Counts per concept
+mapping and limits sections (the release has no post-injection unit, conversion factor or limit source). The HTML
+is `<prefix>_release_diff.html` (default prefix: the `--new` file's name). Next to it: its figures as PNGs,
+`omop_counts.tsv`, `pairs.tsv` (the changed pairs) and `summary.json`. Counts per concept
 and test, some of few people: the report stays in the secure environment.
 
 ## summaries
