@@ -16,12 +16,14 @@ if [ -z "$py" ]; then
   echo "pre-commit: no Python with kanta found to run the privacy scan; set KANTA_PYTHON. Commit blocked." >&2
   exit 1
 fi
+# the scan runs in a temp folder: make a relative path absolute (not realpath: that would leave the venv)
+case $py in */*) [ "${py#/}" = "$py" ] && py="$PWD/$py" ;; esac
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git checkout-index --prefix="$tmp/" -- "${files[@]}"
 if ! (cd "$tmp" && PYTHONDONTWRITEBYTECODE=1 "$py" -m kanta.privacy scan "${files[@]}"); then
-  echo "pre-commit: the privacy scan found counts under the threshold in the staged files above. Commit blocked." >&2
+  echo "pre-commit: the privacy scan ($py) found counts under the threshold or failed: see its output above. Commit blocked." >&2
   exit 1
 fi
 exit 0
