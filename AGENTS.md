@@ -30,7 +30,8 @@ for that work, and go back to these rules afterwards.
   small-input path.
 - Each engine run writes a folder `<prefix>_<YYYY_MM_DD>/` with the main output `<same>.parquet` and, next to it,
   the `_RELEASE` and `_errors` parquets, `_unit_lookup.tsv` and summary TSVs. Scripts default to the latest run.
-- Quick queries: `clickhouse local -q "…"` (README, "Quick queries"). Scripts in the repo use duckdb.
+- Quick queries: `clickhouse local -q "…"` (`file()` takes globs; end with `FORMAT PrettyCompact`). Scripts in the
+  repo use duckdb.
 
 ## Testing
 - Test on synthetic data only, generated outside the repo. Plant privacy traps (groups of 2–4 people) and check they

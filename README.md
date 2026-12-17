@@ -82,17 +82,6 @@ after each edit of a Python file and the quick checks before a turn ends; golden
 protected from direct edits, edits to the engine's tables asked first. Personal setup goes in `CLAUDE.local.md` and
 `.claude/settings.local.json` (not in git).
 
-### Quick queries
-
-One-off looks at a parquet (the engine output, a cache) are run with `clickhouse local -q`:
-
-```bash
-clickhouse local -q "SELECT TEST_OUTCOME, count() AS n FROM file('/mnt/disks/data/kanta/engine/<run>/<run>.parquet', Parquet) GROUP BY TEST_OUTCOME ORDER BY n DESC FORMAT PrettyCompact"
-```
-
-`file()` takes globs (`.../omop=*/*.parquet`); end with `FORMAT PrettyCompact` for a readable table. On the 16 GB VM,
-keep to plain `GROUP BY`s over the full data (no per-group `uniqExact` or quantiles), as for duckdb.
-
 ## OUTPUT FILE
 
 The pipeline produces one main file, the engine output (`<prefix>.parquet`; in the WDL `<release_name>.parquet`, e.g.
@@ -222,22 +211,19 @@ flowchart TD
 # UNIT INJECTION
 <a name="unit-injection"></a>
 
-Many lab records carry a numeric value but no unit. The unit injection pipeline lives in
-[FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection); its `data/injection_results.tsv` is
-committed in `src/kanta/engine/data/`. The harmonisation table (`DATA/4_BuildHarmonisationTable/harmonisationTable.tsv`
-of [FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)) likewise, in
-[`src/kanta/engine/data/harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv); the engine checks it
-when loading it (unique test name x unit keys, known statuses, conversions that are a number or a formula in `X`) and
-logs its checksum. The engine never downloads them: both are pinned in the refs lock (`src/kanta/refs/refs.lock.tsv`,
-source URL and branch, sha256, fetch date, freeze date), and a run stops when a file doesn't match it. To take a new
-version: `python -m kanta.refs check injection harmonisation` shows what changed upstream, `python -m kanta.refs fetch
-harmonisation [--branch B]` writes it and updates the lock; commit both, after the golden tests and a synthetic run.
+Many lab records carry a numeric value but no unit. Units are injected in two steps inside the harmonization filter
+(see below):
+- **primary injection** guesses a missing unit per test name from the value distributions of the units seen for that
+  test: `injection_results.tsv`, made by [FINNGEN/kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection)
+  from a dry run's output (see [Running a release](#running-a-release));
+- **secondary injection** fixes missing, incomplete or wrong units by test name and unit: the harmonisation table's
+  `UNIT` where it differs from its `MEASUREMENT_UNIT` (e.g. b-hkr `osuus` → `ratio`, p-krea `mmol/l` → `umol/l`, -cdt
+  no unit → `mg/l`), maintained in
+  [FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public).
 
-Injection happens in two steps inside the harmonization filter (see below): primary injection guesses a missing unit
-per test name from the value distributions of the units seen for that test (`injection_results.tsv`); secondary
-injection fixes missing, incomplete or wrong units by test name and unit: the harmonisation table's `UNIT` where it
-differs from its `MEASUREMENT_UNIT` (e.g. b-hkr `osuus` → `ratio`, p-krea `mmol/l` → `umol/l`, -cdt no unit → `mg/l`),
-maintained in the harmonisation repo.
+Both tables are committed in [`src/kanta/engine/data/`](/src/kanta/engine/data/) and pinned in the refs lock (see
+[Reference files and freezes](#reference-files)). The engine checks the harmonisation table when loading it (unique
+test name × unit keys, known statuses, conversions that are a number or a formula in `X`) and logs its checksum.
 
 # MERGE OF RAW DATA
 
@@ -407,35 +393,71 @@ below all start from its tidied parquet.
 
 ```mermaid
 flowchart TD
-  run1["1. Dry run"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
+  run1["1. Dry run<br/>(thl frozen)"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
   uval -->|rules changed:<br/>rerun| run1
   uval -->|cleaned units| inj["Unit injection<br/>kanta_lab_injection"]
   run1 -->|reference limits| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   data -->|reference limits<br/>plugged in| run2
-  inj -->|refs fetch injection| run2["2. Dry run"]
+  inj -->|refs fetch and<br/>freeze injection| run2["2. Dry run"]
   run2 -->|summaries, incl.<br/>reference limits| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
   omop -->|refs fetch harmonisation| run3["3. Rerun, review with<br/>the phenotype team"]
   run3 -->|update the mapping,<br/>rerun until set| run3
-  run3 --> run4["4. Run on the final<br/>OMOP mapping"]
+  run3 -->|mapping set:<br/>freeze harmonisation| run4["4. Run on the final<br/>OMOP mapping"]
   run4 -->|update QC limits| run4
   run4 -->|pos/neg and<br/>abnormality tables,<br/> manual review| data
   data --> run5["5. Final run"]
 ```
 
 Every table the engine reads is bundled in the image from [`src/kanta/engine/data/`](/src/kanta/engine/data/):
-- **External** (injection results, harmonisation table with the OMOP mapping, the secondary injection and the
-  conversions; THL's lab list; the organisation codes, built from THL's sote register): `python -m kanta.refs fetch
-  <name> [--branch B]`, which updates the refs lock (fetching `sote` rebuilds `org_codes.tsv.gz`). Freezes for a
-  release, set with `python -m kanta.refs freeze <step> DATE`: `thl` -> `injection` -> `harmonisation` freeze in
-  that order (a new THL list renames tests, which the injection is keyed by; freezing a step freezes the ones before
-  it, `--next-release` moves it and the ones after it); the coding tables (`sote`, the municipality tables,
-  `org_codes`) float unless frozen together (`freeze coding DATE`, e.g. to keep the QC portal stable). After its
-  freeze date fetch refuses, unless `--hotfix REASON` (a fix for this release, recorded in the lock). `status` shows
-  the freezes and the steps that may be stale (fetched before the step before them).
+- **External** (injection results; the harmonisation table with the OMOP mapping, the secondary injection and the
+  conversions; THL's lab list; the organisation codes, built from THL's sote register): fetched with `kanta.refs`
+  and frozen per release, see [Reference files and freezes](#reference-files).
 - **Learned or curated** (reference limits, pos/neg and abnormality tables, QC rules): the review skills write them
   (`/update-ref`, `/update-posneg`, `/learn-update`); `omop_qc.tsv` is edited by hand.
 
 Then commit and rebuild the engine image (`docker/build_docker.py`) before the next run.
+
+## Reference files and freezes
+<a name="reference-files"></a>
+
+The external files are pinned in [`src/kanta/refs/refs.lock.tsv`](/src/kanta/refs/refs.lock.tsv): source and branch
+(for the GitHub files also the commit, and for the injection results the settings they were made with), sha256, fetch
+date, freeze date and a note. The engine never downloads: a run stops when a file doesn't match the lock, and
+`python -m kanta.refs` is the only way to change one (`/refs-update` walks through it). Every fetch or freeze is a
+data commit of its own: the file (if any) and the lock.
+
+| Command | What it does |
+|---|---|
+| `python -m kanta.refs status` | each file against the lock; the freezes and the steps that may be stale |
+| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream; never writes |
+| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and the municipality tables also rebuild `org_codes.tsv.gz`) |
+| `python -m kanta.refs freeze STEP DATE [--next-release]` | sets a freeze date |
+| `python -m kanta.refs verify` | exit 1 when a file doesn't match the lock or the freeze dates are out of order (CI) |
+
+**Freezes.** A freeze date is the last day `fetch` may change a file, so a release can't pick up an upstream change by
+accident. The files freeze in two units:
+- **The chain** `thl` → `injection` → `harmonisation`, frozen in that order: a new THL list renames tests, the
+  injection results are keyed by test name, and the harmonisation table is built on the injected units. Freezing a
+  step also freezes the steps before it (`freeze harmonisation D` sets `thl` and `injection` to D, unless they are
+  frozen earlier). A step can't move past a step after it; `--next-release` moves the step and every step after it.
+- **The coding tables** (`sote`, `municipality_history`, `municipality_to_region`, `org_codes`) only name
+  organisations and maakunnat (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`). They float, with no freeze unless one
+  is set: `freeze coding D` freezes all four, e.g. to keep the QC portal stable.
+
+In the release cycle above:
+
+| When | Freeze |
+|---|---|
+| before the dry run (step 1) | `thl`: the injection learns under its test names |
+| the injection fetched, before step 2 | `injection` |
+| the OMOP mapping set (end of step 3) | `harmonisation`: the learned tables of step 4 depend on it |
+| when the QC portal must stay stable (optional) | `coding` |
+
+**After a freeze** `fetch` refuses. A fix this release can't do without: `fetch NAME --hotfix "REASON"`, which keeps
+the freeze date and records the reason in the lock's `note`. A postponed release: a later date lifts a freeze
+(`freeze STEP LATER_DATE`, the later steps first); nothing clears one. The next release: `freeze STEP DATE
+--next-release`, then fetch. `status` warns when a step was fetched before the step before it (e.g. `thl` hotfixed
+after `injection` was made): the later step may need redoing.
 
 # WDL
 
