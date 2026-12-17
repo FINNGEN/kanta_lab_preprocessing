@@ -114,7 +114,6 @@ def build_rows(sote_bytes: bytes, muni: dict, old: dict) -> list[dict]:
 def build() -> bytes:
     """org_codes.tsv.gz's bytes from the committed inputs (checked against the refs lock first). The same inputs always
     give the same bytes (rows sorted by code, gzip without a timestamp)."""
-    from kanta.refs.sources import gzip_bytes
     refs_lock.verify(INPUTS)
     muni, old = read_municipalities()
     rows = build_rows(config.SOTE_REGISTER_FILE.read_bytes(), muni, old)
@@ -122,7 +121,7 @@ def build() -> bytes:
     w = csv.DictWriter(buf, fieldnames=COLUMNS, delimiter="\t", lineterminator="\n")
     w.writeheader()
     w.writerows(rows)
-    return gzip_bytes(buf.getvalue().encode("utf-8"))
+    return refs_lock.gzip_bytes(buf.getvalue().encode("utf-8"))
 
 
 def source_text(lock: dict) -> str:
