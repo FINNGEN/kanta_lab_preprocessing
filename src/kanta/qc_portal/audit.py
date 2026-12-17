@@ -101,16 +101,15 @@ import argparse
 import json
 import math
 import os
-import time
 import traceback
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import pandas as pd
 
 from kanta import privacy as P  # people sketches, gating, publish_tsv
 from kanta.qc_portal import common as C  # row cache, run folders, names
+from kanta.runs import duckdb_connect
 from kanta.qc_portal.verdicts import (
     FLAGGED, NO_VALUE, VERDICTS, concept_info, fmt, outcomes_wide, test_locations_wide,
 )
@@ -137,11 +136,8 @@ TABLE_COLS = ["test", "source -> unit -> harmonized", "stage", "verdict", "rows"
               "median pre-harm.", "median harmonized", "range x", "value x", "suggested unit"]
 KS_COLS = ["test", "rows", "D (KS)", "differs", "% rows flagged", "Q1", "median", "Q3"]
 
-t0 = time.time()
-
-
-def log(msg):
-    print(f"[{time.time() - t0:6.1f}s] {msg}", flush=True)
+log = C.log
+npeople = P.npeople
 
 
 # ---------------------------------------------------------------------------
@@ -362,10 +358,6 @@ def analyse(g, cands, args):
 # ---------------------------------------------------------------------------
 # Tables (every count gated on people; the portal draws from these only)
 # ---------------------------------------------------------------------------
-
-def npeople(sketches):
-    return len(P.pset(sketches))
-
 
 def gate_groups(g):
     """g with `gid` (its GROUP_KEYS group) and `shown`: the group covers >= MIN_N people, and within each composition
@@ -898,11 +890,7 @@ def main():
         raise SystemExit(f"No engine output found in {C.ENGINE_DIR}: pass --input <engine_output>.parquet")
     log(f"input: {Path(args.input).resolve()}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect()
-    con.sql(f"set memory_limit = '{args.memory_limit}'")
-    con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{C.spill_dir(args.cache, 'audit')}'")
-    con.sql("set preserve_insertion_order = false")
+    con = duckdb_connect(args.memory_limit, args.threads, C.spill_dir(args.cache, "audit"))
     log(f"Input: {args.input}")
     # the shared row cache (sp_qc.py's): --force here rebuilds this script's groups and tables, not the rows
     rargs = argparse.Namespace(input=args.input, cache=args.cache, force=False, extract_batch=args.extract_batch)

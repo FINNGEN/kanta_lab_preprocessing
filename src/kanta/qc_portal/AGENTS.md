@@ -28,12 +28,12 @@ the portal; by name in sp_qc): use them, don't write new ones. Shared machinery 
 - **Tables first, figures follow.** Gate the numbers in the tables stage, and draw every chart in the site stage
   from those gated tables only, never from raw rows.
 - **The portal is static and offline:** plain HTML, CSS and vanilla JS with inline SVG. No CDN, no external
-  libraries, no server code, no PNGs on the pages (draw natively). The scripts still write their own PDFs, but the
-  site never carries them. Nor does it carry data files, except the Service Provider tables (`service_providers.tsv`
+  libraries, no server code, no PNGs on the pages (draw natively). The scripts write TSVs only. The site carries no data
+  files, except the Service Provider tables (`service_providers.tsv`
   at the top, `lab/*.tsv`); `scan_site` checks them and the HTML. The map
   comes from `data/maakunta_map.json` (next to this file) via `assets/finland.js`.
 - The Service Provider naming rule lives in `kanta.sp` (`Labels`). Change it there only;
-  sp_qc and the portal import it (through `common.py`), and `kanta.report.sp_names` writes it as `kanta_sp_names.tsv`.
+  sp_qc and the portal import it (through `common.py`).
 - Caches are keyed on inputs and versions: bump `VERSION` / `LABS_VERSION` (portal) or `BASE_VERSION` (sp_qc row
   cache) when a cached table's content changes. Write caches atomically (`C.copy_atomic`, `C.parquet_ok`).
 - One OMOP's failure is logged and skipped; it never stops the run.
@@ -48,7 +48,7 @@ the portal; by name in sp_qc): use them, don't write new ones. Shared machinery 
   group level, including against the concept pages and overlapping groups.
 
 ## Page conventions
-- Say "Service Provider" in page text, never "lab" (sp_qc's own PDF texts may say lab).
+- Say "Service Provider" in page text, never "lab".
 - Colours are CSS tokens on `:root` with dark-mode variants (`--s1..--s8` categorical, `--up` / `--down` for
   more / less than expected, `--other`, `--none`). Never hard-code hex colours in markup. Every page must work in
   light and dark mode and at phone width (no sideways page scroll).

@@ -108,7 +108,7 @@ from kanta.qc_portal.common import (
 )
 
 
-from kanta.runs import RAM_GB, latest_engine_output
+from kanta.runs import RAM_GB, duckdb_connect, latest_engine_output
 
 THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "43054903", "3020460", "3019550"]
 RCLIP = 2.0  # residuals clipped to +- this (log10) before binning
@@ -184,16 +184,6 @@ def main_limit(r):
 
 def sex_label(s):
     return {"0": "F", "1": "M"}.get(str(s), "U")
-
-
-# ---------------------------------------------------------------------------
-# Labels
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# 0 Rows per OMOP (duckdb, from the engine output, cached until it changes)
-# ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
@@ -1492,11 +1482,7 @@ def main():
     global MIN_N
     MIN_N = privacy.MIN_N = args.min_n  # this module's copy and the gating's (kanta.privacy reads its own)
     args.out.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect()
-    con.sql(f"set memory_limit = '{args.memory_limit}'")
-    con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{spill_dir(args.cache, 'sp_qc')}'")
-    con.sql("set preserve_insertion_order = false")
+    con = duckdb_connect(args.memory_limit, args.threads, spill_dir(args.cache, "sp_qc"))
     try:  # a timestamp with a time zone prints in Finnish time (a plain string is read as it is)
         con.sql("set TimeZone = 'Europe/Helsinki'")
     except duckdb.Error:

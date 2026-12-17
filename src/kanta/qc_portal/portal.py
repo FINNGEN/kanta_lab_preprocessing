@@ -56,13 +56,13 @@ import sys
 import time
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import pandas as pd
 
 from kanta import privacy as P  # people sketches, gating, publish_tsv
 from kanta.qc_portal import common as C  # row cache, run folders, names
 from kanta.qc_portal import verdicts as V  # the audit's verdicts and concept info
+from kanta.runs import duckdb_connect
 
 MIN_N = 5  # fixed: every published number covers >= 5 people
 BELOW = P.BELOW
@@ -73,11 +73,8 @@ ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
 LABS_VERSION = "l13"
 NONE_ORG, OTHER_ORG = "no organisation", "other organisations"
-t0 = time.time()
-
-
-def log(msg):
-    print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)
+log = C.log
+npeople = P.npeople
 
 
 class Progress:
@@ -99,24 +96,20 @@ class Progress:
         eta = f"  ETA {self.hms(el / done * (self.n - done))}" if done else ""
         w = 30
         fill = done * w // self.n
-        line = (f"[{time.time() - t0:7.1f}s] {self.what} [{'#' * fill}{'-' * (w - fill)}] {i}/{self.n} "
+        line = (f"[{time.time() - C.t0:7.1f}s] {self.what} [{'#' * fill}{'-' * (w - fill)}] {i}/{self.n} "
                 f"{self.hms(el)}{eta}  {item}")
         cols = shutil.get_terminal_size((120, 20)).columns
         print("\r\033[K" + line[:cols - 1], end="", flush=True)
 
     def close(self):
         if self.tty:
-            print(f"\r\033[K[{time.time() - t0:7.1f}s] {self.what}: {self.n} of {self.n} in {self.hms(time.time() - self.start)}",
+            print(f"\r\033[K[{time.time() - C.t0:7.1f}s] {self.what}: {self.n} of {self.n} in {self.hms(time.time() - self.start)}",
                   flush=True)
 
     @staticmethod
     def hms(sec):
         sec = int(sec)
         return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
-
-
-def npeople(sketches):
-    return len(P.pset(sketches))
 
 
 # ---------------------------------------------------------------------------
@@ -995,13 +988,8 @@ def _worker_con():
         m = re.match(r"([0-9.]+)\s*([KMGT]?B)", str(args.memory_limit).upper())
         mb = float(m.group(1)) * {"KB": 1 / 1024, "MB": 1, "GB": 1024, "TB": 1024 ** 2, "B": 1 / 1024 ** 2}[m.group(2)] \
             if m else 4096
-        tmp = args.cache / "duckdb" / f"tables_{os.getpid()}"
-        tmp.mkdir(parents=True, exist_ok=True)
-        con = duckdb.connect()
-        con.sql(f"set memory_limit = '{max(256, int(mb / w))}MB'")
-        con.sql(f"set threads = {max(1, args.threads // w)}")
-        con.sql(f"set temp_directory = '{tmp}'")
-        con.sql("set preserve_insertion_order = false")
+        con = duckdb_connect(f"{max(256, int(mb / w))}MB", max(1, args.threads // w),
+                             args.cache / "duckdb" / f"tables_{os.getpid()}")
         _TAB["con"], _TAB["pid"] = con, os.getpid()
     return _TAB["con"]
 
@@ -1056,11 +1044,7 @@ def stage_tables(args):
     log(f"Tables: {len(omops)} concept(s) with sp_qc / audit reports in {args.sp_dir} / {args.audit_dir}")
     if not omops:
         return []
-    con = duckdb.connect()
-    con.sql(f"set memory_limit = '{args.memory_limit}'")
-    con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{C.spill_dir(args.cache, 'portal')}'")
-    con.sql("set preserve_insertion_order = false")
+    con = duckdb_connect(args.memory_limit, args.threads, C.spill_dir(args.cache, "portal"))
     root = args.cache / f"rows_{Path(args.input).stem}"
     ids = lab_tables(args, con)
     labs_mtime = (args.tables / "labs" / "meta.json").stat().st_mtime
