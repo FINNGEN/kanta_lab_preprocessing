@@ -56,13 +56,13 @@ import sys
 import time
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import pandas as pd
 
 from kanta import privacy as P  # people sketches, gating, publish_tsv
 from kanta.qc_portal import common as C  # row cache, run folders, names
 from kanta.qc_portal import verdicts as V  # the audit's verdicts and concept info
+from kanta.runs import duckdb_connect
 
 MIN_N = 5  # fixed: every published number covers >= 5 people
 BELOW = P.BELOW
@@ -73,11 +73,8 @@ ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
 LABS_VERSION = "l13"
 NONE_ORG, OTHER_ORG = "no organisation", "other organisations"
-t0 = time.time()
-
-
-def log(msg):
-    print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)
+log = C.log
+npeople = P.npeople
 
 
 class Progress:
@@ -99,14 +96,14 @@ class Progress:
         eta = f"  ETA {self.hms(el / done * (self.n - done))}" if done else ""
         w = 30
         fill = done * w // self.n
-        line = (f"[{time.time() - t0:7.1f}s] {self.what} [{'#' * fill}{'-' * (w - fill)}] {i}/{self.n} "
+        line = (f"[{time.time() - C.t0:7.1f}s] {self.what} [{'#' * fill}{'-' * (w - fill)}] {i}/{self.n} "
                 f"{self.hms(el)}{eta}  {item}")
         cols = shutil.get_terminal_size((120, 20)).columns
         print("\r\033[K" + line[:cols - 1], end="", flush=True)
 
     def close(self):
         if self.tty:
-            print(f"\r\033[K[{time.time() - t0:7.1f}s] {self.what}: {self.n} of {self.n} in {self.hms(time.time() - self.start)}",
+            print(f"\r\033[K[{time.time() - C.t0:7.1f}s] {self.what}: {self.n} of {self.n} in {self.hms(time.time() - self.start)}",
                   flush=True)
 
     @staticmethod
@@ -115,21 +112,14 @@ class Progress:
         return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
-def npeople(sketches):
-    return len(P.pset(sketches))
-
-
 # ---------------------------------------------------------------------------
 # Which concepts: whatever sp_qc.py / audit.py were run for
 # ---------------------------------------------------------------------------
 
 def report_files(omop, args):
-    """The concept's report files: (kind, path) for the audit and sp_qc outputs. The PDFs only key the tables cache (a
-    report rerun); the site publishes the TSVs alone."""
-    sp = [p for p in sorted(args.sp_dir.glob(f"sp_qc_{omop}_*")) + sorted(args.sp_dir.glob(f"sp_qc_{omop}.pdf"))
-          if p.suffix in (".pdf", ".tsv")] if args.sp_dir.is_dir() else []
-    au = [p for p in sorted(args.audit_dir.glob(f"omop_{omop}_ref_audit*"))
-          if p.suffix in (".pdf", ".tsv")] if args.audit_dir.is_dir() else []
+    """The concept's report files: (kind, path) for the audit and sp_qc TSVs (they key the tables cache)."""
+    sp = [p for p in sorted(args.sp_dir.glob(f"sp_qc_{omop}_*.tsv"))] if args.sp_dir.is_dir() else []
+    au = [p for p in sorted(args.audit_dir.glob(f"omop_{omop}_ref_audit*.tsv"))] if args.audit_dir.is_dir() else []
     return [("sp", p) for p in sp] + [("audit", p) for p in au]
 
 
@@ -705,24 +695,6 @@ def lab_id_of(label, used):
     return lid
 
 
-def gate_cells(c):
-    """Organisation cells (org, n, p) of one whole (a lab, or a lab's period), for shares (these tables have no counts):
-    the shown cells (>= MIN_N people), the rows of the hidden ones when together they cover >= MIN_N people ("other
-    organisations"), and the rows dropped from the whole's base when they cover fewer (no share of a small group, and
-    no big organisation hidden to cover for it). Returns (shown, other_n, dropped_n)."""
-    c = c.reset_index(drop=True)
-    ok = np.array([npeople([p]) >= MIN_N for p in c["p"]], dtype=bool)
-    hid = c[~ok]
-    big = len(hid) > 0 and npeople(hid["p"]) >= MIN_N
-    return c[ok], int(hid["n"].sum()) if big else 0, 0 if big else int(hid["n"].sum())
-
-
-def org_cells(d):
-    c = d.groupby("org", as_index=False)["n"].sum()
-    c["p"] = P.merge_sketch(d, ["org"]).reindex(c["org"]).to_numpy()
-    return c
-
-
 def region_table(con, root, labels, labs, sps, pop_file):
     """Per maakunta: the summed share of all results of the service providers whose region it is, and its population
     (Statistics Finland, data/maakunta_population.tsv). Percentages and official numbers only."""
@@ -752,8 +724,6 @@ def lab_tables(args, con):
     root = args.cache / f"rows_{Path(args.input).stem}"
     ldir = args.tables / "labs"
     srcs = [root / "sp_org_year.parquet", root / "sp_people.parquet", root / C.SP_ORGS]
-    if args.sp_names:
-        srcs.append(args.sp_names)
     srcs.append(args.population)
     want = {"version": LABS_VERSION, "src": {str(p): p.stat().st_mtime for p in srcs if p.exists()}}
     meta_p = ldir / "meta.json"
@@ -761,7 +731,7 @@ def lab_tables(args, con):
             json.loads(meta_p.read_text()).get("want") == want:
         log(f"Labs: cached ({ldir})")
         return pd.read_parquet(ldir / "ids.parquet")
-    labels = C.load_labels(argparse.Namespace(sp_names=args.sp_names, org_map=C.ORG_MAP), root)
+    labels = C.load_labels(argparse.Namespace(org_map=C.ORG_MAP), root)
     oy = oy[oy["k_sp"].notna()].copy()
     oy["org"] = oy["org"].fillna(NONE_ORG).astype(str).str.replace("_", " ")
     people = pp.set_index("k_sp")["people"]
@@ -885,7 +855,6 @@ def lab_tables(args, con):
     meta_p.write_text(json.dumps({"want": want}, indent=1) + "\n")
     log(f"Labs: {len(labs)} lab(s) of >= {MIN_N} people -> {ldir}")
     return ids
-
 
 
 def concept_labs(omop, files, ids):
@@ -1019,13 +988,8 @@ def _worker_con():
         m = re.match(r"([0-9.]+)\s*([KMGT]?B)", str(args.memory_limit).upper())
         mb = float(m.group(1)) * {"KB": 1 / 1024, "MB": 1, "GB": 1024, "TB": 1024 ** 2, "B": 1 / 1024 ** 2}[m.group(2)] \
             if m else 4096
-        tmp = args.cache / "duckdb" / f"tables_{os.getpid()}"
-        tmp.mkdir(parents=True, exist_ok=True)
-        con = duckdb.connect()
-        con.sql(f"set memory_limit = '{max(256, int(mb / w))}MB'")
-        con.sql(f"set threads = {max(1, args.threads // w)}")
-        con.sql(f"set temp_directory = '{tmp}'")
-        con.sql("set preserve_insertion_order = false")
+        con = duckdb_connect(f"{max(256, int(mb / w))}MB", max(1, args.threads // w),
+                             args.cache / "duckdb" / f"tables_{os.getpid()}")
         _TAB["con"], _TAB["pid"] = con, os.getpid()
     return _TAB["con"]
 
@@ -1080,11 +1044,7 @@ def stage_tables(args):
     log(f"Tables: {len(omops)} concept(s) with sp_qc / audit reports in {args.sp_dir} / {args.audit_dir}")
     if not omops:
         return []
-    con = duckdb.connect()
-    con.sql(f"set memory_limit = '{args.memory_limit}'")
-    con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{C.spill_dir(args.cache, 'portal')}'")
-    con.sql("set preserve_insertion_order = false")
+    con = duckdb_connect(args.memory_limit, args.threads, C.spill_dir(args.cache, "portal"))
     root = args.cache / f"rows_{Path(args.input).stem}"
     ids = lab_tables(args, con)
     labs_mtime = (args.tables / "labs" / "meta.json").stat().st_mtime
@@ -1357,10 +1317,6 @@ def E(x, quote=True):
 
 def num(x):
     return x is not None and not (isinstance(x, float) and np.isnan(x)) and x != ""
-
-
-def int_s(x):
-    return f"{int(x):,}"
 
 
 def short(n):
@@ -2326,7 +2282,6 @@ def landing(sums, labs=None, lab_conc=None, paged=frozenset(), regions=None, gsu
 
 HOUR_CATS = ["none", "00:00"] + [f"{h:02d}" for h in range(24)]
 DAY_CATS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "none"]
-DAY_NAME = {d: d for d in DAY_CATS} | {"none": "no date"}
 
 
 def parse_x(v):
@@ -3097,38 +3052,6 @@ def ratio_s(r):
     return f'<span class="ratio-hi">{txt}</span>' if r >= 2 or r <= 0.5 else txt
 
 
-def labs_svg(labs):
-    """The top labs of a concept: a bar for their share of this concept's results, a dot for their share of all
-    results (both over the same labs), the ratio at the right."""
-    d = labs.head(15)
-    W, lw, rw, row, top = 760, 230, 60, 22, 8
-    H = top + row * len(d) + 30
-    xmax = max(d["pct_concept"].max(), d["pct_dataset"].max()) * 1.08
-    X = lambda v: lw + v / xmax * (W - lw - rw)  # noqa: E731
-    g = []
-    step = 10 ** np.floor(np.log10(xmax / 2))
-    t = 0.0
-    while t <= xmax:
-        g.append(f'<line x1="{X(t):.1f}" x2="{X(t):.1f}" y1="{top - 4}" y2="{H - 24}" stroke="var(--line)"/>'
-                 f'<text x="{X(t):.1f}" y="{H - 10}" text-anchor="middle">{fnum(t)}%</text>')
-        t += step * (2 if xmax / step > 10 else 1)
-    for i, r in enumerate(d.itertuples()):
-        y = top + i * row + row / 2
-        lab = r.label if len(r.label) <= 34 else r.label[:33] + "…"
-        g.append(f'<text x="{lw - 8}" y="{y + 4:.1f}" text-anchor="end">{E(lab)}<title>{E(r.label)}</title></text>'
-                 f'<rect x="{lw}" y="{y - 6:.1f}" width="{max(X(r.pct_concept) - lw, 1):.1f}" height="12" rx="2" '
-                 f'fill="var(--accent)"><title>{E(r.label)}: {r.pct_concept:.1f}% of this concept\'s results</title></rect>'
-                 f'<circle cx="{X(r.pct_dataset):.1f}" cy="{y:.1f}" r="4.5" fill="var(--ink)" stroke="var(--surface)" '
-                 f'stroke-width="2"><title>{E(r.label)}: {r.pct_dataset:.1f}% of all results</title></circle>'
-                 f'<text x="{W - rw + 8}" y="{y + 4:.1f}">{"" if not num(r.ratio) else (f"×{r.ratio:.1f}" if r.ratio >= 1 else f"/{1 / r.ratio:.1f}")}</text>')
-    return (f'<div class="chart"><h3>The concept\'s Service Providers vs all results</h3><p class="q">Which service providers report this test more '
-            f'or less than their share of all results would suggest? (top {len(d)}; shares over the service providers shown)</p>'
-            f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Service Providers: share of this concept vs all results">{"".join(g)}</svg>'
-            f'<div class="lg"><span><i style="background:var(--accent);height:9px"></i>share of this concept\'s results</span>'
-            f'<span><i style="background:var(--ink);height:9px;width:9px;border-radius:50%"></i>share of all results</span>'
-            f'<span>×, /: ratio of the two</span></div></div>')
-
-
 def lab_link(lab_id, label, paged, up=""):
     """A lab's name, linked when it has a page (the --top-labs largest)."""
     return f'<a href="{up}lab/{E(lab_id)}.html">{E(label)}</a>' if lab_id in paged else E(label)
@@ -3238,7 +3161,6 @@ def region_s(r):
         return ""
     pct = getattr(r, "region_pct", None)
     return f"{reg} ({float(pct):.0f}%)" if num(pct) and float(pct) < 99.5 else reg
-
 
 
 def region_choropleth(labs, regions=None, tid="regions"):
@@ -4201,7 +4123,7 @@ def _concept_job(d):
     s["_tests"] = list(comp.loc[comp["people"].notna() | (comp["only"].astype(str) == "outcomes"), "test"])
     s["_groups"] = ctx["groups_of"].get(o, [])  # [(LOINC group id, name, has a page)]
     s["loinc_groups"] = ";".join(g for g, _, _ in s["_groups"])
-    files = [(k, Path(p)) for k, p in meta["files"] if Path(p).suffix == ".tsv" and Path(p).exists()]  # no PDFs
+    files = [(k, Path(p)) for k, p in meta["files"] if Path(p).suffix == ".tsv" and Path(p).exists()]
     rep = {}  # the reports' TSVs: read for the page (never copied to the site), checked again on the way
     for k, p in files:
         rep[p.name] = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
@@ -4398,9 +4320,6 @@ def build_parser():
     p.add_argument("--audit-dir", type=Path, default=None, help="audit.py's reports (default: <run dir>/omop)")
     p.add_argument("--tables", type=Path, default=None, help="The gated tables, per concept (default: <run dir>/portal_tables)")
     p.add_argument("--out", type=Path, default=None, help="The site folder (default: <run dir>/portal)")
-    p.add_argument("--sp-names", type=Path, default=None,
-                   help="kanta_sp_names.tsv from kanta.sp for the SP names (as given to sp_qc.py); "
-                        "default: the run's own, next to --input or in its lookups/, else counted over --input")
     p.add_argument("--population", type=Path,
                    default=Path(__file__).resolve().parent / "data" / "maakunta_population.tsv",
                    help="Population by maakunta (src/kanta/qc_portal/data/fetch_maakunta_population.py), for the coverage")
@@ -4417,8 +4336,8 @@ def build_parser():
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1,
                    help="Pages built at once (forked processes) in the site stage (default: every CPU); 1: one by one")
     p.add_argument("--harmonisation-table", type=Path, default=None,
-                   help="harmonisationTable.tsv: concept names, quantity and harmonized unit (default: the engine's local "
-                        "snapshot, refreshed by each engine run); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities: the harmonized unit then comes from the data")
+                   help="harmonisationTable.tsv: concept names, quantity and harmonized unit (default: the engine's "
+                        "committed snapshot)")
     p.add_argument("--memory-limit", default=f"{int(C.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=os.cpu_count() or 1,
                    help="duckdb threads, shared by the table workers (default: the CPUs)")
@@ -4443,7 +4362,6 @@ def auto_table_workers():
 def main():
     args = build_parser().parse_args()
     C.resolve_run_dir(args, {"cache": "cache", "sp_dir": "sp", "audit_dir": "audit", "tables": "tables", "out": "site"})
-    C.resolve_sp_names(args)
     if args.table_workers is None:
         args.table_workers = auto_table_workers()
         if args.stage in ("tables", "all"):

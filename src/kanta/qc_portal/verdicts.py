@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from kanta import privacy as P
+from kanta.engine import reference_data
 from kanta.qc_portal import common as C
 
 BELOW = P.BELOW
@@ -52,10 +53,7 @@ def concept_info(omop_id, table_file=None):
     property of any row when it has none; then no harmonized unit). None where unknown."""
     t = C.harmonisation_table(table_file)
     if table_file not in _INFO:  # per concept of the APPROVED rows: name, property, the most common harmonised unit
-        a = t[(t["mapping_status"] == "APPROVED") & (t["concept_id"] != "NA")]
-        units = a[a["HARMONISED_UNIT"] != "NA"].groupby("concept_id")["HARMONISED_UNIT"].agg(
-            lambda u: u.value_counts().index[0])
-        _INFO[table_file] = a.groupby("concept_id")[["concept_name", "has_property"]].first().join(units).fillna("NA")
+        _INFO[table_file] = reference_data.concept_info_of(t)
     info, o = _INFO[table_file], str(omop_id)
     if o in info.index:
         r = info.loc[o]

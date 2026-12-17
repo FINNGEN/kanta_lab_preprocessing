@@ -13,8 +13,7 @@ The SP's region: among its rows whose organisation has a maakunta
 regional rows are at least --region-min of its rows with an organisation (pct_regional), so a nationwide private
 chain with a few stray municipal rows has none.
 
-Used by the QC portal (kanta.qc_portal: the same Labels), so the names agree everywhere; it can also take
-kanta_sp_names.tsv (--sp-names) instead of counting the organisations itself.
+Used by the QC portal (kanta.qc_portal: the same Labels), so the names agree everywhere.
 
 Input: the engine output parquet. Writes --out/kanta_sp_names.tsv, one row per SP with at least one row with an
 organisation (the others are named "SP …<tail>"):
@@ -125,7 +124,7 @@ def _pct(x):
 
 class Labels:
     """SP -> name (see the module docstring). Fed with (k_sp, org, n[, mk]) counts through add_orgs (the whole input's
-    first, then a per-OMOP table only fills gaps), or loaded from kanta_sp_names.tsv with from_tsv.
+    first, then a per-OMOP table only fills gaps).
     self.region: SP -> (top maakunta, pct_maakunta, pct_regional) as fractions; REGION_MIN: the regional share under
     which the SP has no region (region_people.py reads the result, kanta_sp_names.tsv)."""
     REGION_MIN = 0.05
@@ -156,23 +155,6 @@ class Labels:
             if len(reg):
                 by = reg.groupby("mk")["n"].sum().sort_values(ascending=False)
                 self.region[sp] = (by.index[0], float(by.iloc[0] / by.sum()), float(reg["n"].sum() / tot))
-
-    @classmethod
-    def from_tsv(cls, path, org_map=ORG_MAP):
-        """The Labels of an kanta_sp_names.tsv (this script's output)."""
-        self = cls(org_map)
-        t = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
-        for r in t.itertuples(index=False):
-            sp = r.SERVICE_PROVIDER
-            if r.top_org:
-                self.org[sp] = r.top_org
-                self.top_pct[sp] = float(r.top_org_pct) / 100 if r.top_org_pct else None
-                self.top_regional[sp] = r.top_org_regional == "True"
-            if r.n_org_rows:
-                self.n[sp] = int(r.n_org_rows)
-            if r.top_maakunta:
-                self.region[sp] = (r.top_maakunta, float(r.pct_maakunta) / 100, float(r.pct_regional) / 100)
-        return self
 
     @staticmethod
     def name(kind, key):
