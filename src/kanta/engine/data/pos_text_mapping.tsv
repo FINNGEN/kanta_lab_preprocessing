@@ -284,7 +284,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 40763086	Provresultat: 1+	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	473	353	NA
 *	Tehty; 2 VRK:N VILJELY NEGATIIVINEN Mikäli kasvua ilmenee rikastusviljelyssä,  ilmoitamme siitä noin 6 vrk:n kuluessa.	NA	1	*	462	297	Package, so information needs to be unpacked
 *	NNNNN-arvot:Negatiivinen &lt;50Raja-arvoinen 50-120Positiivinen &gt;120	NA	1	*	461	220	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.Virtsanäytetyyppi: PLV (Keskivirtsa)Rakkoaika: Ei tietoa	NA	1	*	459	419	Package, so information needs to be unpacked
+*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.Virtsanäytetyyppi: PLV (Keskivirtsa)Rakkoaika: Ei tietoa	0	1	*	459	419	NA
 3035350	++*	1	1	Ketones [Presence] in Urine by Test strip	457	413	NA
 3044938	+(pos)	1	1	Influenza virus A RNA [Presence] in Specimen by NAA with probe detection	447	437	NA
 3029937	+/-	NA	1	Albumin [Presence] in Urine by Test strip	445	382	NA
@@ -497,7 +497,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 *	posit EIU	1	1	*	157	154	NA
 *	POSIT:	1	1	*	156	122	NA
 3041096	(+)	1	1	Erythrocytes [Presence] in Urine by Automated	156	89	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.	NA	1	*	155	139	NA
+*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.	0	1	*	155	139	NA
 *	NEGAT kopiota/ml	0	1	*	153	29	NA
 *	Tutkimuksen tulos: Negat l	0	1	*	153	85	NA
 40763086	heikko+	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	153	117	NA
@@ -711,6 +711,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 3014051	Resultat: 1+ Lomake	1	1	Protein [Presence] in Urine by Test strip	72	63	NA
 36304419	Resultat: 3+	1	1	Bacteria [Presence] in Urine	72	43	NA
 42868544	+/-	NA	0	Hantavirus puumala IgM Ab [Presence] in Serum or Plasma by Immunofluorescence	72	61	NA
+*	Tutkimuksen tulos: +(pos)	1	1	*	71	45	NA
 *	Tutkimuksen tulos: Ei tehty,koska S-ENA negat. U ml	NA	0	*	71	69	!! WARNING: NEW ENTRY !!
 3027456	(+)	1	1	Digoxin [Moles/volume] in Serum or Plasma	71	67	NA
 *	Tutkimuksen tulos: pos NNNNN	NA	0	*	70	39	!! WARNING: NEW ENTRY !!
@@ -789,7 +790,6 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 *	Näytteenottotapa: KertakatetriBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	56	49	!! WARNING: NEW ENTRY !!
 *	O+(pos)	NA	0	*	56	56	!! WARNING: NEW ENTRY !!
 *	Resultat: neg /l	NA	0	*	56	46	!! WARNING: NEW ENTRY !!
-*	Tutkimuksen tulos: +(pos)	1	1	*	56	30	NA
 3003694	O+(pos)	NA	0	ABO and Rh group [Type] in Blood	56	56	NA
 3016251	Tutkimuksen tulos: +(pos)	1	1	Hemoglobin.gastrointestinal [Presence] in Stool	56	30	NA
 40763086	Provresultat: 1+ Lomake	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	56	48	NA
@@ -1280,3 +1280,4 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 40763086	Vastaus: 1+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	!! WARNING: NEW ENTRY !!
 40763086	Vastaus: 2+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	!! WARNING: NEW ENTRY !!
 40763086	Vastaus: 3+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	!! WARNING: NEW ENTRY !!
+3044938	Tutkimuksen tulos: +(pos)	1	1	Influenza virus A RNA [Presence] in Specimen by NAA with probe detection	5	5	NA
