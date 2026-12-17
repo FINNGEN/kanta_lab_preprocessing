@@ -1,13 +1,6 @@
-import subprocess
-import tempfile
 from pathlib import Path
 
-from tests import (
-    check_golden,
-    fill_templates_with_mocks,
-    generate_source_list,
-    parquet_to_ppjson,
-)
+from tests import check_golden, run_mocks
 
 MOCK_MAIN = [
     {
@@ -34,80 +27,7 @@ MOCK_PHENO_SEX = [
 ]
 
 
-def test_finngen_qc_e2e(update_goldens):
+def test_finngen_qc_e2e(update_goldens, tmp_path):
     """End-to-end test running the full pipeline (intake + engine) with mock data"""
-
-    # Get paths relative to test file
-    test_dir = Path(__file__).parent
-    golden_file = test_dir / "output_GOLDEN.json"
-    main_script = test_dir.parent.parent / "src" / "kanta" / "__main__.py"
-
-    # Verify paths exist
-    assert main_script.exists(), f"Main script not found at {main_script}"
-
-    # Create temporary output directory
-    tmpdir = tempfile.TemporaryDirectory(delete=False)
-
-    path_main_gzip, path_freetext_gzip, path_pheno_sex_gzip = fill_templates_with_mocks(
-        MOCK_MAIN, MOCK_FREETEXT, MOCK_PHENO_SEX, Path(tmpdir.name)
-    )
-
-    source_list = generate_source_list(
-        path_main_gzip, path_freetext_gzip, Path(tmpdir.name)
-    )
-
-    try:
-        # Run the CLI command
-        command = [
-            'uv', 'run', 'python', '-m', 'kanta',
-            '--source-list-file', str(source_list),
-            '--phenotype-file', path_pheno_sex_gzip,
-            '--output-dir', tmpdir.name
-        ]
-        print("command=\n" + " ".join(map(str, command)))
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=True
-        )
-
-        # Check exit code
-        assert result.returncode == 0, (
-            f"Command failed with exit code {result.returncode}\n"
-            f"STDOUT:\n{result.stdout}\n"
-            f"STDERR:\n{result.stderr}"
-        )
-
-        # Check that output files were created
-        expected_n_output_files = 3  # main, _errors, _RELEASE
-        output_files = list(Path(tmpdir.name).glob("finngen_R*_kanta_laboratory_responses_1.0_*.parquet"))
-        assert len(output_files) == expected_n_output_files, \
-            f"Different number of output files, expected {expected_n_output_files}, got {len(output_files)}"
-
-        # Check that log file was created
-        log_file = next(Path(tmpdir.name).glob("finngen_R*_kanta_laboratory_responses_1.0_*.log"))
-        assert log_file.exists(), "No log file created"
-
-        # Read the actual data
-        # NOTE(Vincent 2026-08-26) There is an inherent conflict when comparing the Parquet output
-        # to the JSON golden output as the two formats are not directly compatible (e.g. there is
-        # no `datetime` type in JSON). So here I made the decision to compare JSON to JSON by
-        # first converting the Parquet to JSON, losing some information in the process, this is
-        # a compromise.
-        actual_release_file = next(filter(lambda ff: "RELEASE" in ff.name, output_files))
-        actual_release_ppjson_file = parquet_to_ppjson(actual_release_file)
-
-        check_golden(actual_release_ppjson_file, golden_file, update_goldens)
-
-    except subprocess.CalledProcessError as ee:
-        print(f"Failure in the pipeline itself. Temporary directory preserved at: {tmpdir.name}")
-        print(ee.stdout)
-        print(ee.stderr)
-        raise
-    except:
-        print(f"Test failed. Temporary directory preserved at: {tmpdir.name}")
-        raise
-    else:
-        tmpdir.cleanup()
+    release_json = run_mocks(MOCK_MAIN, MOCK_FREETEXT, MOCK_PHENO_SEX, tmp_path)
+    check_golden(release_json, Path(__file__).parent / "output_GOLDEN.json", update_goldens)
