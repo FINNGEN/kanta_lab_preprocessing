@@ -619,7 +619,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 40763086	Vastaus: 2+	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	101	48	NA
 *	<10 ug/g Negatiivinen eli normaalitulos. Ulosteessa ei NNNNN.	0	1	*	100	41	NA
 *	U-Stixit kaikki Negat.	0	1	*	100	79	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.Näytteenoton syy: kirvely/tihent.tarveNäytteen ottotapa: keskivirtsa	NA	0	*	97	85	NA
+*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.Näytteenoton syy: kirvely/tihent.tarveNäytteen ottotapa: keskivirtsa	0	1	*	97	85	NA
 *	Nukleiinihaponosoitukset negatiiviset.F -GiarNhO: NEGF -CrypNhO: NEGF -EhisNhO: NEGF -DienNhO: NEG	NA	0	*	97	90	!! WARNING: NEW ENTRY !!
 *	Provresultat: negat Lomake	0	1	*	97	36	NA
 *	Tutkimuksen tulos: negat Lomake	0	1	*	97	44	NA
