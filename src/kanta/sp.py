@@ -50,6 +50,49 @@ COLUMNS = ["SERVICE_PROVIDER", "name", "label", "named_after", "top_org", "top_o
            "maakunta", "pct_maakunta", "pct_regional", "top_maakunta", "n_org_rows"]
 
 
+# --- The organisation code in an OID: the engine names coding systems with it (CODING_SYSTEM_MAP), kanta.refs.orgs
+# keys org_codes.tsv.gz by it.
+# Coding systems hosted by CGI (org code 3575029) embed the customer organization as "11" + its
+# Y-tunnus digits, usually zero-padded to 8, e.g. "...3575029.12.2.10.1102012566.6.17" -> "2012566"
+# (Helsinki). Customer numbers of another form can't be decoded and stay unmapped.
+CGI_CODING_SYSTEM = re.compile(r"^1\.2\.246\.537\.10\.3575029\.12\.2\.10\.(\d+)\.6\.17$")
+CGI_CUSTOMER = re.compile(r"^110?(\d{7,8})$")
+# Other organization OIDs: the code is the arc after the root
+OID_ORG_CODE = re.compile(r"^1\.2\.246\.(?:537\.)?10\.(\d+)")
+
+
+def ytunnus_check_digit(body: str) -> int | None:
+    """Check digit of a 7-digit Y-tunnus body (weights 7,9,10,5,8,4,2, mod 11); None if no valid one exists."""
+    remainder = sum(int(d) * w for d, w in zip(body, (7, 9, 10, 5, 8, 4, 2))) % 11
+    if remainder == 1:
+        return None
+    return 0 if remainder == 0 else 11 - remainder
+
+
+def complete_old_form_code(code: str) -> str:
+    """Old-form OIDs embed the 7-digit Y-tunnus body without its check digit, keeping the leading zero
+    (e.g. "1.2.246.10.0132239.10.0": 0132239 -> Y-tunnus 0132239-4). OID arcs normally have no leading
+    zeros, so a 7-digit code starting with 0 is completed to the current form used by the mapping table:
+    body + check digit, leading zeros stripped ("0132239" -> "1322394"). Other codes are returned as is."""
+    if len(code) == 7 and code.startswith("0") and code.isdigit():
+        check = ytunnus_check_digit(code)
+        if check is not None:
+            return (code + str(check)).lstrip("0")
+    return code
+
+
+def coding_system_org_code(coding_system: str) -> str | None:
+    """Organization code (Y-tunnus digits, no leading zeros) embedded in a CODING_SYSTEM OID: the CGI
+    customer for CGI-hosted systems, else the arc after 1.2.246.10. / 1.2.246.537.10. (old-form codes
+    completed); None if there is none (not an organization OID, or an undecodable CGI customer)."""
+    m = CGI_CODING_SYSTEM.match(coding_system)
+    if m:
+        customer = CGI_CUSTOMER.match(m.group(1))
+        return customer.group(1).lstrip("0") if customer else None
+    m = OID_ORG_CODE.match(coding_system)
+    return complete_old_form_code(m.group(1)).lstrip("0") if m else None
+
+
 def sql_str(x):
     return "'" + str(x).replace("'", "''") + "'"
 

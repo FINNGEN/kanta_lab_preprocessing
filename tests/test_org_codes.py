@@ -9,7 +9,8 @@ import pytest
 
 from kanta import config
 from kanta.engine import reference_data
-from kanta.engine.filters.filter_minimal import coding_system_org_code, get_coding_map
+from kanta.engine.filters.filter_minimal import get_coding_map
+from kanta.sp import coding_system_org_code
 from kanta.refs import orgs
 from kanta.refs import lock as refs_lock
 from kanta.refs.sources import gzip_bytes
