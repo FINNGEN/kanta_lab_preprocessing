@@ -46,6 +46,7 @@ from pathlib import Path
 
 from kanta import config
 from kanta.refs import lock as L
+from kanta.refs import orgs
 from kanta.refs.lock import is_frozen
 from kanta.refs.sources import CHAIN, CHAIN_NAMES, CODING, PATHS, SOURCES, STEP, freeze_unit
 
@@ -287,7 +288,7 @@ def _rebuild_built_from(names, lock, args, note=""):
 
 
 def _built_source(name, lock):
-    return __import__("kanta.refs.orgs", fromlist=["x"]).source_text(lock) if name == "org_codes" else name
+    return orgs.source_text(lock) if name == "org_codes" else name
 
 
 def cmd_fetch(args, lock):
@@ -317,8 +318,7 @@ def cmd_fetch(args, lock):
             print(f"  {line}")
     path = L.file_of(e)
     if path.suffix == ".gz" and new[:2] != b"\x1f\x8b":  # a file downloaded by hand: stored gzipped, as committed
-        from kanta.refs.sources import gzip_bytes
-        new = gzip_bytes(new)
+        new = L.gzip_bytes(new)
     written = [_write(name, e, new, url, fields, lock, args, note)]
     written += _rebuild_built_from([name], lock, args, note)
     L.write_lock(lock)
