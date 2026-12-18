@@ -7,7 +7,8 @@ them writes into `engine/data` itself.
 **Privacy.** The tables are committed, so every row covers at least `kanta.privacy.MIN_N` (5) people, and each table
 carries that people count so `python -m kanta.privacy scan` checks it: each WDL task scans its tables and fails on a
 finding, and CI scans the committed ones (`tests/test_privacy_scan.py`, which also requires the people column). A
-change to a learner is run on synthetic data with privacy traps first (`/learn-update`, step 0).
+change to a learner is run on synthetic data with privacy traps first, and a proposed table is committed alone after
+the checks in [`AGENTS.md`](AGENTS.md).
 
 **Input.** Each learner reads the latest engine run by default (`kanta.runs.latest_engine_output`: the run folder with
 the latest date under `$KANTA_DATA_ROOT/engine/`; abnormality its `_RELEASE` parquet, the others the main output).
