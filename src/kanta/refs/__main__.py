@@ -6,8 +6,12 @@ checked against the refs lock (src/kanta/refs/refs.lock.tsv).
                                               chain that may be stale (fetched before the step before them). Exit 1
                                               when a file doesn't match the lock, a built table isn't a rebuild of its
                                               inputs, or the freeze dates are out of order (CI, the image build, a run)
-  python -m kanta.refs check [NAME ...]       download, compare with the committed copy, print what changed. Never
-                                              writes; exits 0 (--strict: 1 when something changed, for a scheduled job)
+  python -m kanta.refs check [NAME ...] [--include-frozen]
+                                              download, compare with the committed copy, print what changed. Never
+                                              writes. Default: every file not frozen today (a frozen one can't be
+                                              taken until the next release); naming a file checks it anyway. One
+                                              deadline for the whole check (--deadline, 120 s): a file not done by then
+                                              is "not compared". Exits 0 (--strict: 10 changed, 3 not compared)
   python -m kanta.refs fetch NAME [--branch B] [--url U] [--hotfix REASON]
                                               download, show the changes, write the file and update the lock. After
                                               the file's freeze date it refuses, unless --hotfix REASON: a fix for this
@@ -43,6 +47,8 @@ and a synthetic engine run.
 
 import argparse
 import sys
+import threading
+import time
 from datetime import date
 from pathlib import Path
 
@@ -222,51 +228,101 @@ def _extra(name, entry, url, data):
     return extra(dict(entry, source=url), data)
 
 
-def _show(name, old: bytes, new: bytes, show_rows: int):
+def _show(name, old: bytes, new: bytes, show_rows: int, out=print):
     lines, changes = SOURCES[name].diff(old, new)
     for line in lines:
-        print(f"  {line}")
+        out(f"  {line}")
     if len(changes) and show_rows:
-        print(changes.head(show_rows).to_string(index=False))
+        out(changes.head(show_rows).to_string(index=False))
     return lines, changes
 
 
-def cmd_check(args, lock):
-    changed = errors = 0
-    for name in args.names or [n for n in lock if SOURCES[n].get is not None and not SOURCES[n].internal]:
+CHANGED, NOT_COMPARED = 10, 3  # check --strict exit codes (a crash exits 1, so it can't look like either)
+
+
+def _compare(name, e, opts, show):
+    """(same / changed / not compared, detail lines) for one file against its upstream source."""
+    out = []
+    try:
+        new, url = _download(name, e, opts)
+    except SystemExit as x:
+        return "not compared", [f"  {x}"]
+    except Exception as x:  # offline, blocked, TLS, a moved site
+        return "not compared", [f"  could not download {_source_url(name, e, opts)} ({type(x).__name__}: {x})"]
+    old = L.file_of(e).read_bytes() if L.file_of(e).exists() else b""
+    try:
+        fields, lines = _extra(name, e, url, new)
+    except Exception as x:
+        fields, lines = {}, [f"WARNING: commit / settings not read ({type(x).__name__}: {x})"]
+    out += [f"  {line}" for line in lines]
+    moved = [k for k, v in fields.items() if v != e.get(k, "")]
+    if moved:
+        out.append(f"  lock differs in {', '.join(moved)} (lock: "
+                   + "; ".join(f"{k} {e.get(k) or '-'}" for k in moved) + "): fetch records the new one")
+    if L.sha256_bytes(new) == e["sha256"] and old == new:
+        return "same", out
+    try:
+        _, changes = _show(name, old, new, show, out.append)
+    except Exception as x:  # e.g. a download that isn't the file
+        return "not compared", out + [f"  could not compare with {url} ({type(x).__name__}: {x})"]
+    return ("changed" if len(changes) else "same"), out
+
+
+def _verdict(name, e, status, today):
+    """The one-line result of a file, with its level: ACT (a decision to make) or INFO (nothing to do now)."""
+    d = e.get("frozen_from", "")
+    if status == "same":
+        return f"      {name}: same as the lock"
+    if status == "not compared":
+        return f"ACT   {name}: not compared (above): try again later, or from a machine that can reach the source"
+    if is_frozen(e, today):
+        return f"INFO  {name}: CHANGED since the lock; frozen since {d}: for the next release"
+    if d:
+        return (f"ACT   {name}: CHANGED since the lock; freezes on {d}: take it before then (/refs-update: "
+                f"python -m kanta.refs fetch {name}), or it waits for the next release")
+    return f"ACT   {name}: CHANGED since the lock: take it with /refs-update (python -m kanta.refs fetch {name})"
+
+
+def upstream(lock, names=None, *, include_frozen=False, opts=None, show=0, deadline=120.0, out=print) -> dict:
+    """Compare files with their upstream sources, never writing: name -> same / changed / not compared / frozen.
+    Default: every file with a source, except those frozen today (fetch refuses them, so a change waits for the next
+    release); include_frozen or naming a file compares it anyway. One deadline (seconds) for the whole check: a file
+    not done by then is "not compared", so a slow or half-open site can't hold up a build or a run."""
+    opts, today = opts or {}, date.today().isoformat()
+    explicit = bool(names)
+    names = names or [n for n in lock if SOURCES[n].get is not None and not SOURCES[n].internal]
+    end, results = time.monotonic() + deadline, {}
+    for name in names:
         e = _entry(name, lock)
-        print(f"== {name}: {SOURCES[name].describe}")
-        try:
-            new, url = _download(name, e, vars(args))
-        except SystemExit as x:
-            print(f"  skipped: {x}")
+        if not explicit and not include_frozen and is_frozen(e, today):
+            out(f"      {name}: frozen since {e['frozen_from']}, not checked (--include-frozen to compare)")
+            results[name] = "frozen"
             continue
-        except Exception as x:  # offline, blocked, TLS: only a warning
-            print(f"  WARNING: could not download {_source_url(name, e, vars(args))} ({x}); nothing compared")
-            continue
-        old = L.file_of(e).read_bytes() if L.file_of(e).exists() else b""
-        try:
-            fields, lines = _extra(name, e, url, new)
-        except Exception as x:
-            fields, lines = {}, [f"WARNING: commit / settings not read ({type(x).__name__}: {x})"]
+        box = {}
+        if time.monotonic() >= end:  # past the deadline: nothing more is started
+            box["r"] = ("not compared", [f"  deadline of {deadline:g} s for the whole check reached"])
+        worker = threading.Thread(target=lambda b, *a: b.update(r=_compare(*a)), args=(box, name, e, opts, show),
+                                  daemon=True)  # its own box: a worker left behind at the deadline writes nowhere else
+        if not box:
+            worker.start()
+            worker.join(max(0.0, end - time.monotonic()))
+        status, lines = box.get("r") or ("not compared", [f"  deadline of {deadline:g} s for the whole check reached"])
+        out(f"== {name}: {SOURCES[name].describe}")
         for line in lines:
-            print(f"  {line}")
-        moved = [k for k, v in fields.items() if v != e.get(k, "")]
-        if moved:
-            print(f"  lock differs in {', '.join(moved)} (lock: " + "; ".join(f"{k} {e.get(k) or '-'}" for k in moved) + ")")
-        if L.sha256_bytes(new) == e["sha256"] and old == new:
-            print("  same file as the committed one" + (" (fetch records the new " + ", ".join(moved) + ")" if moved else ""))
-            continue
-        try:
-            _, changes = _show(name, old, new, args.show)
-        except Exception as x:  # e.g. a download that isn't the file: report it, go on with the others
-            print(f"  ERROR: could not compare with {url} ({type(x).__name__}: {x})")
-            errors += 1
-            continue
-        changed += bool(len(changes))
-    print(f"{changed} file(s) with changes" + (" (python -m kanta.refs fetch NAME to take them)" if changed else "")
-          + (f"; {errors} could not be compared" if errors else ""))
-    return 1 if errors or (args.strict and changed) else 0
+            out(line)
+        out(_verdict(name, e, status, today))
+        results[name] = status
+    counts = {s: sum(v == s for v in results.values()) for s in ("changed", "not compared", "same", "frozen")}
+    out("upstream: " + ", ".join(f"{n} {s}" for s, n in counts.items() if n))
+    return results
+
+
+def cmd_check(args, lock):
+    results = upstream(lock, args.names, include_frozen=args.include_frozen, opts=vars(args), show=args.show,
+                       deadline=args.deadline)
+    if not args.strict:
+        return 0
+    return CHANGED if "changed" in results.values() else NOT_COMPARED if "not compared" in results.values() else 0
 
 
 def _entry(name, lock):
@@ -350,7 +406,10 @@ def main(argv=None):
                    "order")
     c = sub.add_parser("check", help="download and compare; never writes")
     c.add_argument("names", nargs="*", help=f"any of {', '.join(SOURCES)} (default: every file with a fetcher)")
-    c.add_argument("--strict", action="store_true", help="exit 1 when something changed")
+    c.add_argument("--strict", action="store_true",
+                   help=f"exit {CHANGED} when something changed, else {NOT_COMPARED} when something couldn't be compared")
+    c.add_argument("--include-frozen", action="store_true", help="also compare the files frozen today")
+    c.add_argument("--deadline", type=float, default=120, help="seconds for the whole check (default 120)")
     f = sub.add_parser("fetch", help="download, show the changes, write the file and the lock")
     f.add_argument("name", choices=list(SOURCES))
     f.add_argument("--hotfix", metavar="REASON", help="fetch a frozen file anyway, for this release (a fix); the "

@@ -424,7 +424,7 @@ frozen: `unit_mapping.txt` (source `internal`), pinned only while frozen.
 | Command | What it does |
 |---|---|
 | `python -m kanta.refs verify` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI) |
-| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream; never writes |
+| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it); one deadline for the whole check (`--deadline`, 120 s) |
 | `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`) |
 | `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
 
