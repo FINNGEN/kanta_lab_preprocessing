@@ -1,6 +1,6 @@
 ---
 name: refs-update
-description: Update an external reference file (injection, harmonisation, thl, sote, municipality_history) through python -m kanta.refs: check what changed upstream, fetch after approval (file + lock; sote and the municipality tables also rebuild the organisation codes, org_codes.tsv.gz), review what the engine would name differently, check the engine on synthetic data, and commit the files and lock on their own.
+description: Update an external reference file (injection, harmonisation, thl, sote, municipality_history) through python -m kanta.refs: check what changed upstream, fetch after approval (file + lock; sote and municipality_history also rebuild the organisation codes, org_codes.tsv.gz), review what the engine would name differently, check the engine on synthetic data, and commit the files and lock on their own.
 argument-hint: <name, e.g. injection [--branch dev]>
 ---
 
