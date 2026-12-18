@@ -52,16 +52,16 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.intake`, `kanta.engine` | the pipeline (below); `engine/data/` holds the tables the engine reads | `python -m kanta.intake`, `python -m kanta.engine` |
 | `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv`; builds the organisation codes (`org_codes.tsv.gz`) from the register | `python -m kanta.refs verify\|check\|fetch\|freeze` |
 | `kanta.learn` | tables the engine reads, learned from a run: the abnormality limits, and the tallies the review skills read (pos/neg texts, reference-text limits) | WDL task `learn` |
-| `kanta.report` | counts, summaries, unit-rule review, SP names | WDL tasks |
-| `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks |
+| `kanta.report` | the summaries for the OMOP mapping, the release diff, the unit-rule review | WDL task `report` |
+| `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks `products`, `intake.tidyup` |
 | `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run\|sp\|audit\|site` |
 | `published/` | what has left the secure environment (aggregates only): `published/summaries/` | |
 | `scripts/dev/`, `scripts/analysis/` | dev tooling (synthetic data, run comparison, the commit-rule check) and research; never imported, never in a WDL | |
 
 Dependencies point one way, and `tests/test_layers.py` checks it: `scripts/` → `kanta`, never back; `learn`, `report`,
 `products`, `qc_portal` and `refs` never import each other; they and the pipeline share code only through the core
-(`config`, `runs`, `privacy`, `sp`, `log_utils`, `output`) and the engine's reference tables. Steps pass results to
-each other as files.
+(`config`, `runs`, `privacy`, `sp`, `log_utils`, `output`, `refs.lock`) and the engine's reference tables. Steps
+pass results to each other as files.
 
 ### Tests and checks
 
@@ -123,7 +123,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `harmonization_omop::VOCABULARY_ID` | NA | Vocabulary of the OMOP concept | `LOINC` or `SNOMED`; APPROVED rows only. |
 | `TEST_OUTCOME` | `TEST_OUTCOME` | Outcome sent by the lab (H high, L low, N normal, A abnormal, ...) | AR/LABRA exception codes ([AR/LABRA - Poikkeustilanneviestit](https://91.202.112.142/codeserver/pages/publication-view-page.xhtml?distributionKey=10329&versionKey=324&returnLink=fromVersionPublicationList), following HL7 v2 table 0078); `<` and `>` are rewritten to `L` and `H`. N.B. clinicians report it is generated automatically and not always reliable, e.g. on panels it can apply to the whole panel while the free text differs per test. Conflicts with `OUTCOME_POS_EXTRACTED` are flagged in `QC_NOTES`; in general prefer the extracted columns. |
 | `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if it is a known unit (as for `IS_UNIT_EXTRACTED`). For `+`-style results (`+`, `++`, `3+`, mostly urine strips) the whitelisted text itself. |
-| `imputed::TEST_OUTCOME` | `TEST_OUTCOME_IMPUTED` | Outcome imputed from the harmonized value | `L` / `H` / `N` from per-OMOP limits in [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv), learned from rows that have both a value and a lab outcome (WDL `abnormality`), in the harmonized units of the run they were learned from: rebuild them when the target units change. `*` (`L*`, `H*`): the limit was hard to estimate, use with caution. See the [handbook](https://docs.finngen.fi/finngen-data-specifics/red-library-data-individual-level-data/what-phenotype-files-are-available-in-sandbox-1/kanta-lab-values/data). |
+| `imputed::TEST_OUTCOME` | `TEST_OUTCOME_IMPUTED` | Outcome imputed from the harmonized value | `L` / `H` / `N` from per-OMOP limits in [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv), learned from rows that have both a value and a lab outcome (WDL `learn`), in the harmonized units of the run they were learned from: rebuild them when the target units change. `*` (`L*`, `H*`): the limit was hard to estimate, use with caution. See the [handbook](https://docs.finngen.fi/finngen-data-specifics/red-library-data-individual-level-data/what-phenotype-files-are-available-in-sandbox-1/kanta-lab-values/data). |
 | `extracted::IS_POS` | `OUTCOME_POS_EXTRACTED` | Positive (`1`) or negative (`0`) result from the free text | Free texts checked by hand, in [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv): texts containing `pos`/`neg` on any test (OMOP `*`; RH pos/neg skipped), `+`-style results per OMOP concept. |
 | `QC_PASS` | `QC_PASS` | Numeric QC status | `2`: unchecked; `1`: the concept has QC rules and the row passed; `0`: failed a rule in [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv) (impossible/implausible values, unresolvable units; each threshold is written in a unit and converted into the concept's harmonized unit through the harmonisation table when loaded, and a rule with no conversion is skipped with a warning) or has an outcome conflict. These are the filters used for GWAS and downstream analyses; check them against your own needs. |
 | `QC_NOTES` | `QC_NOTES` | Why a row was flagged | `;`-separated: the failed rule's note (e.g. `IMPLAUSIBLE_VALUE`), `OUTCOME_EXTRACT_CONFLICT` (`TEST_OUTCOME` N with a positive extraction, or A with a negative one), `bimodal_split (...)` (unit injected where the units' value ranges overlap). |
@@ -235,9 +235,15 @@ columns to read and keep, how to rename them, which values to drop, the regexes,
 release columns), so there are virtually no hard-coded elements in the code itself.
 
 ## TECHNICAL INFO
-The engine ([`kanta.engine`](/src/kanta/engine/)) runs the following steps on each chunk, in this order
+The engine ([`kanta.engine`](/src/kanta/engine/)) reads the data in chunks of `--chunk-size` rows, processed in
+parallel by `--n-workers` processes with pandas, with the reference tables loaded once per run
+([`reference_data.py`](/src/kanta/engine/reference_data.py)). On each chunk, in this order
 ([`pipes.py`](/src/kanta/engine/pipes.py)): the input columns are renamed, the raw values snapshotted into the
-`source::` columns, then the filters below run, and the output columns are selected.
+`source::` columns, then the filters below run, and the output columns are selected. The
+[filters folder](/src/kanta/engine/filters/) holds one script per step, each with a `run()` that chains its functions.
+
+`python -m kanta` runs the whole pipeline (intake + engine) locally; `python -m kanta.intake` and
+`python -m kanta.engine` each stage on its own, as the WDL runs them. `--help` on each describes every option.
 
 ## [MINIMAL](/src/kanta/engine/filters/filter_minimal.py)
 - `APPROX_EVENT_DATETIME` is built from the day and time; unparseable rows are dropped (and logged)
@@ -332,17 +338,6 @@ earlier release:
 - rows whose `TEST_OUTCOME` contradicts the extracted positive/negative status get `QC_PASS` `0` and
   `OUTCOME_EXTRACT_CONFLICT`
 
-## How it works
-The data is read in chunks of `--chunk-size` rows, processed in parallel by `--n-workers` processes, with pandas. The
-[filters folder](/src/kanta/engine/filters/) holds one script per conceptual step; each has a `run()` function that
-chains its individual functions, so the munging/QC is compartmentalized and new features are easy to add. Reference
-tables are loaded once per run ([`reference_data.py`](/src/kanta/engine/reference_data.py)).
-
-- `python -m kanta`: the whole pipeline (intake + engine), locally
-- `python -m kanta.intake` and `python -m kanta.engine`: each stage on its own, as the WDL runs them
-
-`--help` on each describes every option.
-
 # RUNNING A RELEASE
 
 A release takes several engine runs: each run produces the reference tables the next one needs, and they are plugged
@@ -400,13 +395,9 @@ flowchart TD
   data --> run5["5. Final run"]
 ```
 
-Every table the engine reads is bundled in the image from [`src/kanta/engine/data/`](/src/kanta/engine/data/):
-- **External** (injection results; the harmonisation table with the OMOP mapping, the secondary injection and the
-  conversions; THL's lab list; the organisation codes, built from THL's sote register): fetched with `kanta.refs`
-  and frozen per release, see [Reference files and freezes](#reference-files).
-- **Learned or curated** (reference limits, pos/neg and abnormality tables, QC rules): the review skills write the
-  first two from a tally (`/update-ref`, `/update-posneg`), `/learn-update` takes the abnormality table as the learner
-  proposes it; `omop_qc.tsv` is edited by hand.
+Every table the engine reads is bundled in the image from [`src/kanta/engine/data/`](/src/kanta/engine/data/): the
+external ones fetched and frozen with `kanta.refs`, the others learned or edited here; the table under
+[Reference files and freezes](#reference-files) says how each is made.
 
 Then commit and rebuild the engine image before the next run: `python docker/build_docker.py --push [--version v4]`
 builds the image from the commit (`kanta:<short sha>[-<version>]`; uncommitted changes are left out), checks the
@@ -450,7 +441,7 @@ The release steps above say when each is frozen.
 release can't do without: `fetch NAME --hotfix "REASON"`, which keeps the freeze date and records the reason in the
 lock's `note` (for `unit_mapping`, it records the edited file). A postponed release: a later date lifts a freeze
 (`freeze STEP LATER_DATE`, the later steps first); nothing clears one. The next release: `freeze STEP DATE
---next-release`, then fetch. `status` warns when a step was fetched before the step before it (e.g. `thl` hotfixed
+--next-release`, then fetch. `verify` warns when a step was fetched before the step before it (e.g. `thl` hotfixed
 after `injection` was made): the later step may need redoing.
 
 **The engine's tables.** Every table the engine reads, in [`src/kanta/engine/data/`](/src/kanta/engine/data/) (the
@@ -477,11 +468,11 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 
 | Task | What it produces |
 |---|---|
-| `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log (its `META` lines at the top: a hash of the code, each `engine/data` table's sha256, the refs lock; [`kanta.log_utils`](/src/kanta/log_utils.py)) |
-| `learn` | The tables the review skills read: the per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md), `/learn-update`), `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
+| `run_engine` | The engine output, the release file, `_errors.parquet`, `_unit_lookup.tsv` and the log (its `META` lines at the top: a hash of the code, each `engine/data` table's sha256, the refs lock; [`kanta.log_utils`](/src/kanta/log_utils.py)) |
+| `learn` | The tables and tallies for the next run: the per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md), `/learn-update`), `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
 | `report` | The reports on the engine output ([`kanta.report`](/src/kanta/report/README.md)), in two lanes side by side. Reruns each new day (it takes the release name) and names its files with it: the summary tables per test name × unit, for the OMOP mappings (`summaries`; the published ones are in [`published/summaries/`](/published/summaries/)); `<release>_release_diff.html`, what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded (`release_diff`); `<release>_unit_mapping_review.tsv`, `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) (`unit_review`) |
 | `products` | The data products unpacked from the engine output ([`kanta.products`](/src/kanta/products/README.md)), named with the release name like `report`: the Nightingale metabolomics panel and risk scores, from free text (`metabolomics`) |
 | `release` | The engine outputs named with the release name (`<prefix>_<YYYY_MM_DD>`); it starts as soon as `run_engine` ends |
 
-The tallies and tables these tasks produce are reviewed into `src/kanta/engine/data/` by the review skills; the
-engine never writes them.
+The tables and tallies these tasks produce go into `src/kanta/engine/data/` only through the skills named above
+(rules in [`src/kanta/learn/AGENTS.md`](/src/kanta/learn/AGENTS.md)); the engine never writes them.
