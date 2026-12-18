@@ -7,11 +7,13 @@ from kanta import config, log_utils
 from kanta.refs import lock as refs_lock
 
 
-def test_header_has_every_key_and_the_table_hashes():
+def test_header_has_every_key_and_the_table_hashes(monkeypatch):
+    monkeypatch.setenv("KANTA_GIT_REV", "a1b2c3d")  # set in the kanta image (docker/Dockerfile)
     lines = log_utils.header_lines(input_file="in.parquet", output_prefix="out/run", chunk_size=10, test=True)
     keys = [k for k, _ in lines]
-    assert keys[:6] == ["start", "input_file", "output_prefix", "args", "code", "python"]
-    d = dict(lines[:6])
+    assert keys[:7] == ["start", "input_file", "output_prefix", "args", "code", "image_commit", "python"]
+    d = dict(lines[:7])
+    assert d["image_commit"] == "a1b2c3d"
     assert d["input_file"] == "in.parquet" and d["output_prefix"] == "out/run"
     assert d["args"] == "chunk_size=10 test=True"
     assert d["code"] == f"sha256 {log_utils.code_hash()} ({len(log_utils.code_files())} files)"
