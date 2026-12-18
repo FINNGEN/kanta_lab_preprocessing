@@ -408,7 +408,8 @@ Every table the engine reads is bundled in the image from [`src/kanta/engine/dat
 
 Then commit and rebuild the engine image before the next run: `python docker/build_docker.py --push [--version v4]`
 builds the image from the commit (`kanta:<short sha>[-<version>]`; uncommitted changes are left out), checks the
-reference tables against the refs lock inside the build (a mismatch stops it), reports what changed upstream, and
+reference tables against the refs lock inside the build (a mismatch stops it), reports what changed upstream (frozen
+files too, for the next release), and
 prints the image to put in `wdl/engine.json` and `wdl/intake.json`. Where there is no git (a copy of the files without
 `.git`), it builds the pushed commit on GitHub whose files are exactly the ones there, and stops if no branch has them;
 `build_docker.py BRANCH` builds a given branch or commit.
@@ -426,7 +427,7 @@ frozen: `unit_mapping.txt` (source `internal`), pinned only while frozen.
 | Command | What it does |
 |---|---|
 | `python -m kanta.refs verify` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI) |
-| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it); one deadline for the whole check (`--deadline`, 120 s) |
+| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it); one deadline for the whole check (`--deadline`, 120 s). Ends with a table (frozen, file against the lock, upstream) and the STOP / ACT / INFO lines |
 | `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`) |
 | `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
 
