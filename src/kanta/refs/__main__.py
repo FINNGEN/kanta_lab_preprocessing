@@ -21,8 +21,8 @@ THL's test names from the units unit_mapping cleans, its results are keyed by te
 built on the injected units. The files of a step freeze together (`freeze thl` also freezes unit_mapping). Freezing a
 step also freezes the steps before it (those with no date or a later one); a step can't move past a step after it
 (move that one first), and --next-release moves the step and every step after it to DATE, for the next release. The
-coding tables (sote, municipality_history, municipality_to_region, org_codes) are outside the chain, one date for all
-four (`freeze coding DATE`). A later date lifts a freeze; nothing clears one. unit_mapping is edited here, not fetched:
+coding tables (sote, municipality_history, org_codes) are outside the chain, one date for all three
+(`freeze coding DATE`). A later date lifts a freeze; nothing clears one. unit_mapping is edited here, not fetched:
 it enters the lock when first frozen, freeze records its sha256, verify checks it only while frozen, and
 `fetch unit_mapping --hotfix REASON` records an edit made in a freeze.
 
@@ -30,8 +30,8 @@ For the files on GitHub (injection, harmonisation) check and fetch also resolve 
 injection results read the settings they were made with (the injection repo's data/injection_metadata.json at that
 commit, which must name the downloaded file by its sha256); fetch records both in the lock (commit, settings).
 
-Names: injection, harmonisation, thl, sote, municipality_history, municipality_to_region (by hand only), and org_codes:
-the engine's organisation-code table, built from sote and the municipality tables (kanta.refs.orgs), never downloaded.
+Names: injection, harmonisation, thl, sote, municipality_history, and org_codes: the engine's organisation-code
+table, built from sote and municipality_history (kanta.refs.orgs), never downloaded.
 Fetching one of its inputs rebuilds it; `fetch org_codes` rebuilds it alone (after a change to kanta.refs.orgs), and
 verify also checks it matches a rebuild. The THL files
 (thl, sote) are on koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: run check / fetch
@@ -277,7 +277,7 @@ def _write(name, e, new, url, fields, lock, args, note=""):
 
 
 def _rebuild_built_from(names, lock, args, note=""):
-    """Rebuild every table built from one of `names` (org_codes from sote and the municipality tables)."""
+    """Rebuild every table built from one of `names` (org_codes from sote and municipality_history)."""
     out = []
     for name, src in SOURCES.items():
         if src.built_from and set(names) & set(src.built_from):

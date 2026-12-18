@@ -1,6 +1,6 @@
 """The organisation-code table the engine names coding systems with (config.ORG_CODES_FILE, org_codes.tsv.gz), built
-from the committed THL sote register and the municipality tables only: no data goes in, so it changes only when one of
-those inputs (or the rules below) changes. `python -m kanta.refs fetch sote` (or a municipality table) rebuilds it and
+from the committed THL sote register and municipality table only: no data goes in, so it changes only when one of
+those inputs (or the rules below) changes. `python -m kanta.refs fetch sote` (or municipality_history) rebuilds it and
 updates its lock row; `python -m kanta.refs fetch org_codes` rebuilds it alone, after a change to the rules here.
 
 One row per organisation code, every code in the register plus MANUAL_ORGS:
@@ -17,8 +17,8 @@ Lookup of a code, first hit wins (how):
             Keski-Uudenmaan hyvinvointialue (OID code 28449694, Y-tunnus 3221340-6)
   manual    MANUAL_ORGS below: organisations missing from the register
 maakunta (region_reason): `regional` only if the organisation is public (A:Sektori 1), not a lab serving several regions
-(MULTI_REGION_LABS), and its municipality (A:Sijainti kunta) maps to a maakunta via municipality_to_region.tsv
-(municipality_history.tsv for merged municipalities); otherwise empty, with multi_region_lab / not_public /
+(MULTI_REGION_LABS), and its municipality (A:Sijainti kunta) maps to a maakunta via municipality_history.tsv
+(every municipality code since 1990, current and merged away); otherwise empty, with multi_region_lab / not_public /
 no_municipality.
 """
 import csv
@@ -29,7 +29,7 @@ from kanta import config
 from kanta.sp import OID_ORG_CODE, complete_old_form_code
 from kanta.refs import lock as refs_lock
 
-INPUTS = ("sote", "municipality_to_region", "municipality_history")
+INPUTS = ("sote", "municipality_history")
 COLUMNS = ["code", "org_name", "maakunta", "how", "sector", "municipality", "region_reason", "sote_id"]
 
 MULTI_REGION_LABS = {"24838684": "NordLab", "21261066": "ISLAB"}
@@ -76,35 +76,33 @@ def read_register(sote_bytes: bytes):
     return by_code, by_yt
 
 
-def read_municipalities():
-    with open(config.MUNICIPALITY_TO_REGION_FILE, encoding="utf-8") as f:
-        muni = {r["MunicipalityCode"]: r["Maakunta"] for r in csv.DictReader(f, delimiter="\t")}
+def read_municipalities() -> dict[str, str]:
+    """Municipality code -> maakunta, for every code since 1990 (current and merged away)."""
     with open(config.MUNICIPALITY_HISTORY_FILE, encoding="utf-8") as f:
-        old = {r["MunicipalityCode"]: r["Maakunta"] for r in csv.DictReader(f, delimiter="\t")}
-    return muni, old
+        return {r["MunicipalityCode"]: r["Maakunta"] for r in csv.DictReader(f, delimiter="\t")}
 
 
-def region(code, sector, mcode, muni, old, maakunta=None):
+def region(code, sector, mcode, muni, maakunta=None):
     """(maakunta or "", region_reason) of a resolved organisation."""
     if code in MULTI_REGION_LABS:
         return "", "multi_region_lab"
     if sector != "1":
         return "", "not_public"
-    mk = maakunta or muni.get(mcode) or old.get(mcode)
+    mk = maakunta or muni.get(mcode)
     return (mk, "regional") if mk else ("", "no_municipality")
 
 
-def build_rows(sote_bytes: bytes, muni: dict, old: dict) -> list[dict]:
+def build_rows(sote_bytes: bytes, muni: dict) -> list[dict]:
     by_code, by_yt = read_register(sote_bytes)
     rows = []
     for code in sorted(set(by_code) | set(by_yt) | set(MANUAL_ORGS), key=lambda c: (len(c), c)):
         if code in by_code or code in by_yt:
             how = "org_root" if code in by_code else "ytunnus"
             oid, name, sector, mcode = (by_code if how == "org_root" else by_yt)[code][1]
-            mk, reason = region(code, sector, mcode, muni, old)
+            mk, reason = region(code, sector, mcode, muni)
         else:
             how, (name, sector, manual_mk), oid, mcode = "manual", MANUAL_ORGS[code], "", ""
-            mk, reason = region(code, sector, None, muni, old, manual_mk)
+            mk, reason = region(code, sector, None, muni, manual_mk)
         clean = lambda s: str(s or "").translate({9: " ", 10: " ", 13: " "})  # noqa: E731 (names as THL wrote them, no tabs or newlines)
         rows.append(dict(code=code, org_name=clean(name), maakunta=mk, how=how, sector=sector.strip(),
                          municipality=mcode, region_reason=reason, sote_id=oid))
@@ -115,8 +113,7 @@ def build() -> bytes:
     """org_codes.tsv.gz's bytes from the committed inputs (checked against the refs lock first). The same inputs always
     give the same bytes (rows sorted by code, gzip without a timestamp)."""
     refs_lock.verify(INPUTS)
-    muni, old = read_municipalities()
-    rows = build_rows(config.SOTE_REGISTER_FILE.read_bytes(), muni, old)
+    rows = build_rows(config.SOTE_REGISTER_FILE.read_bytes(), read_municipalities())
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLUMNS, delimiter="\t", lineterminator="\n")
     w.writeheader()

@@ -50,8 +50,7 @@ except ImportError:
     rapidgzip = None
 
 SOTE = config.SOTE_REGISTER_FILE  # sote register: unit OID -> municipality (';'-separated, ISO-8859-1)
-REGION_TABLE = config.MUNICIPALITY_TO_REGION_FILE  # municipality code -> Maakunta
-HISTORY_TABLE = config.MUNICIPALITY_HISTORY_FILE  # every municipality code since 1990 -> its maakunta
+HISTORY_TABLE = config.MUNICIPALITY_HISTORY_FILE  # every municipality code since 1990 -> its maakunta (LastYear: last valid)
 NA = "NA"
 MISSING = {"", "NA", "PUUTTUU"}  # compared upper-cased
 PROFESSIONAL = "1.2.246.537.28."  # individual healthcare professionals
@@ -312,8 +311,9 @@ def main():
         sys.exit("--output must differ from --input")
 
     rows = read_register(SOTE)
-    region_table = load_region_table(REGION_TABLE)
     history_table = load_region_table(HISTORY_TABLE)
+    last = max(r["LastYear"] for r in history_table.values())  # the current classification year
+    region_table = {c: r for c, r in history_table.items() if r["LastYear"] == last}  # current municipalities
     print(f"sote register: {len(rows):,} units; region table: {len(region_table)} municipalities; history: "
           f"{len(history_table)} municipality codes", file=sys.stderr)
     if args.test:

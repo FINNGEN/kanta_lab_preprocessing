@@ -1,6 +1,6 @@
 """Coding systems -> organisation and maakunta: the engine's lookup by organisation code
 (filters/filter_minimal.get_coding_map, on config.ORG_CODES_FILE) and the table's builder (kanta.refs.orgs, from THL's
-sote register and the municipality tables only)."""
+sote register and municipality_history only)."""
 
 import gzip
 
@@ -103,13 +103,12 @@ SOTE_ROWS = [
     ("1.2.246.10.55555555.10.0", "Lyhyt", "", "1", "2 Yksityinen", "", ""),  # no long name: the abbreviation
 ]
 MUNI = {"837": "Pirkanmaa", "091": "Uusimaa", "245": "Uusimaa", "050": "Satakunta", "564": "Pohjois-Pohjanmaa",
-        "999": "Lappi"}
-MUNI_OLD = {"001": "Varsinais-Suomi"}
+        "999": "Lappi", "001": "Varsinais-Suomi"}  # 001: merged away, still in municipality_history
 
 
 def built():
     text = ";".join(SOTE_HEAD) + "\n" + "".join(";".join(r) + "\n" for r in SOTE_ROWS)
-    rows = orgs.build_rows(gzip_bytes(text.encode("iso-8859-1")), MUNI, MUNI_OLD)
+    rows = orgs.build_rows(gzip_bytes(text.encode("iso-8859-1")), MUNI)
     return {r["code"]: r for r in rows}
 
 
@@ -139,7 +138,7 @@ def test_build_rows_sorted_and_complete():
 
 
 def test_committed_table_matches_a_rebuild():
-    """org_codes.tsv.gz is exactly what kanta.refs.orgs builds from the committed register and municipality tables
+    """org_codes.tsv.gz is exactly what kanta.refs.orgs builds from the committed register and municipality_history
     (so nobody edits it by hand), and every input matches the refs lock."""
     refs_lock.verify(("org_codes", *orgs.INPUTS))
     committed = refs_lock.file_of(refs_lock.read_lock()["org_codes"]).read_bytes()
@@ -149,7 +148,7 @@ def test_committed_table_matches_a_rebuild():
 
 
 def test_fetching_an_input_rebuilds_org_codes(tmp_path, monkeypatch, capsys):
-    """`kanta.refs fetch municipality_to_region --from-file` (on copies in tmp_path) rewrites the input, rebuilds
+    """`kanta.refs fetch municipality_history --from-file` (on copies in tmp_path) rewrites the input, rebuilds
     org_codes.tsv.gz from it, updates both lock rows, and verify then passes; a hand edit of org_codes makes it fail."""
     import shutil
     from kanta.refs import __main__ as refs_cli
@@ -163,21 +162,20 @@ def test_fetching_an_input_rebuilds_org_codes(tmp_path, monkeypatch, capsys):
     refs_lock.write_lock(keep, lock_file)
     monkeypatch.setattr(config, "REFS_LOCK_FILE", lock_file)
     monkeypatch.setattr(refs_lock, "PACKAGE_DIR", tmp_path)
-    for attr, name in (("SOTE_REGISTER_FILE", "sote"), ("MUNICIPALITY_TO_REGION_FILE", "municipality_to_region"),
-                       ("MUNICIPALITY_HISTORY_FILE", "municipality_history")):
+    for attr, name in (("SOTE_REGISTER_FILE", "sote"), ("MUNICIPALITY_HISTORY_FILE", "municipality_history")):
         monkeypatch.setattr(config, attr, tmp_path / lock[name]["path"])
     # Helsinki (091) moved to another maakunta: HELSINGIN KAUPUNKI (code 2012566) follows
-    muni = pd.read_csv(config.MUNICIPALITY_TO_REGION_FILE, sep="\t", dtype=str, keep_default_na=False)
+    muni = pd.read_csv(config.MUNICIPALITY_HISTORY_FILE, sep="\t", dtype=str, keep_default_na=False)
     muni.loc[muni["MunicipalityCode"] == "091", "Maakunta"] = "Testimaa"
-    new_file = tmp_path / "municipality_to_region_new.tsv"
+    new_file = tmp_path / "municipality_history_new.tsv"
     muni.to_csv(new_file, sep="\t", index=False)
-    assert refs_cli.main(["fetch", "municipality_to_region", "--from-file", str(new_file), "--show", "0"]) == 0
+    assert refs_cli.main(["fetch", "municipality_history", "--from-file", str(new_file), "--show", "0"]) == 0
     assert "org_codes" in capsys.readouterr().out
     rows = pd.read_csv(tmp_path / lock["org_codes"]["path"], sep="\t", dtype=str, keep_default_na=False)
     assert rows.set_index("code").loc["2012566", "maakunta"] == "Testimaa"
     new_lock = refs_lock.read_lock()
     assert new_lock["org_codes"]["sha256"] != lock["org_codes"]["sha256"]
-    assert new_lock["municipality_to_region"]["sha256"][:12] in new_lock["org_codes"]["source"]
+    assert new_lock["municipality_history"]["sha256"][:12] in new_lock["org_codes"]["source"]
     assert refs_cli.main(["verify"]) == 0
     # a hand edit (lock updated to match) is caught: it isn't what the inputs build
     path = tmp_path / lock["org_codes"]["path"]

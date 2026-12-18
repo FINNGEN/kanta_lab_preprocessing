@@ -28,9 +28,7 @@ REFS_DATA_DIR = REFS_DIR / "data"
 REFS_LOCK_FILE = REFS_DIR / "refs.lock.tsv"
 # THL's sote organisation register (OID 1.2.246.537.6.202; ';'-separated, ISO-8859-1, gzipped here)
 SOTE_REGISTER_FILE = REFS_DATA_DIR / "sote.txt.gz"
-# municipality -> maakunta / hyvinvointialue (Statistics Finland), current municipalities
-MUNICIPALITY_TO_REGION_FILE = REFS_DATA_DIR / "municipality_to_region.tsv"
-# every municipality code since 1990 -> its maakunta (Statistics Finland), for merged-away municipalities
+# every municipality code since 1990 (current and merged-away) -> its maakunta (Statistics Finland)
 MUNICIPALITY_HISTORY_FILE = REFS_DATA_DIR / "municipality_history.tsv"
 
 # Unit-injection results released by FINNGEN/kanta_lab_injection (data/injection_results.tsv): the committed snapshot,
@@ -205,7 +203,7 @@ MEASUREMENT_METHOD_MAP = {
 }
 
 # Organisation code (in a CODING_SYSTEM OID) -> organisation name and maakunta, for CODING_SYSTEM_MAP and
-# CODING_SYSTEM_MAAKUNTA. Built from the sote register and the municipality tables by kanta.refs.orgs (no data goes
+# CODING_SYSTEM_MAAKUNTA. Built from the sote register and municipality_history by kanta.refs.orgs (no data goes
 # in), pinned in the refs lock; the engine reads its code, org_name and maakunta columns.
 ORG_CODES_FILE = DATA_DIR / "org_codes.tsv.gz"
 
