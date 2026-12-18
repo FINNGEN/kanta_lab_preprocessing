@@ -147,11 +147,11 @@ def cmd_verify(args, lock):
     if coding:
         print(f"  coding  {_freeze_text(lock[coding[0]], today)} ({', '.join(coding)})")
     for line in stale_steps(lock):
-        print(f"  WARNING: {line}")
+        print(f"ACT   {line}")
     problems = mismatch + stale_built(lock) + freeze_problems(lock)
     print()
     for line in problems:
-        print(line)
+        print(f"STOP  {line}")
     print("refs lock: " + ("MISMATCH" if problems else f"all {len(lock)} files match"))
     return 1 if problems else 0
 
@@ -394,7 +394,7 @@ def cmd_fetch(args, lock):
     written += _rebuild_built_from([name], lock, args, note)
     L.write_lock(lock)
     for line in stale_steps(lock):
-        print(f"WARNING: {line}")
+        print(f"ACT   {line}")
     print(f"Wrote {', '.join(str(p) for p in written)} and updated {config.REFS_LOCK_FILE.name}. "
           f"Next: {SOURCES[name].then or 'commit them together'}.")
     return 0

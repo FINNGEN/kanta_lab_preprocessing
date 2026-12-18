@@ -107,8 +107,12 @@ def problems(names=None, lock: dict | None = None) -> list[str]:
                        f"or record the change as a fix for this release with "
                        f"`python -m kanta.refs fetch {name} --hotfix REASON`")
         elif sha256(path) != e["sha256"]:
+            how = (f"frozen since {e['frozen_from']}: restore it with git, or for a fix this release can't do without "
+                   f"`python -m kanta.refs fetch {name} --hotfix REASON`" if is_frozen(e) else
+                   f"change it only with `python -m kanta.refs fetch {name}` (it updates the lock), or restore it "
+                   f"with git")
             out.append(f"{name}: {path.name} differs from the refs lock (sha256 {sha256(path)[:12]}…, "
-                       f"lock {e['sha256'][:12]}…)")
+                       f"lock {e['sha256'][:12]}…): {how}")
     return out
 
 
