@@ -18,8 +18,9 @@ from kanta.refs import lock as refs_lock
 
 logger = logging.getLogger(__name__)
 
-# the external tables the engine reads (kanta.refs manages them)
-ENGINE_REFS = ("injection", "harmonisation", "thl", "org_codes")
+# the tables the engine reads that are pinned in the refs lock (kanta.refs manages them): the external ones, and
+# unit_mapping (edited here, checked from its freeze date on)
+ENGINE_REFS = ("injection", "harmonisation", "thl", "org_codes", "unit_mapping")
 
 
 def main(
@@ -48,8 +49,13 @@ def main(
     refs_lock.verify(ENGINE_REFS)
     lock = refs_lock.read_lock()
     for name in ENGINE_REFS:
-        logger.info(f"Reference {name}: pinned snapshot {lock[name]['path']}, sha256 {lock[name]['sha256'][:12]} "
-                    f"(no download; fetched {lock[name]['fetched']} by kanta.refs from {lock[name]['source']})")
+        e = lock[name]
+        if e["source"] == refs_lock.INTERNAL_SOURCE:
+            logger.info(f"Reference {name}: {e['path']}, edited in this repo, frozen from {e['frozen_from']}"
+                        + (f", sha256 {e['sha256'][:12]}" if e["sha256"] else ""))
+            continue
+        logger.info(f"Reference {name}: pinned snapshot {e['path']}, sha256 {e['sha256'][:12]} "
+                    f"(no download; fetched {e['fetched']} by kanta.refs from {e['source']})")
 
     # Load every reference table once, up front, before workers start.
     reference_data.warm_all()
