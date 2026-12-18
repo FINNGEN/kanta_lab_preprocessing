@@ -1,6 +1,6 @@
 harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3000081	30000	>	nmol/l	WRONG_UNIT	Probably wrong source unit	cloZAPine [Moles/volume] in Serum or Plasma
-3000330	0.3	<	ratio	IMPLAUSIBLE_VALUE	NA	Specific gravity of Urine by Test strip
+3000330	0.3	<	1	IMPLAUSIBLE_VALUE	NA	Specific gravity of Urine by Test strip
 3000475	2000000	>	e6/l	IMPLAUSIBLE_VALUE	NA	Leukocytes [#/volume] in Synovial fluid
 3000570	1000	>	ug/g	IMPLAUSIBLE_VALUE	NA	Elastase.pancreatic [Mass/mass] in Stool
 3000963	500	>	g/l	IMPLAUSIBLE_VALUE	NA	Hemoglobin [Mass/volume] in Blood
@@ -69,7 +69,6 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3020682	10000	>	mg/mmol	IMPOSSIBLE_VALUE	NA	Albumin/Creatinine [Ratio] in Urine
 3020717	40	>	umol/l	WRONG UNIT	Probably wrong unit for extracted values	Zinc [Moles/volume] in Serum or Plasma
 3021347	3	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Calcium.ionized [Moles/volume] in Serum or Plasma
-3022217	15	>	NA	IMPLAUSIBLE_VALUE	NA	INR in Platelet poor plasma by Coagulation assay
 3022621	3	<	ph	IMPLAUSIBLE_VALUE	NA	pH of Urine by Test strip
 3022621	10	>	ph	IMPOSSIBLE_VALUE	NA	pH of Urine by Test strip
 3022756	1	<	mg/l	WRONG_UNIT	Wrong unit for harmonized value at source	Ceruloplasmin [Mass/volume] in Serum or Plasma
