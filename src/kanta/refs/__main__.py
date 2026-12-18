@@ -1,11 +1,11 @@
 """External reference data: the one place that downloads it. The engine and the learners only read the committed files,
 checked against the refs lock (src/kanta/refs/refs.lock.tsv).
 
-  python -m kanta.refs status                 each file: matches the lock?, source, fetch date, freeze date; the
-                                              freezes of the chain and the coding tables, and the steps of the chain
-                                              that may be stale (fetched before the step before them)
-  python -m kanta.refs verify                 exit 1 when a file doesn't match the lock or the freeze dates are out of
-                                              order (CI, before a run)
+  python -m kanta.refs verify                 each file: matches the lock?, source, fetch date, freeze date; the
+                                              freezes of the chain and the coding tables; warnings for the steps of the
+                                              chain that may be stale (fetched before the step before them). Exit 1
+                                              when a file doesn't match the lock, a built table isn't a rebuild of its
+                                              inputs, or the freeze dates are out of order (CI, the image build, a run)
   python -m kanta.refs check [NAME ...]       download, compare with the committed copy, print what changed. Never
                                               writes; exits 0 (--strict: 1 when something changed, for a scheduled job)
   python -m kanta.refs fetch NAME [--branch B] [--url U] [--hotfix REASON]
@@ -108,30 +108,6 @@ def _source_url(name, entry, opts):
     return entry.get("source") or src.default_source
 
 
-def cmd_status(args, lock):
-    bad = {p.split(":")[0] for p in L.problems(lock=lock)}
-    today = date.today().isoformat()
-    for name, e in lock.items():
-        state = "MISMATCH" if name in bad else "ok"
-        print(f"{name:24} {state:8} fetched {e['fetched'] or '?':10}  frozen_from {e['frozen_from'] or '-':10} "
-              f"{'  (frozen)' if is_frozen(e, today) else ''}\n{'':24} {e['path']}  sha256 {e['sha256'][:12]}…"
-              f"\n{'':24} {e['source']}"
-              + (f"\n{'':24} commit {e['commit']}" if e["commit"] else "")
-              + (f"\n{'':24} settings {e['settings']}" if e["settings"] else "")
-              + (f"\n{'':24} note {e['note']}" if e["note"] else ""))
-    print("\nfreezes (fetch refuses from the date on):")
-    steps = [[n for n in step if n in lock] for step in CHAIN]
-    print("  chain   " + " -> ".join(f"{', '.join(step)} {_freeze_text(lock[step[0]], today)}"
-                                    for step in steps if step))
-    coding = [n for n in CODING if n in lock]
-    if coding:
-        print(f"  coding  {_freeze_text(lock[coding[0]], today)} ({', '.join(coding)})")
-    wrong = freeze_problems(lock)
-    for line in stale_steps(lock) + wrong:
-        print(f"  WARNING: {line}")
-    return 1 if bad or wrong else 0
-
-
 def stale_built(lock) -> list[str]:
     """Built tables (org_codes) that differ from a rebuild of their committed inputs."""
     out = []
@@ -144,11 +120,34 @@ def stale_built(lock) -> list[str]:
 
 
 def cmd_verify(args, lock):
-    bad = L.problems(lock=lock) + stale_built(lock) + freeze_problems(lock)
-    for p in bad:
-        print(p)
-    print("refs lock: " + ("MISMATCH" if bad else f"all {len(lock)} files match"))
-    return 1 if bad else 0
+    """Every file against the lock (listed), the freezes, the steps that may be stale (warnings), and the problems:
+    a file that doesn't match, a built table that isn't a rebuild of its inputs, freeze dates out of order (exit 1)."""
+    mismatch = L.problems(lock=lock)
+    bad = {p.split(":")[0] for p in mismatch}
+    today = date.today().isoformat()
+    for name, e in lock.items():
+        origin = "edited here" if e["source"] == L.INTERNAL_SOURCE else f"fetched {e['fetched'] or '?'}"
+        print(f"{name:24} {'MISMATCH' if name in bad else 'ok':8} {origin:18}  frozen_from {e['frozen_from'] or '-':10}"
+              f"{'  (frozen)' if is_frozen(e, today) else ''}\n{'':24} {e['path']}  sha256 {e['sha256'][:12] or '-'}…"
+              f"\n{'':24} {e['source']}"
+              + (f"\n{'':24} commit {e['commit']}" if e["commit"] else "")
+              + (f"\n{'':24} settings {e['settings']}" if e["settings"] else "")
+              + (f"\n{'':24} note {e['note']}" if e["note"] else ""))
+    print("\nfreezes (fetch refuses from the date on):")
+    steps = [[n for n in step if n in lock] for step in CHAIN]
+    print("  chain   " + " -> ".join(f"{', '.join(step)} {_freeze_text(lock[step[0]], today)}"
+                                    for step in steps if step))
+    coding = [n for n in CODING if n in lock]
+    if coding:
+        print(f"  coding  {_freeze_text(lock[coding[0]], today)} ({', '.join(coding)})")
+    for line in stale_steps(lock):
+        print(f"  WARNING: {line}")
+    problems = mismatch + stale_built(lock) + freeze_problems(lock)
+    print()
+    for line in problems:
+        print(line)
+    print("refs lock: " + ("MISMATCH" if problems else f"all {len(lock)} files match"))
+    return 1 if problems else 0
 
 
 def cmd_freeze(args, lock):
@@ -347,8 +346,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="\n".join(__doc__.splitlines()[2:]))
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("status", help="each file vs the lock")
-    sub.add_parser("verify", help="exit 1 when a file doesn't match the lock or the freeze dates are out of order")
+    sub.add_parser("verify", help="each file vs the lock, the freezes; exit 1 on a mismatch or freeze dates out of "
+                   "order")
     c = sub.add_parser("check", help="download and compare; never writes")
     c.add_argument("names", nargs="*", help=f"any of {', '.join(SOURCES)} (default: every file with a fetcher)")
     c.add_argument("--strict", action="store_true", help="exit 1 when something changed")
@@ -372,7 +371,7 @@ def main(argv=None):
     if unknown:
         ap.error(f"unknown reference file(s) {sorted(unknown)}: pick from {', '.join(SOURCES)}")
     lock = L.read_lock()
-    return {"status": cmd_status, "verify": cmd_verify, "check": cmd_check, "fetch": cmd_fetch,
+    return {"verify": cmd_verify, "check": cmd_check, "fetch": cmd_fetch,
             "freeze": cmd_freeze}[args.cmd](args, lock)
 
 
