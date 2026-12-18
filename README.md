@@ -406,7 +406,10 @@ Every table the engine reads is bundled in the image from [`src/kanta/engine/dat
 - **Learned or curated** (reference limits, pos/neg and abnormality tables, QC rules): the review skills write them
   (`/update-ref`, `/update-posneg`, `/learn-update`); `omop_qc.tsv` is edited by hand.
 
-Then commit and rebuild the engine image (`docker/build_docker.py`) before the next run.
+Then commit and rebuild the engine image before the next run: `python docker/build_docker.py --push [--version v4]`
+builds the image from the commit (`kanta:<short sha>[-<version>]`; uncommitted changes are left out), checks the
+reference tables against the refs lock inside the build (a mismatch stops it), reports what changed upstream, and
+prints the image to put in `wdl/engine.json` and `wdl/intake.json`.
 
 ## Reference files and freezes
 <a name="reference-files"></a>
