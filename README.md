@@ -75,12 +75,13 @@ each other as files.
 | `scripts/dev/check_commits.py` | goldens and data tables (`src/kanta/**/data/`, the refs lock, `published/`) change only in commits of their own (a new file may come with its code) | CI (`commit_rules`); the pre-commit hook (`--staged`) |
 | `scripts/dev/synthetic/compare_runs.py --expect <fields>` | an engine change against its plan on synthetic data: exit 1 on any other change | every engine change |
 
-Agents read `AGENTS.md` (and a folder's own, e.g. `src/kanta/engine/AGENTS.md`). Claude Code also loads `CLAUDE.md`
-and the shared `.claude/`: skills `/engine-change`, `/learn-update`, `/refs-update`, `/update-posneg` and
-`/update-ref` (the last two review a tally into their table and commit it on its own); a hook that runs the quick checks
-(`test_layers`, `test_structure`, the privacy scan) before a turn ends; goldens, fetched files and `published/`
-protected from direct edits, edits to the engine's tables asked first. Personal setup goes in `CLAUDE.local.md` and
-`.claude/settings.local.json` (not in git).
+Agents read `AGENTS.md` (and a folder's own: `src/kanta/engine/AGENTS.md` for engine changes,
+`src/kanta/learn/AGENTS.md` for learners and learned tables). Claude Code also loads `CLAUDE.md` and the shared
+`.claude/`: skills `/engine-change`, `/learn-update` (a table a learner proposes whole: abnormality), `/refs-update`,
+`/update-posneg` and `/update-ref` (these two review a tally into their table and commit it on its own); a hook that
+runs the quick checks (`test_layers`, `test_structure`, the privacy scan) before a turn ends; goldens, fetched files
+and `published/` protected from direct edits, edits to the engine's tables asked first. Personal setup goes in
+`CLAUDE.local.md` and `.claude/settings.local.json` (not in git).
 
 ## OUTPUT FILE
 
@@ -403,16 +404,16 @@ Every table the engine reads is bundled in the image from [`src/kanta/engine/dat
 - **External** (injection results; the harmonisation table with the OMOP mapping, the secondary injection and the
   conversions; THL's lab list; the organisation codes, built from THL's sote register): fetched with `kanta.refs`
   and frozen per release, see [Reference files and freezes](#reference-files).
-- **Learned or curated** (reference limits, pos/neg and abnormality tables, QC rules): the review skills write them
-  (`/update-ref`, `/update-posneg`, `/learn-update`); `omop_qc.tsv` is edited by hand.
+- **Learned or curated** (reference limits, pos/neg and abnormality tables, QC rules): the review skills write the
+  first two from a tally (`/update-ref`, `/update-posneg`), `/learn-update` takes the abnormality table as the learner
+  proposes it; `omop_qc.tsv` is edited by hand.
 
 Then commit and rebuild the engine image before the next run: `python docker/build_docker.py --push [--version v4]`
 builds the image from the commit (`kanta:<short sha>[-<version>]`; uncommitted changes are left out), checks the
 reference tables against the refs lock inside the build (a mismatch stops it), reports what changed upstream (frozen
-files too, for the next release), and
-prints the image to put in `wdl/engine.json` and `wdl/intake.json`. Where there is no git (a copy of the files without
-`.git`), it builds the pushed commit on GitHub whose files are exactly the ones there, and stops if no branch has them;
-`build_docker.py BRANCH` builds a given branch or commit.
+files too, for the next release), and prints the image to put in `wdl/engine.json` and `wdl/intake.json`. Where
+there is no git (a copy of the files without `.git`), it builds the pushed commit on GitHub whose files are exactly
+the ones there, and stops if no branch has them; `build_docker.py BRANCH` builds a given branch or commit.
 
 ## Reference files and freezes
 <a name="reference-files"></a>
