@@ -4,10 +4,8 @@ Based on Kira Detrois' [existing repo](https://github.com/detroiki/kanta_lab).
 
 ## Requirements
 
-- Python >= 3.12
-- `pandas >= 3.0.2`, `polars >= 1.40.0`, `pyarrow >= 24.0.0`
-
-Dependencies are declared in `pyproject.toml` and pinned in `uv.lock`, managed with [uv](https://docs.astral.sh/uv/).
+Python >= 3.12. The dependencies are declared in `pyproject.toml` and pinned in `uv.lock`, managed with
+[uv](https://docs.astral.sh/uv/).
 
 Run the pipeline and the scripts through `uv run`. The simplest way, from inside the repo (the first run builds a
 `.venv/` in the repo):
@@ -83,7 +81,7 @@ runs the quick checks (`test_layers`, `test_structure`, the privacy scan) before
 and `published/` protected from direct edits, edits to the engine's tables asked first. Personal setup goes in
 `CLAUDE.local.md` and `.claude/settings.local.json` (not in git).
 
-## OUTPUT FILE
+## Output
 
 The pipeline produces one main file, the engine output (`<prefix>.parquet`; in the WDL `<release_name>.parquet`, e.g.
 `kanta_R15_dev_2026_11_05.parquet`). The release file (`<release_name>_RELEASE.parquet`) is a curated subset of
@@ -208,15 +206,15 @@ flowchart TD
   release --> qc["kanta.qc_portal<br/>value QC and portal, outside the WDL"]
 ```
 
-# MERGE OF RAW DATA
+## Intake
 
+### Merge of the raw data
 The intake ([`kanta.intake.assemble`](/src/kanta/intake/assemble.py), WDL `intake.assemble`) reads the source list:
 one pair of files (main data, free text) per line. Each pair is merged side by side row by row, after checking that
 both files have the same number of rows and agree on their shared columns; the pairs are then stacked into
 `<prefix>_assembled.parquet`.
 
-# DUPLICATE REMOVAL & SORTING
-
+### Duplicate removal and sorting
 The intake's tidy-up step ([`kanta.intake.tidyup`](/src/kanta/intake/tidyup.py), WDL `intake.tidyup`):
 - keeps only the columns the engine needs (renamed from `main.` / `freetext.`), plus `_rowid_source`;
 - optionally keeps only the FINNGENIDs in `--include-ids-file` (e.g. the genotype-QC sample list);
@@ -229,12 +227,11 @@ The intake's tidy-up step ([`kanta.intake.tidyup`](/src/kanta/intake/tidyup.py),
   [`kanta.products.oid_map`](/src/kanta/products/README.md)), the bridge to the statement data. It only matches an engine output
   built from the same intake run.
 
-# Preprocessing
+## Engine
 The [config file](/src/kanta/config.py) contains all the relevant "choices" about how to manipulate the data (which
 columns to read and keep, how to rename them, which values to drop, the regexes, which reference tables to use, the
 release columns), so there are virtually no hard-coded elements in the code itself.
 
-## TECHNICAL INFO
 The engine ([`kanta.engine`](/src/kanta/engine/)) reads the data in chunks of `--chunk-size` rows, processed in
 parallel by `--n-workers` processes with pandas, with the reference tables loaded once per run
 ([`reference_data.py`](/src/kanta/engine/reference_data.py)). On each chunk, in this order
@@ -245,7 +242,7 @@ parallel by `--n-workers` processes with pandas, with the reference tables loade
 `python -m kanta` runs the whole pipeline (intake + engine) locally; `python -m kanta.intake` and
 `python -m kanta.engine` each stage on its own, as the WDL runs them. `--help` on each describes every option.
 
-## [MINIMAL](/src/kanta/engine/filters/filter_minimal.py)
+### [Minimal](/src/kanta/engine/filters/filter_minimal.py)
 - `APPROX_EVENT_DATETIME` is built from the day and time; unparseable rows are dropped (and logged)
 - spaces are removed from every text column except the free texts
 - all types of NA/missing values (`Puuttuu`, `_`, `NULL`, `-1` outside the value column, etc.) are replaced with `NA`
@@ -259,7 +256,7 @@ parallel by `--n-workers` processes with pandas, with the reference tables loade
   in the config; logged)
 - `MEASUREMENT_METHOD` codes are mapped to `LAB` / `POC` / `SELF`
 
-## [REFERENCE RANGES](/src/kanta/engine/filters/ref_range.py)
+### [Reference ranges](/src/kanta/engine/filters/ref_range.py)
 <a name="reference-ranges"></a>
 Labs send numeric reference limits for only ~13% of rows, but most rows carry the range as text (`REFERENCE_RANGE_TEXT`, else `REFERENCE_RANGE_GROUP`, e.g. `117-155`, `<4`, `tavoite <3`). Right after the minimal step (test name and texts are final there):
 - each row's text is cleaned into a key (`ref_key()` in [reference_data.py](/src/kanta/engine/reference_data.py)) and looked up with its test name in the curated table [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
@@ -268,12 +265,12 @@ Labs send numeric reference limits for only ~13% of rows, but most rows carry th
 
 The table has one row per test name × text: the limits parsed from the text (plus sex/age written in it) by [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md), which also checks them against the rows of a run (values mostly inside, ages and sexes as written) in its tally, and the decision: `use` (yes = used, no = not used, empty = not decided yet, so not used), `lower_override`/`upper_override` (used instead of the parse), `NOTES`. Every pair is decided by a person with the `/update-ref` skill, from the learner's tally of a run (the parse and its checks are the proposal); therapeutic ranges (e.g. INR 2-3 on warfarin), labels and texts without a number are not used. The engine only reads the table.
 
-## [UNIT](/src/kanta/engine/filters/fix_unit.py)
+### [Unit](/src/kanta/engine/filters/fix_unit.py)
 - stray characters are removed from the unit, which is lower-cased
 - units are fixed [through a mapping](/src/kanta/engine/data/unit_mapping.txt), then by regex (`UNIT_REPLACEMENTS` in the config); both logged
 - `TEST_OUTCOME` is made consistent with the AR/LABRA standard: `<` → `L`, `>` → `H`
 
-## [HARMONIZATION](/src/kanta/engine/filters/harmonization.py)
+### [Harmonization](/src/kanta/engine/filters/harmonization.py)
 - values from free text: where the value is missing and the free text is a number (after stripping prefixes like
   `tulos:`), it becomes the value (`IS_VALUE_EXTRACTED`), and a unit after it the unit (`IS_UNIT_EXTRACTED`), if it
   is a known unit. A text with anything else after the number (e.g. `4.7 hyytynyt`) is not extracted. Known units, after
@@ -304,21 +301,7 @@ The table has one row per test name × text: the limits parsed from the text (pl
     conversion
 - `IS_UNIT_VALID`: whether the harmonisation table can convert the unit
 
-What changed with the move from the Usagi tables (`LABfi.tsv`, `harmonization_counts.tsv`,
-`quantity_source_unit_conversion.tsv`, `omop_injection.tsv`) to the single harmonisation table, when comparing with an
-earlier release:
-- harmonized units are UCUM (`g/L`, `10*9/L`, `mm[Hg]`, `1`) instead of the lowercase Kanta spelling;
-- the target unit changes scale for 107 concepts (e.g. kPa → mm[Hg], g/l → mg/L, mmol/mol → %, mmol/l → nmol/L), and
-  561 concepts of the old target-unit table have no conversion any more (mostly qualitative tests);
-- a test name x unit pair that isn't in the table has no OMOP ID (`NA`, null in the release), where the old mapping
-  often listed it as not approved (`0`);
-- INR, pH and specific gravity without a unit are harmonized with unit `1`, but their cleaned unit stays empty (before:
-  `inr`, `ratio`);
-- units read from free text come from the table and the run's own unit column (>= 100 records, no bare numbers)
-  instead of UNITSfi, so a few rare spellings are no longer extracted and some new ones are;
-- new release columns `OMOP_CONCEPT_NAME`, `GROUP_CONCEPT_ID` and `GROUP_CONCEPT_NAME`.
-
-## [OUTCOME](/src/kanta/engine/filters/outcome.py)
+### [Outcome](/src/kanta/engine/filters/outcome.py)
 - `OUTCOME_POS_EXTRACTED`: free texts mapped by hand to 1/0 ([table](/src/kanta/engine/data/pos_text_mapping.tsv)): texts
   containing `pos`/`neg` on any test (OMOP `*`), `+`-style results per OMOP concept (a test-specific entry wins)
 - `TEST_OUTCOME_TEXT_EXTRACTED`: out-of-range results from the free text (`<`, `>`, `yli`, `alle`), standardised to
@@ -329,7 +312,7 @@ earlier release:
   ([table](/src/kanta/engine/data/abnormality_estimation.table.tsv)), learned from rows with both a value and a
   lab outcome
 
-## [QC](/src/kanta/engine/filters/qc.py)
+### [QC](/src/kanta/engine/filters/qc.py)
 - values that look like a DDMMYY date typed into the value field are dropped (they can be birth dates or the exact
   examination date, which is otherwise shifted ± 2 weeks); logged
 - [per-concept rules](/src/kanta/engine/data/omop_qc.tsv) on the harmonized value: impossible or implausible values,
@@ -338,7 +321,7 @@ earlier release:
 - rows whose `TEST_OUTCOME` contradicts the extracted positive/negative status get `QC_PASS` `0` and
   `OUTCOME_EXTRACT_CONFLICT`
 
-# RUNNING A RELEASE
+## Running a release
 
 A release takes several engine runs: each run produces the reference tables the next one needs, and they are plugged
 back in before rerunning. The intake runs once per data delivery (again if the sample list changes); the engine runs
@@ -406,7 +389,7 @@ files too, for the next release), and prints the image to put in `wdl/engine.jso
 there is no git (a copy of the files without `.git`), it builds the pushed commit on GitHub whose files are exactly
 the ones there, and stops if no branch has them; `build_docker.py BRANCH` builds a given branch or commit.
 
-## Reference files and freezes
+### Reference files and freezes
 <a name="reference-files"></a>
 
 The external files are pinned in [`src/kanta/refs/refs.lock.tsv`](/src/kanta/refs/refs.lock.tsv): source and branch
@@ -459,9 +442,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 | `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → `/learn-update` | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
 | `omop_qc.tsv` | internal | by hand | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
 
-The old Usagi mapping (`legacy/LABfi.tsv`) was removed in December 2026; it is in the git history.
-
-# WDL
+## WDL
 
 [`wdl/intake.wdl`](/wdl/intake.wdl) runs `assemble` and `tidyup` (above). [`wdl/engine.wdl`](/wdl/engine.wdl) runs
 the engine on the tidied parquet, then builds the QC and reference tables for the next release from its output:
