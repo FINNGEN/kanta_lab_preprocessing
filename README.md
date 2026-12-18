@@ -409,7 +409,9 @@ Every table the engine reads is bundled in the image from [`src/kanta/engine/dat
 Then commit and rebuild the engine image before the next run: `python docker/build_docker.py --push [--version v4]`
 builds the image from the commit (`kanta:<short sha>[-<version>]`; uncommitted changes are left out), checks the
 reference tables against the refs lock inside the build (a mismatch stops it), reports what changed upstream, and
-prints the image to put in `wdl/engine.json` and `wdl/intake.json`.
+prints the image to put in `wdl/engine.json` and `wdl/intake.json`. Where there is no git (a copy of the files without
+`.git`), it builds the pushed commit on GitHub whose files are exactly the ones there, and stops if no branch has them;
+`build_docker.py BRANCH` builds a given branch or commit.
 
 ## Reference files and freezes
 <a name="reference-files"></a>
