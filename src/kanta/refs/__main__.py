@@ -207,6 +207,8 @@ def cmd_freeze(args, lock):
         return 0
     L.write_lock(lock)
     print(f"Updated {config.REFS_LOCK_FILE.name}. Next: commit it on its own (data: refs freeze {args.step} {when}).")
+    if args.next_release:
+        print("Then see what changed upstream since the last release: python -m kanta.refs check")
     return 0
 
 
