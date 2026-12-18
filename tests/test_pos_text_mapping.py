@@ -33,18 +33,9 @@ def test_columns_and_line_format(raw, table):
     assert tabs == {len(COLUMNS) - 1}, f"rows with different column counts: {tabs}"
 
 
-def test_values(table):
-    assert set(table[POS]) <= {"0", "1", "NA"}
-    assert set(table["DECIDED"]) <= {"0", "1"}
-    assert (table.loc[table[POS] != "NA", "DECIDED"] == "1").all(), "a 0/1 value is a decision: DECIDED 1"
-    assert ((table[OMOP] == ANY) == (table["DESC"] == ANY)).all(), "DESC is '*' exactly on the any-test rows"
-    assert table.loc[table[OMOP] != ANY, OMOP].str.fullmatch(r"\d+").all(), "OMOP_ID is '*' or a concept id"
-    assert not table[TEXT].str.startswith('"').any(), "a text starting with a quote would be read as quoted"
-
-
-def test_key_unique(table):
-    dup = table[table.duplicated([OMOP, TEXT], keep=False)]
-    assert dup.empty, f"duplicate (OMOP_ID, text) keys: {dup[[OMOP, TEXT]].values.tolist()[:5]}"
+def test_committed_table_passes_the_loader_checks(fresh_refs):
+    """The engine's loader checks the table (columns, unique keys, values, OMOP_ID / DESC form) and fails loud."""
+    assert len(reference_data.get_pos_text_table()) > 0
 
 
 def test_test_specific_rows_mirror_the_any_test_row(table):
@@ -72,16 +63,37 @@ MOCK_TABLE = [
 
 
 @pytest.fixture
-def mock_table(tmp_path, monkeypatch):
-    path = tmp_path / "pos_text_mapping.tsv"
-    lines = ["\t".join(COLUMNS)] + ["\t".join([o, t, v, "1", ANY if o == ANY else "x", "10", "10", "NA"])
-                                    for o, t, v in MOCK_TABLE]
-    path.write_text("\n".join(lines) + "\n")
-    monkeypatch.setattr(config, "POS_TEXT_MAP_FILE", path)
-    monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
-    reference_data.get_pos_text_table.cache_clear()
-    yield
-    reference_data.get_pos_text_table.cache_clear()
+def table_file(tmp_path, monkeypatch, fresh_refs):
+    """Write a pos/neg table of (OMOP_ID, text, IS_POS[, DECIDED, DESC]) rows and point the loader at it."""
+    def write(rows):
+        path = tmp_path / "pos_text_mapping.tsv"
+        full = [(r + ("1", ANY if r[0] == ANY else "x"))[:5] if len(r) == 3 else r for r in rows]
+        lines = ["\t".join(COLUMNS)] + ["\t".join([o, t, v, d, desc, "10", "10", "NA"]) for o, t, v, d, desc in full]
+        path.write_text("\n".join(lines) + "\n")
+        monkeypatch.setattr(config, "POS_TEXT_MAP_FILE", path)
+        fresh_refs()
+        return path
+    return write
+
+
+@pytest.fixture
+def mock_table(table_file):
+    table_file(MOCK_TABLE)
+
+
+@pytest.mark.parametrize("rows, message", [
+    (MOCK_TABLE + [(ANY, "NEGAT", "1")], "duplicate"),
+    ([(ANY, "NEGAT", "yes")], "IS_POS must be 0, 1 or NA"),
+    ([(ANY, "NEGAT", "0", "2", ANY)], "DECIDED must be 0 or 1"),
+    ([(ANY, "NEGAT", "0", "0", ANY)], "a 0/1 value is a decision"),
+    ([("C123", "+", "1")], "OMOP_ID must be"),
+    ([("111", "+", "1", "1", ANY)], "DESC must be"),
+    ([(ANY, '"neg"', "0")], "quote"),
+])
+def test_table_checks(table_file, rows, message):
+    table_file(rows)
+    with pytest.raises(ValueError, match=message):
+        reference_data.get_pos_text_table()
 
 
 def test_extract_pos(mock_table):

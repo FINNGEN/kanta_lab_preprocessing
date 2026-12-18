@@ -78,14 +78,13 @@ value shares are gated together, so none can be recovered from the other two. Qu
 a value, with an outcome) are not written.
 Prints the pairs by status and check.
 """
-import argparse, json, os, re, time
+import argparse, json, os, re
 from pathlib import Path
-import duckdb
 import numpy as np
 import pandas as pd
 
 from kanta import config, privacy
-from kanta.runs import RAM_GB, default_threads, latest_engine_output
+from kanta.runs import RAM_GB, add_duckdb_args, duckdb_connect, elapsed_log, input_column, latest_engine_output
 from kanta.engine.reference_data import REF_TEXT_OK_STATUSES as OK, ref_key
 
 NUM = r'(?:\d+(?:\.\d+)?|\.\d+)'  # also .5
@@ -126,16 +125,11 @@ TALLY_COLS = ['test_name', 'ref_text', 'n', 'people', 'lower', 'upper', 'status'
               'v_p05', 'v_p25', 'v_p50', 'v_p75', 'v_p95', 'pct_f', 'age_p05', 'age_p50', 'age_p95', 'pct_age_in']
 QUANTILE_MIN_PEOPLE = 20  # quantiles are written only when at least this many people are behind them
 
-# short name -> (engine output column, release column)
+# short name -> engine output column (a release file's spelling: kanta.runs.input_column)
 COLUMNS = {
-    'f': ('FINNGENID', 'FINNGENID'),
-    'test_name': ('TEST_NAME_ABBREVIATION', 'TEST_NAME'),
-    'ref_text': ('REFERENCE_RANGE_TEXT', 'REFERENCE_RANGE_TEXT'),
-    'ref_group': ('REFERENCE_RANGE_GROUP', 'REFERENCE_RANGE_GROUP'),
-    'sex': ('SEX', 'SEX'),
-    'age': ('EVENT_AGE', 'EVENT_AGE'),
-    'v': ('MEASUREMENT_VALUE', 'MEASUREMENT_VALUE_CLEANED'),
-    'outcome': ('extracted::TEST_OUTCOME_TEXT', 'TEST_OUTCOME_TEXT'),
+    'f': 'FINNGENID', 'test_name': 'TEST_NAME_ABBREVIATION', 'ref_text': 'REFERENCE_RANGE_TEXT',
+    'ref_group': 'REFERENCE_RANGE_GROUP', 'sex': 'SEX', 'age': 'EVENT_AGE', 'v': 'MEASUREMENT_VALUE',
+    'outcome': 'extracted::TEST_OUTCOME_TEXT',
 }
 OPTIONAL = {'outcome'}  # left null when the input lacks it
 NULL = '\x1fnull\x1f'  # stands for a missing text/group in the key join (SQL '=' never matches null)
@@ -249,11 +243,11 @@ def build_table(con, args, files, log):
     cols = set(con.sql(f"select * from read_parquet('{args.input}') limit 0").columns)
 
     def name(short):
-        c = next((c for c in COLUMNS[short] if c in cols), None)
+        c = input_column(cols, COLUMNS[short])
         if c is None:
             if short in OPTIONAL:
                 return None
-            raise SystemExit(f"{args.input}: missing column {COLUMNS[short][0]} / {COLUMNS[short][1]}")
+            raise SystemExit(f"{args.input}: missing column {COLUMNS[short]}")
         return f'"{c}"'
 
     def col(short):
@@ -479,16 +473,13 @@ if __name__ == '__main__':
     ap.add_argument('--sex-min-pct', type=float, default=90, help="sex_ok when at least this %% of rows are of the text's sex (default: 90)")
     ap.add_argument('--tmp', type=Path, default=config.TMP_ROOT / 'ref_text',
                     help=f"Step 1 cache and duckdb spill folder (default: {config.TMP_ROOT / 'ref_text'})")
-    ap.add_argument('--memory-limit', default=f"{int(RAM_GB * 0.5)}GB",
-                    help=f"duckdb memory limit; it spills to --tmp beyond it (default: 50%% of RAM, here {int(RAM_GB * 0.5)}GB)")
-    ap.add_argument('--threads', type=int, default=default_threads(), help=f"duckdb threads; fewer threads lower peak memory (default: the CPUs, at most one per 2 GB of RAM; here {default_threads()})")
+    add_duckdb_args(ap)
     args = ap.parse_args()
     if args.input is None:
         raise SystemExit("no engine run found: pass --input <engine output>.parquet")
     if args.min_n < FLOOR_N or args.min_people < FLOOR_PEOPLE:
         raise SystemExit(f"--min-n must be >= {FLOOR_N} and --min-people >= {FLOOR_PEOPLE} (step 1 keeps only pairs above that floor)")
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.tmp / 'duckdb').mkdir(parents=True, exist_ok=True)
     sfx = '_test' if args.test else ''
     cstem = args.tmp / f"ref_text_{args.input.stem}{sfx}"
     files = {'table': Path(f"{cstem}_table.tsv"), 'value': Path(f"{cstem}_value_hist.parquet"),
@@ -496,14 +487,8 @@ if __name__ == '__main__':
              'pvalue': Path(f"{cstem}_people_value.parquet"), 'page': Path(f"{cstem}_people_age.parquet"),
              'meta': Path(f"{cstem}.json")}
     out = args.out / f"ref_text_tally{sfx}.tsv"
-    t0 = time.time()
-    log = lambda msg: print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)
-
-    con = duckdb.connect()
-    con.sql(f"set temp_directory = '{args.tmp / 'duckdb'}'")
-    con.sql("set preserve_insertion_order = false")
-    con.sql(f"set memory_limit = '{args.memory_limit}'")
-    con.sql(f"set threads = {args.threads}")
+    log = elapsed_log()
+    con = duckdb_connect(args.memory_limit, args.threads, args.tmp / 'duckdb')
 
     st = args.input.stat()
     meta = {'input': str(args.input.resolve()), 'input_mtime': st.st_mtime, 'input_size': st.st_size,

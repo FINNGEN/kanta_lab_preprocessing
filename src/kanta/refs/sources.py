@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 
 from kanta import config
-from kanta.refs.lock import INTERNAL_SOURCE, format_settings
+from kanta.refs import municipality, orgs
+from kanta.refs.lock import INTERNAL_SOURCE, format_settings, gzip_bytes
 
 USER_AGENT = "kanta-lab-preprocessing/refs"
 
@@ -29,14 +30,6 @@ def download(url: str, timeout: float = 120, headers: dict | None = None) -> byt
         raise ValueError(f"{url} returned a web page, not the file: give the file's own download link (--url), "
                          "or download it by hand and use --from-file")
     return data
-
-
-def gzip_bytes(data: bytes) -> bytes:
-    """Gzip with no timestamp, so the same content always gives the same sha256."""
-    buf = io.BytesIO()
-    with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as f:
-        f.write(data)
-    return buf.getvalue()
 
 
 def _tsv(data: bytes, **kw) -> pd.DataFrame:
@@ -274,7 +267,7 @@ SOURCES = {
              "register, org_codes.tsv.gz and the lock"),
     "municipality_history": Source(
         "municipality_history", "every municipality code since 1990 -> maakunta (Statistics Finland)",
-        lambda e, o: __import__("kanta.refs.municipality", fromlist=["x"]).history_tsv(), diff_municipality,
+        lambda e, o: municipality.history_tsv(), diff_municipality,
         "https://data.stat.fi/api/classifications/v2",
         then="org_codes.tsv.gz was rebuilt from it: run the golden tests, then commit both files and the lock"),
     "municipality_to_region": Source(
@@ -288,7 +281,7 @@ SOURCES = {
              "the lock"),
     "org_codes": Source(
         "org_codes", "organisation code -> name and maakunta, built from sote and the municipality tables (no download)",
-        lambda e, o: __import__("kanta.refs.orgs", fromlist=["x"]).build(), diff_org_codes,
+        lambda e, o: orgs.build(), diff_org_codes,
         "kanta.refs.orgs", built_from=("sote", "municipality_to_region", "municipality_history"),
         then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
 }

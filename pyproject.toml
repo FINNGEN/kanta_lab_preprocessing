@@ -10,7 +10,6 @@ dependencies = [
     "numpy>=2.4.6",
     "pandas>=3.0.2",
     "polars>=1.40.0",
-    "psutil>=7.2.2",
     "pyarrow>=24.0.0",
     "tqdm>=4.70.0",
 ]

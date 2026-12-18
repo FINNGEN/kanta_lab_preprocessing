@@ -42,7 +42,3 @@ def check_free_space(dir, *, min_space_gb=50) -> str:
         warnings.warn(f"Only {free_in_gib} GiB of free disk space available.")
 
     return f"{free_in_gib} GiB"
-
-
-def teardown_dir(dir):
-    shutil.rmtree(dir)

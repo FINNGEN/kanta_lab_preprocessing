@@ -25,15 +25,13 @@ is for review on the data VM, not for publishing.
   python -m kanta.report.unit_review --test               # 1 in 30 people, quick check
 """
 import argparse
-import time
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
 from kanta import config
 from kanta.engine.filters.fix_unit import describe_units
-from kanta.runs import RAM_GB, default_threads, latest_engine_output
+from kanta.runs import add_duckdb_args, duckdb_connect, elapsed_log, latest_engine_output
 
 ENGINE_DIR = config.ENGINE_RUNS_DIR
 OMOP = "harmonization_omop::OMOP_ID"
@@ -53,8 +51,7 @@ ap.add_argument("--out", type=Path, default=None,
                 help="Output TSV (default: <run folder>/<prefix>_unit_mapping_review[_test].tsv)")
 ap.add_argument("--top", type=int, default=5, help="Tests / OMOP IDs listed per row (default: 5)")
 ap.add_argument("--min-people", type=int, default=5, help="Fewest people shown in any count or list entry (default: 5)")
-ap.add_argument("--memory-limit", default=f"{int(RAM_GB * 0.5)}GB", help="duckdb memory limit (default: 50%% of RAM)")
-ap.add_argument("--threads", type=int, default=default_threads(), help=f"duckdb threads (default: the CPUs, at most one per 2 GB of RAM; here {default_threads()})")
+add_duckdb_args(ap)
 ap.add_argument("--tmp", type=Path, default=config.TMP_ROOT / "unit_mapping_review",
                 help="duckdb spill folder (default: %(default)s)")
 ap.add_argument("--drop-below-threshold", action="store_true",
@@ -70,15 +67,8 @@ for f in (args.input, args.unit_mapping):
     if not f.is_file():
         raise SystemExit(f"missing: {f}")
 out = args.out or args.input.with_name(f"{args.input.stem}_unit_mapping_review{'_test' if args.test else ''}.tsv")
-args.tmp.mkdir(parents=True, exist_ok=True)
-
-t0 = time.time()
-log = lambda msg: print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)
-con = duckdb.connect()
-con.sql(f"set temp_directory = '{args.tmp}'")
-con.sql("set preserve_insertion_order = false")
-con.sql(f"set memory_limit = '{args.memory_limit}'")
-con.sql(f"set threads = {args.threads}")
+log = elapsed_log()
+con = duckdb_connect(args.memory_limit, args.threads, args.tmp)
 log(f"input {args.input}\n           mapping {args.unit_mapping}")
 
 # every distinct unit as sent, through the engine's unit cleaning; only the spellings unit_map / unit_regex change

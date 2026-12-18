@@ -19,7 +19,7 @@
 # how long it has run so far), not by rows or jobs.
 #
 # Usage
-#   python -m kanta.qc_portal run [--input FILE] [--only sp_qc|audit] [--skip-done | --resume RUN_DIR] [--jobs N] [--pdf] [MIN_ROWS] [LOG_DIR]
+#   python -m kanta.qc_portal run [--input FILE] [--only sp_qc|audit] [--skip-done | --resume RUN_DIR] [--jobs N] [MIN_ROWS] [LOG_DIR]
 #     --only S     run one script's jobs only (sp_qc or audit), e.g. to redo every audit after a change to
 #                  audit.py without the (much longer) sp_qc jobs; without --skip-done they all run again
 #     --input FILE engine output (or release) parquet; default: the latest run in $KANTA_DATA_ROOT/engine, resolved
@@ -34,9 +34,6 @@
 #     --resume D   after a stopped run: skip the jobs that run finished (ok, or skipped on purpose), from its logs in
 #                  D (LOG_DIR/qc_all_<date>_<time>), with that run's input (unless --input); unlike --skip-done right after a code change, it doesn't skip the
 #                  OMOPs whose reports are from before it. Their logs are copied into the new run's folder
-#     --pdf        also write the PDF / PNG reports. By default the jobs write the TSVs only (both scripts' --no-pdf):
-#                  enough for the portal, which draws its own. For one OMOP's PDF, run sp_qc.py / audit.py
-#                  --omop ID (they write it by default)
 #     --jobs N     at most N jobs at once (default: the number of CPUs); the jobs that fail (an error, or out of
 #                  memory) are re-run in a second pass with half as many at once and 1.5x the memory estimates, then
 #                  a third (16: 16, 8, 4), with --skip-done
@@ -61,12 +58,10 @@ SKIP_DONE=""
 RESUME=""
 INPUT=""
 ONLY=""
-NO_PDF=1
 POS=()
 while (($#)); do
   case "$1" in
     --skip-done) SKIP_DONE=1 ;;
-    --pdf) NO_PDF="" ;;
     --jobs) JOBS=${2:?--jobs needs a number}; shift ;;
     --resume) RESUME=${2:?--resume needs the folder of the stopped run}; shift ;;
     --resume=*) RESUME=${1#*=} ;;
@@ -154,7 +149,7 @@ job() {  # job <sp_qc|audit> <omop[,omop ...]> <duckdb MB> <threads>: one OMOP (
   fi
   echo "$EPOCHSECONDS" >"$RUN_DIR/${kind}_$omop.start"  # for the progress bar: how long it has run
   # shellcheck disable=SC2086
-  "$PY" -u -m "$script" --omop "$omop" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} ${NO_PDF:+--no-pdf} --input "$INPUT" \
+  "$PY" -u -m "$script" --omop "$omop" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} --input "$INPUT" \
     $extra ${QC_RUN:+--run-dir "$QC_RUN"} >"$RUN_DIR/${kind}_$omop.log" 2>&1
   local rc=$?
   echo $((SECONDS - t0)) >"$RUN_DIR/${kind}_$omop.time"
@@ -174,7 +169,7 @@ group_job() {
   local glog="$RUN_DIR/${kind}_group_${list[0]}.log" rcf="$RUN_DIR/${kind}_group_${list[0]}.exit"
   : >"$glog"
   # shellcheck disable=SC2086
-  { "$PY" -u -m "$script" --omop "$omops" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} ${NO_PDF:+--no-pdf} \
+  { "$PY" -u -m "$script" --omop "$omops" --memory-limit "${MEM_MB}MB" --threads "$THREADS" ${JOB_SKIP:+--skip-done} \
       --input "$INPUT" $extra ${QC_RUN:+--run-dir "$QC_RUN"} 2>&1; echo $? >"$rcf"; } |
     {
       local line cur="" t_prev=$EPOCHSECONDS started=0 o rc

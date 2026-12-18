@@ -7,7 +7,7 @@ One row per organisation code, every code in the register plus MANUAL_ORGS:
     code  org_name  maakunta  how  sector  municipality  region_reason  sote_id
 
 code: the Y-tunnus digits as they appear in an OID (1.2.246[.537].10.<code>...), leading zeros stripped, old-form 7-digit
-codes completed with their check digit (kanta.engine.filters.filter_minimal.complete_old_form_code: the same rule the
+codes completed with their check digit (kanta.sp.complete_old_form_code: the same rule the
 engine extracts codes with). The engine (filter_minimal.get_coding_map) looks every CODING_SYSTEM up by its code.
 
 Lookup of a code, first hit wins (how):
@@ -26,7 +26,7 @@ import gzip
 import io
 
 from kanta import config
-from kanta.engine.filters.filter_minimal import OID_ORG_CODE, complete_old_form_code
+from kanta.sp import OID_ORG_CODE, complete_old_form_code
 from kanta.refs import lock as refs_lock
 
 INPUTS = ("sote", "municipality_to_region", "municipality_history")
@@ -114,7 +114,6 @@ def build_rows(sote_bytes: bytes, muni: dict, old: dict) -> list[dict]:
 def build() -> bytes:
     """org_codes.tsv.gz's bytes from the committed inputs (checked against the refs lock first). The same inputs always
     give the same bytes (rows sorted by code, gzip without a timestamp)."""
-    from kanta.refs.sources import gzip_bytes
     refs_lock.verify(INPUTS)
     muni, old = read_municipalities()
     rows = build_rows(config.SOTE_REGISTER_FILE.read_bytes(), muni, old)
@@ -122,7 +121,7 @@ def build() -> bytes:
     w = csv.DictWriter(buf, fieldnames=COLUMNS, delimiter="\t", lineterminator="\n")
     w.writeheader()
     w.writerows(rows)
-    return gzip_bytes(buf.getvalue().encode("utf-8"))
+    return refs_lock.gzip_bytes(buf.getvalue().encode("utf-8"))
 
 
 def source_text(lock: dict) -> str:

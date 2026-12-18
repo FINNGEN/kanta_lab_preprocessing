@@ -77,8 +77,8 @@ each other as files.
 
 Agents read `AGENTS.md` (and a folder's own, e.g. `src/kanta/engine/AGENTS.md`). Claude Code also loads `CLAUDE.md`
 and the shared `.claude/`: skills `/engine-change`, `/learn-update`, `/refs-update`, `/update-posneg` and
-`/update-ref` (the last two review a tally into their table and commit it on its own); hooks that run `test_layers`
-after each edit of a Python file and the quick checks before a turn ends; goldens, fetched files and `published/`
+`/update-ref` (the last two review a tally into their table and commit it on its own); a hook that runs the quick checks
+(`test_layers`, `test_structure`, the privacy scan) before a turn ends; goldens, fetched files and `published/`
 protected from direct edits, edits to the engine's tables asked first. Personal setup goes in `CLAUDE.local.md` and
 `.claude/settings.local.json` (not in git).
 
@@ -195,7 +195,7 @@ flowchart TD
   subgraph engine["engine.wdl"]
     run_engine["run_engine<br/>engine output, release file,<br/>errors, unit lookup"]
     run_engine --> learn["learn<br/>kanta.learn: abnormality,<br/>posneg, ref_text_limits"]
-    run_engine --> report["report<br/>kanta.report: summaries, sp_names,<br/>release_diff, unit_review"]
+    run_engine --> report["report<br/>kanta.report: summaries,<br/>release_diff, unit_review"]
     run_engine --> products["products<br/>kanta.products: metabolomics"]
     run_engine --> release["release<br/>engine files named with the release name"]
   end
@@ -205,7 +205,6 @@ flowchart TD
   inj -.->|refs fetch injection| refs
   harm -.->|refs fetch harmonisation| refs
   release --> qc["kanta.qc_portal<br/>value QC and portal, outside the WDL"]
-  report -->|kanta_sp_names.tsv| qc
 ```
 
 # MERGE OF RAW DATA
@@ -463,8 +462,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 | `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → `/learn-update` | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
 | `omop_qc.tsv` | internal | by hand | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
 
-`legacy/LABfi.tsv` (the old Usagi mapping) is not read by the engine: the QC portal uses it for runs made before the
-harmonisation table.
+The old Usagi mapping (`legacy/LABfi.tsv`) was removed in December 2026; it is in the git history.
 
 # WDL
 
@@ -475,7 +473,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 |---|---|
 | `run_engine` | The engine output, the release file, the errors / abbreviation / unit change tables and the log (its `META` lines at the top: a hash of the code, each `engine/data` table's sha256, the refs lock; [`kanta.log_utils`](/src/kanta/log_utils.py)) |
 | `learn` | The tables the review skills read: the per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md), `/learn-update`), `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
-| `report` | The reports on the engine output ([`kanta.report`](/src/kanta/report/README.md)), in two lanes side by side. Reruns each new day (it takes the release name) and names its files with it: the summary tables per test name × unit, for the OMOP mappings (`summaries`; the published ones are in [`published/summaries/`](/published/summaries/)); `<release>_release_diff.html`, what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded (`release_diff`); `<release>_unit_mapping_review.tsv`, `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) (`unit_review`); `kanta_sp_names.tsv`, each Service Provider's name and maakunta (the SP rule in `kanta.sp`), read by the QC portal and `region_people` (`sp_names`) |
+| `report` | The reports on the engine output ([`kanta.report`](/src/kanta/report/README.md)), in two lanes side by side. Reruns each new day (it takes the release name) and names its files with it: the summary tables per test name × unit, for the OMOP mappings (`summaries`; the published ones are in [`published/summaries/`](/published/summaries/)); `<release>_release_diff.html`, what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded (`release_diff`); `<release>_unit_mapping_review.tsv`, `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) (`unit_review`) |
 | `products` | The data products unpacked from the engine output ([`kanta.products`](/src/kanta/products/README.md)), named with the release name like `report`: the Nightingale metabolomics panel and risk scores, from free text (`metabolomics`) |
 | `release` | The engine outputs named with the release name (`<prefix>_<YYYY_MM_DD>`); it starts as soon as `run_engine` ends |
 

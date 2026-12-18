@@ -6,6 +6,7 @@ An engine run is a folder <prefix>_<YYYY_MM_DD>/ under config.ENGINE_RUNS_DIR ho
 """
 
 import os
+import time
 from pathlib import Path
 
 from kanta import config
@@ -30,6 +31,13 @@ def run_file(engine_output: Path, name: str) -> Path | None:
     scripts/release/copy_outputs.py puts the WDL's lookup tables); None if neither has it."""
     d = Path(engine_output).resolve().parent
     return next((f for f in (d / name, d / "lookups" / name) if f.is_file()), None)
+
+
+def input_column(names, engine_col: str) -> str | None:
+    """The column of an engine output or release file (whose column names are `names`) holding engine_col: engine_col
+    itself, else its release name (config.OUTPUT_COLUMNS), else None."""
+    release_col = config.OUTPUT_COLUMNS.get(engine_col, (None, engine_col))[1]
+    return next((c for c in (engine_col, release_col) if c in names), None)
 
 
 def ram_gb() -> float:
@@ -64,11 +72,13 @@ def add_duckdb_args(parser, fraction: float = 0.5) -> None:
                         help=f"duckdb threads (default: the CPUs, at most one per 2 GB of RAM; here {default_threads()})")
 
 
-def duckdb_connect(memory_limit: str | None = None, threads: int | None = None, temp_directory: Path | str | None = None):
-    """A duckdb connection with the memory limit, threads and spill folder set (each only when given)."""
+def duckdb_connect(memory_limit: str | None = None, threads: int | None = None, temp_directory: Path | str | None = None,
+                   db: Path | str | None = None, keep_order: bool = False):
+    """A duckdb connection (in memory, or on disk at db) with the memory limit, threads and spill folder set (each only
+    when given), and preserve_insertion_order off unless keep_order (it saves memory)."""
     import duckdb
 
-    con = duckdb.connect()
+    con = duckdb.connect(str(db)) if db else duckdb.connect()
     if memory_limit:
         con.sql(f"set memory_limit = '{memory_limit}'")
     if threads:
@@ -76,4 +86,12 @@ def duckdb_connect(memory_limit: str | None = None, threads: int | None = None, 
     if temp_directory:
         Path(temp_directory).mkdir(parents=True, exist_ok=True)
         con.sql(f"set temp_directory = '{temp_directory}'")
+    if not keep_order:
+        con.sql("set preserve_insertion_order = false")
     return con
+
+
+def elapsed_log():
+    """A log function that prefixes each line with the seconds since it was made: [   12.3s] message."""
+    t0 = time.time()
+    return lambda msg: print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)

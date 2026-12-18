@@ -52,7 +52,6 @@ Usage
 -----
   python3 audit.py --omop ID[,ID ...] | --all [--min-rows N]  [--input PARQUET] [--out-dir DIR] [--cache DIR]
   python3 audit.py ID                                          (one OMOP, as before)
-  --no-pdf: the TSVs only, no PNG / PDF figure (run_qc_all.sh's default; the portal draws its own)
 
 Three steps per OMOP, each cached under --cache/audit/omop=<id>/ and redone only when its input changes:
   rows     the OMOP's rows, from sp_qc.py's row cache (--cache/rows_<input name>/omop=<id>/: extracted from --input
@@ -61,10 +60,8 @@ Three steps per OMOP, each cached under --cache/audit/omop=<id>/ and redone only
   groups   groups.parquet: test x source unit x unit x harmonized unit x sex x age x range x 0.01-log10 value bin x
            factor, with rows and a people sketch (the 5 smallest person hashes); rebuilt when the rows change
   tables   the analysis and every table the outputs show, already gated (*.parquet + tables.json); rebuilt when the
-           groups or the parameters change. The figure is drawn from these tables only (--plots-only redraws it).
+           groups or the parameters change. The portal draws its figures from these tables.
 Writes into --out-dir:
-  omop_<id>_ref_audit.png / .pdf     the report (the PDF in vectors): the three offsets per test, a decision map (value
-                                     vs range offset), verdict shares per test, flagged rows per stage, the flagged groups
   omop_<id>_ref_audit_groups.tsv     test x source unit -> unit -> harmonized unit x stage x verdict x suggested unit: rows,
                                      median range (source scale), median value before (value) and after harmonization
                                      (value_h), median offsets as factors
@@ -79,7 +76,7 @@ and prints the flagged groups as Markdown.
 Where the results are (every row of the concept, not only those with a value; sp_qc.outcome_counts, one pass over the
 input cached as rows_<input>/outcomes.parquet): each row's location pattern combines "number" (a harmonized value) or
 "raw number" (a raw value only), "text" (extracted::TEST_OUTCOME_TEXT, e.g. '<3') and "pos/neg" (extracted::IS_POS), or
-"nothing". Drawn as a fourth figure row (4: the patterns as a donut, 5: pos vs neg, 6: the outcome texts), and written to
+"nothing". Written to
   omop_<id>_ref_audit_locations.tsv       rows and % per pattern; a pattern needs >= 5 people, the hidden ones pooled
                                           per family ("other (with a number)" / "other (no number)") with secondary
                                           suppression
@@ -96,55 +93,42 @@ Privacy (as sp_qc.py; a hard condition): every published number covers >= --min-
   - Every other count (verdicts, stages, tests, canonical strata) sums shown groups only; % rows are shares of the
     shown rows. A test's KS D and quantiles need >= 5 people in the test and in the rest, and Q1 / Q3 >= 5 people
     beyond them.
-  - Figures: offset histogram bins are pooled with their neighbours until each covers >= 5 people (no row left out);
-    decision-map points under 5 people are left out; the bars sum shown groups.
+  - The portal's figures: offset histogram bins are pooled with their neighbours until each covers >= 5 people (no
+    row left out); decision-map points under 5 people are left out; the bars sum shown groups.
   - Each TSV is checked once more before it is written (sp_qc.publish_tsv). The cache holds hashed person ids.
 """
 import argparse
 import json
 import math
 import os
-import time
 import traceback
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import pandas as pd
 
 from kanta import privacy as P  # people sketches, gating, publish_tsv
 from kanta.qc_portal import common as C  # row cache, run folders, names
-from kanta.qc_portal.verdicts import (  # noqa: F401  (the vocabulary the portal shows too)
-    FLAGGED, NO_VALUE, OC_CLASSES, STAGES, VCOLOR, VERDICTS, _INFO, _clean, concept_info, fmt, outcomes_wide, test_locations_wide,
+from kanta.runs import duckdb_connect
+from kanta.qc_portal.verdicts import (
+    FLAGGED, NO_VALUE, VERDICTS, concept_info, fmt, outcomes_wide, test_locations_wide,
 )
-from kanta import config
 
-plt = C.plt  # matplotlib, imported on first use (not at all with --no-pdf)
-
-DATA_DIR = config.DATA_DIR
 
 BIN = 0.01  # log10 width of the value bins in the cached groups
 HBIN = 0.05  # log10 width of the offset histograms
-XLIM = 3.5  # offsets drawn within +- this (log10); beyond, piled at the edge
+XLIM = 3.5  # offsets binned within +- this (log10); beyond, piled at the edge
 CACHE_VERSION = "g2"  # groups: from the shared row cache, with people sketches
 TABLES_VERSION = "t4"  # t4: groups in key order (ties in secondary suppression no longer follow the row order)
 OUTCOMES_VERSION = "o4"  # where the results are (sp_qc.outcome_counts), gated; o2: + per test name; o3: + TEST_OUTCOME
 #                           classes; o4: the classes per location class
-OUT_TOP = 12  # outcome texts drawn by name; the rest pooled as "other texts"
-# location patterns, in drawing order, with their colours: one hue per location, combinations from the rest of the
-# palette; the pools and "nothing" grey
-LOCATIONS = [("number", "#2a78d6"), ("number + text", "#6250d6"), ("number + pos/neg", "#008300"),
-             ("number + text + pos/neg", "#184f95"), ("raw number", "#86b6ef"), ("raw number + text", "#e87ba4"),
-             ("raw number + pos/neg", "#7fc97f"), ("raw number + text + pos/neg", "#8f8e86"), ("text", "#eb6834"),
-             ("pos/neg", "#1baf7a"), ("text + pos/neg", "#eda100"), ("nothing", "#e0ded6"),
-             ("other (with a number)", "#a8a69c"), ("other (no number)", "#c3c2b7")]
-LOC_COLOR = dict(LOCATIONS)
-POSNEG_COLOR = {"pos": "#008300", "neg": "#7fc97f"}  # shades of the pos/neg location's green
+OUT_TOP = 12  # outcome texts listed by name; the rest pooled as "other texts"
+# location patterns, in the order the tables list them
+LOCATIONS = ["number", "number + text", "number + pos/neg", "number + text + pos/neg", "raw number", "raw number + text",
+             "raw number + pos/neg", "raw number + text + pos/neg", "text", "pos/neg", "text + pos/neg", "nothing",
+             "other (with a number)", "other (no number)"]
 BELOW = P.BELOW
 
-TEST_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"]
-OTHER_COLOR = "#a8a69c"
-INK, MUTED, LINE, SURFACE = "#0b0b0b", "#52514e", "#d6d4cc", "#fcfcfb"
 GKEYS = ["test", "src_unit", "unit", "h_unit", "sex", "age", "ref_source", "lo", "hi", "lv", "lf", "excluded"]
 GROUP_KEYS = ["test", "src_unit", "unit", "h_unit", "stage", "verdict", "suggested", "src_was_right"]
 CELL = ["test", "unit", "h_unit"]  # the composition cell (portal.py's rows): secondary suppression within it
@@ -152,16 +136,13 @@ TABLE_COLS = ["test", "source -> unit -> harmonized", "stage", "verdict", "rows"
               "median pre-harm.", "median harmonized", "range x", "value x", "suggested unit"]
 KS_COLS = ["test", "rows", "D (KS)", "differs", "% rows flagged", "Q1", "median", "Q3"]
 
-t0 = time.time()
-
-
-def log(msg):
-    print(f"[{time.time() - t0:6.1f}s] {msg}", flush=True)
+log = C.log
+npeople = P.npeople
 
 
 # ---------------------------------------------------------------------------
-# Reference tables: the harmonisation table (C.harmonisation_table: the engine's local snapshot, which each engine run
-# refreshes, or --harmonisation-table; read with plain pandas, no kanta import, no network refresh)
+# Reference tables: the harmonisation table (C.harmonisation_table: the engine's committed snapshot, or
+# --harmonisation-table)
 # ---------------------------------------------------------------------------
 
 
@@ -375,12 +356,8 @@ def analyse(g, cands, args):
 
 
 # ---------------------------------------------------------------------------
-# Tables (every count gated on people; the figure is drawn from these only)
+# Tables (every count gated on people; the portal draws from these only)
 # ---------------------------------------------------------------------------
-
-def npeople(sketches):
-    return len(P.pset(sketches))
-
 
 def gate_groups(g):
     """g with `gid` (its GROUP_KEYS group) and `shown`: the group covers >= MIN_N people, and within each composition
@@ -567,8 +544,8 @@ def build_tables(omop, groups, cands, target, args, cdir, groups_mtime):
     g = gate_groups(pd.concat([g, ex], ignore_index=True))
     t = group_table(g)
     shown = g[g["shown"]]
-    a = g[g["verdict"] != NO_VALUE]  # the checked rows (the figure and the tests)
-    # top tests by shown rows: drawn by name, the rest pooled as "other"
+    a = g[g["verdict"] != NO_VALUE]  # the checked rows (the offsets and the tests)
+    # top tests by shown rows: by name, the rest pooled as "other"
     order = shown[shown["verdict"] != NO_VALUE].groupby("test")["n"].sum().sort_values(ascending=False)
     keep = list(order.index[:args.top_n_tests])
     ks = ks_tests(a, args)
@@ -657,7 +634,7 @@ def outcome_tables(omop, oc, cdir, args, oc_mtime):
             parts.append(pd.DataFrame({"pattern": [label], "n": [pool]}))
     locs = pd.concat(parts, ignore_index=True).rename(columns={"n": "rows"}) if parts else pd.DataFrame(
         columns=["pattern", "rows"])
-    order = {p: i for i, (p, _) in enumerate(LOCATIONS)}
+    order = {p: i for i, p in enumerate(LOCATIONS)}
     locs = locs.assign(o=locs["pattern"].map(order).fillna(99)).sort_values(["o", "rows"], ascending=[True, False])
     locs = locs.drop(columns="o").reset_index(drop=True)
     locs["pct"] = 100 * locs["rows"] / locs["rows"].sum() if len(locs) else []
@@ -771,295 +748,8 @@ def write_tsvs(stem, tables):
 
 
 # ---------------------------------------------------------------------------
-# Figure (from the tables only)
+# Terminal summary
 # ---------------------------------------------------------------------------
-
-def style(ax):
-    ax.set_facecolor(SURFACE)
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-    for s in ("left", "bottom"):
-        ax.spines[s].set_color(LINE)
-    ax.tick_params(colors=MUTED, labelsize=8)
-
-
-def titled(ax, title, question):
-    """Title on top, and under it, muted, the question the plot answers."""
-    ax.set_title(title, fontsize=10, color=INK, loc="left", pad=19)
-    ax.text(0, 1.015, question, transform=ax.transAxes, fontsize=8.5, color=MUTED, style="italic",
-            ha="left", va="bottom")
-
-
-def factor_axis(ax, which="x"):
-    ticks = list(range(-3, 4))
-    labels = ["/1000", "/100", "/10", "x1", "x10", "x100", "x1000"]
-    (ax.set_xticks if which == "x" else ax.set_yticks)(ticks)
-    (ax.set_xticklabels if which == "x" else ax.set_yticklabels)(labels)
-    (ax.set_xlim if which == "x" else ax.set_ylim)(-XLIM - 0.1, XLIM + 0.1)
-
-
-def offset_panel(ax, off, col, keep, colors, tol, title, question, xlabel):
-    """One check's histograms: pooled bins (each >= MIN_N people), drawn as share per HBIN of the test's rows."""
-    sub = off[off["check"] == col]
-    for test in keep + ["other"]:
-        d = sub[sub["test"] == test].sort_values("lo")
-        if d.empty:
-            continue
-        xs, ys = [], []  # pools are contiguous ranges; a gap between two pools is drawn as nothing (NaN)
-        for lo, hi, sh in zip(d["lo"], d["hi"], d["share"]):
-            if xs and xs[-1] < lo - 1e-9:
-                ys.append(np.nan)
-                xs.append(lo)
-            if not xs:
-                xs.append(lo)
-            ys.append(sh * HBIN / (hi - lo))
-            xs.append(hi)
-        ax.stairs(ys, xs, lw=1.4, alpha=0.8, color=colors.get(test, OTHER_COLOR), label=test, baseline=None)
-    for lo, hi in ([(-tol, tol)] if np.isscalar(tol) else tol):
-        ax.axvspan(lo, hi, color=MUTED, alpha=0.08, lw=0)
-    factor_axis(ax)
-    titled(ax, title, question)
-    ax.set_xlabel(xlabel, fontsize=8, color=MUTED)
-    ax.set_ylabel(f"share of the test's rows per {HBIN:g} log10 (log scale)", fontsize=8, color=MUTED)
-    ax.set_yscale("log")
-    ax.set_ylim(bottom=1e-4)
-    ax.grid(axis="x", color=LINE, lw=0.5)
-    style(ax)
-
-
-def decision_map(ax, pts, tol_v, rtol):
-    smax = pts["rows"].max() if len(pts) else 1
-    ax.axhspan(-rtol, rtol, color=MUTED, alpha=0.06, lw=0)
-    ax.axvspan(-tol_v, tol_v, color=MUTED, alpha=0.06, lw=0)
-    ax.plot([-XLIM, XLIM], [-XLIM, XLIM], color=LINE, lw=1, ls="--", zorder=0)
-    for v, c, _ in VERDICTS:
-        p = pts[pts["verdict"] == v]
-        if len(p):
-            ax.scatter(p["bx"], p["by"], s=12 + 500 * np.sqrt(p["rows"] / smax), color=c, alpha=0.85,
-                       edgecolor=SURFACE, lw=1, label=v, zorder=3)
-    for x, y, txt in [(0.5, 0.35, "ok"), (-3.4, -1.3, "wrong unit: value and\nrange shift together"),
-                      (0.55, 2.6, "range off scale"), (0.55, -2.9, "range off scale"),
-                      (-3.4, 0.35, "value mis-scaled"), (1.5, 0.35, "value mis-scaled")]:
-        ax.text(x, y, txt, fontsize=7.5, color=MUTED, va="bottom", style="italic")
-    factor_axis(ax, "x")
-    factor_axis(ax, "y")
-    titled(ax, "Decision map: harmonized rows with a range", "What is off: the unit, the value or the range?")
-    ax.set_xlabel("3 · harmonized value / concept median", fontsize=8, color=MUTED)
-    ax.set_ylabel("1 · harmonized range / canonical range", fontsize=8, color=MUTED)
-    if len(pts):
-        leg = ax.legend(fontsize=7, loc="lower right", frameon=True, facecolor=SURFACE, edgecolor=LINE)
-        for h in leg.legend_handles:
-            h.set_sizes([40])
-    ax.grid(color=LINE, lw=0.5)
-    style(ax)
-
-
-def verdict_bars(ax, vb, keep, ks):
-    if vb.empty:
-        ax.text(0.5, 0.5, "no rows shown", ha="center", va="center", transform=ax.transAxes, color=MUTED)
-        ax.axis("off")
-        return
-    order = [t for t in keep + ["other"] if t in set(vb["test"])][::-1]
-    share = vb.pivot_table(index="test", columns="verdict", values="share", aggfunc="sum", fill_value=0).reindex(order)
-    left = np.zeros(len(share))
-    for v, c, _ in VERDICTS:
-        if v in share.columns and share[v].sum() > 0:
-            ax.barh(range(len(share)), share[v], left=left, color=c, label=v, height=0.7, edgecolor=SURFACE, lw=1)
-            left += share[v].to_numpy()
-    ax.set_yticks(range(len(share)))
-    dmap = dict(zip(ks["test"], ks["D"]))
-    ax.set_yticklabels([f"{x}\nD {dmap[x]:.2f}" if x in dmap else x for x in share.index], fontsize=8)
-    differs = set(ks.loc[ks["differs"], "test"])
-    for lab, x in zip(ax.get_yticklabels(), share.index):  # tests whose distribution differs: the critical color
-        if x in differs:
-            lab.set_color(VCOLOR["wrong unit"])
-            lab.set_fontweight("bold")
-    ax.set_xlim(0, 1)
-    ax.set_xlabel("share of the test's rows", fontsize=8, color=MUTED)
-    titled(ax, "Verdict per test (shares of the rows shown; D = KS vs the other tests, bold: differs)",
-           "Which tests have problems, and which don't belong here?")
-    ax.legend(fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=3, frameon=False)
-    style(ax)
-
-
-def stage_bars(ax, st):
-    if st.empty:
-        ax.text(0.5, 0.5, "no flagged rows", ha="center", va="center", transform=ax.transAxes, color=MUTED)
-        ax.axis("off")
-        return
-    ct = st.pivot_table(index="verdict", columns="stage", values="rows", aggfunc="sum", fill_value=0)
-    ct = ct.loc[[v for v in FLAGGED if v in ct.index and ct.loc[v].sum() > 0]][::-1]
-    if ct.empty:
-        ax.text(0.5, 0.5, "no flagged rows", ha="center", va="center", transform=ax.transAxes, color=MUTED)
-        ax.axis("off")
-        return
-    left = np.zeros(len(ct))
-    for s, c in STAGES:
-        if s in ct.columns:
-            ax.barh(range(len(ct)), ct[s], left=left, color=c, label=s, height=0.7, edgecolor=SURFACE, lw=1)
-            left += ct[s].to_numpy()
-    for i, total in enumerate(left):
-        ax.text(total, i, f"  {total:.0f}", va="center", fontsize=7.5, color=INK)
-    ax.set_yticks(range(len(ct)))
-    ax.set_yticklabels(ct.index, fontsize=8)
-    ax.set_xlabel("rows", fontsize=8, color=MUTED)
-    ax.set_xlim(0, left.max() * 1.2)
-    titled(ax, "Flagged rows: where the unit came from", "Where did the problem come from: the lab or injection?")
-    ax.legend(fontsize=7, loc="lower right", frameon=False)
-    style(ax)
-
-
-def donut(ax, labels, sizes, colors, centre):
-    """A donut (2px surface gaps between slices) with the % beside each label in a legend at its right."""
-    ax.set_facecolor(SURFACE)
-    wedges, _ = ax.pie(sizes, colors=colors, startangle=90, counterclock=False,
-                       wedgeprops=dict(width=0.36, edgecolor=SURFACE, linewidth=2))
-    ax.text(0, 0, centre, ha="center", va="center", fontsize=10, color=INK, fontweight="bold")
-    total = sum(sizes)
-    ax.legend(wedges, [f"{lab}   {fmt_pct(100 * x / total)} %" for lab, x in zip(labels, sizes)],
-              loc="center left", bbox_to_anchor=(0.98, 0.5), frameon=False, fontsize=8.5, handlelength=1.1)
-    ax.set_aspect("equal")
-
-
-def outcome_panels(fig, cells, out):
-    """'Where the results are': the location donut, pos vs neg, the outcome texts. From the gated tables only."""
-    loc, ov = out["locations"], out["outcome_values"]
-    ax = fig.add_subplot(cells[0])
-    # the patterns with a number, and their pool ("other (no number)" has the word but not the number)
-    num = loc.loc[loc["pattern"].str.match(r"^(number|raw number)\b") | (loc["pattern"] == "other (with a number)"),
-                  "rows"].sum()
-    if len(loc) and loc["rows"].sum() > 0:
-        donut(ax, list(loc["pattern"]), list(loc["rows"]), [LOC_COLOR.get(p, OTHER_COLOR) for p in loc["pattern"]],
-              f"{fmt_pct(100 * num / loc['rows'].sum())} %\nwith a number")
-    else:  # every pattern, and their pools, cover too few people: nothing to draw
-        ax.text(0.5, 0.5, f"each pattern covers fewer than {P.MIN_N} people", ha="center", va="center",
-                transform=ax.transAxes, color=MUTED)
-        ax.axis("off")
-    titled(ax, "4 · Where the results are", "Which columns carry the result: a number, an outcome text, pos / neg?")
-    pn = ov[ov["location"] == "pos/neg"]
-    ax = fig.add_subplot(cells[1])
-    if len(pn):
-        pos = pn.loc[pn["value"] == "pos", "pct"].sum()
-        donut(ax, list(pn["value"]), list(pn["rows"]), [POSNEG_COLOR[v] for v in pn["value"]],
-              f"{fmt_pct(pos)} %\npositive")
-        titled(ax, "5 · Pos / neg", "Of the rows with extracted::IS_POS: how many positive?")
-    else:
-        ax.text(0.5, 0.5, "no pos / neg results", ha="center", va="center", transform=ax.transAxes, color=MUTED)
-        ax.axis("off")
-    tv = ov[ov["location"] == "text"]
-    ax = fig.add_subplot(cells[2])
-    if len(tv):
-        tv = tv.iloc[::-1]
-        ax.barh(range(len(tv)), tv["pct"], color=[OTHER_COLOR if v == "other texts" else LOC_COLOR["text"]
-                                                  for v in tv["value"]], height=0.7, edgecolor=SURFACE, lw=1)
-        for i, x in enumerate(tv["pct"]):
-            ax.text(x, i, f"  {fmt_pct(x)} %", va="center", fontsize=7.5, color=INK)
-        ax.set_yticks(range(len(tv)))
-        ax.set_yticklabels(tv["value"], fontsize=8)
-        ax.set_xlim(0, tv["pct"].max() * 1.25)
-        ax.set_xlabel("% of the rows with an outcome text", fontsize=8, color=MUTED)
-        titled(ax, "6 · Outcome texts", f"Which texts (extracted::TEST_OUTCOME_TEXT)? The largest {OUT_TOP}")
-        style(ax)
-    else:
-        ax.text(0.5, 0.5, "no outcome texts", ha="center", va="center", transform=ax.transAxes, color=MUTED)
-        ax.axis("off")
-
-
-def report_outcomes(out, title, path):
-    """The figure of a concept without numeric rows to check: where its results are, only."""
-    title = title.replace("injection / harmonization audit with reference ranges", "where the results are")
-    plt.rcParams["font.family"] = "DejaVu Sans"
-    fig = plt.figure(figsize=(22, 6.5), facecolor=SURFACE)
-    gs = fig.add_gridspec(1, 3, wspace=0.45, left=0.04, right=0.97, top=0.74, bottom=0.08)
-    outcome_panels(fig, [gs[0, 0], gs[0, 1], gs[0, 2]], out)
-    fig.suptitle(title, fontsize=14, fontweight="bold", color=INK, x=0.04, y=0.97, ha="left")
-    fig.text(0.04, 0.88, f"no numeric rows to check the units and ranges of: where the results are only   ·   every "
-             f"slice and bar covers >= {P.MIN_N} people (smaller ones pooled)", fontsize=9, color=MUTED, ha="left")
-    with C.STAGES("figure: png (200 dpi)"):  # temporary names, renamed when complete (no half-written report)
-        fig.savefig(str(path) + ".part", dpi=200, facecolor=SURFACE, format="png")
-        os.replace(str(path) + ".part", path)
-    pdf = str(path)[:-4] + ".pdf"
-    with C.STAGES("figure: pdf"):
-        fig.savefig(pdf + ".part", facecolor=SURFACE, format="pdf")
-        os.replace(pdf + ".part", pdf)
-    plt.close(fig)
-    log(f"Wrote {path} and {pdf}")
-
-
-def report(tables, meta, args, title, path):
-    keep = meta["keep"]
-    colors = {t: TEST_COLORS[i] for i, t in enumerate(keep)}
-    rtol, tol_v, tol_vr = meta["rtol"], meta["tol_v"], meta["tol_vr"]
-    rows = tables["flagged"].values.tolist()
-    stats, prm = meta["stats"], meta["params"]
-    plt.rcParams["font.family"] = "DejaVu Sans"
-    out = {n: tables[n] for n in ("locations", "outcome_values") if n in tables}
-    has_out = len(out) == 2 and len(out["locations"])
-    fig = plt.figure(figsize=(22, 15 + (6 if has_out else 0) + 0.32 * max(len(rows), 1)), facecolor=SURFACE)
-    gs = fig.add_gridspec(4 if has_out else 3, 3,
-                          height_ratios=[1, 1.15] + ([0.95] if has_out else []) + [0.25 + 0.075 * max(len(rows), 1)],
-                          hspace=0.38, wspace=0.32, left=0.06, right=0.98, top=0.9 if has_out else 0.88, bottom=0.02)
-    off = tables["offsets"]
-    offset_panel(fig.add_subplot(gs[0, 0]), off, "d_ru", keep, colors, rtol, "1 · Range vs canonical",
-                 "Does the row's unit match its reference range? (range harmonized with the unit, vs the other rows')",
-                 "harmonized range / canonical range (shaded: same scale)")
-    offset_panel(fig.add_subplot(gs[0, 1]), off, "d_vr", keep, colors, tol_vr, "2 · Value vs its own range",
-                 "Does the row agree with itself? (the value vs its own range)",
-                 "value / own range, over the concept's typical")
-    offset_panel(fig.add_subplot(gs[0, 2]), off, "d_vu", keep, colors, tol_v, "3 · Harmonized value vs concept",
-                 "Is the harmonized value on scale? (vs the other rows')", "harmonized value / concept median")
-    shown = keep + (["other"] if (off["test"] == "other").any() else [])
-    handles = [plt.Line2D([], [], color=colors.get(t, OTHER_COLOR), lw=2) for t in shown]
-    fig.legend(handles, shown, loc="upper right", bbox_to_anchor=(0.98, 0.925), ncol=max(len(handles), 1),
-               fontsize=8, frameon=False, title="test (top row)", title_fontsize=8)
-    decision_map(fig.add_subplot(gs[1, 0]), tables["map"], tol_v, rtol)
-    verdict_bars(fig.add_subplot(gs[1, 1]), tables["vbars"], keep, tables["tests"])
-    stage_bars(fig.add_subplot(gs[1, 2]), tables["stages"])
-
-    if has_out:
-        outcome_panels(fig, [gs[2, 0], gs[2, 1], gs[2, 2]], out)
-    tx = fig.add_subplot(gs[3 if has_out else 2, :])
-    tx.axis("off")
-    if rows:
-        tb = tx.table(cellText=rows, colLabels=TABLE_COLS, loc="upper center", cellLoc="left", colLoc="left")
-        tb.auto_set_font_size(False)
-        tb.set_fontsize(8)
-        tb.auto_set_column_width(list(range(len(TABLE_COLS))))
-        tb.scale(1, 1.45)
-        for (r, c), cell in tb.get_celld().items():
-            cell.set_edgecolor(LINE)
-            cell.set_facecolor(SURFACE)
-            cell.get_text().set_color(MUTED if r == 0 else INK)
-            if r > 0 and c == 3:
-                cell.set_facecolor(VCOLOR[rows[r - 1][3]] + "40")
-        titled(tx, f"Flagged groups (largest {len(rows)}; all flagged: {fmt_pct(meta['flagged_pct'])} % of the rows)"
-                   f": range x / value x = offset of the harmonized range / "
-                   f"value from the canonical range / concept median", "What should be fixed, and to which unit?")
-    else:
-        tx.text(0.5, 0.5, "no flagged groups", ha="center", color=MUTED, transform=tx.transAxes)
-
-    c = tables["canonical"]
-    c = c[c["use"]]
-    ctext = "   ".join(f"{r.sex}/{r.age}: {fmt(r.lower)}-{fmt(r.upper)}" for r in c.itertuples())
-    cands = prm["cands"]
-    cand = ", ".join(f"{u} {fmt_x(10 ** f)}" for u, f in sorted(cands.items(), key=lambda kv: kv[1])) or "none found"
-    fig.suptitle(title, fontsize=14, fontweight="bold", color=INK, x=0.06, y=0.985, ha="left")
-    fig.text(0.06, 0.95,
-             f"canonical range ({prm['target'] or 'harmonized unit'}): {ctext}      concept median "
-             f"{fmt(stats['median'])}      conversion into {prm['target']}: {cand}\n"
-             f"same scale when within: range x{prm['range_margin']:g}, value x{stats['tol_value']:.2g}, "
-             f"value vs range x{10 ** tol_vr:.2g}   ·   every group, bin and point covers >= {P.MIN_N} people "
-             f"(histogram bins pooled with their neighbours)",
-             fontsize=9, color=MUTED, ha="left", va="top")
-    with C.STAGES("figure: png (200 dpi)"):  # temporary names, renamed when complete (no half-written report)
-        fig.savefig(str(path) + ".part", dpi=200, facecolor=SURFACE, format="png")
-        os.replace(str(path) + ".part", path)
-    pdf = str(path)[:-4] + ".pdf"  # the same figure as vectors: sharp at any zoom
-    with C.STAGES("figure: pdf"):
-        fig.savefig(pdf + ".part", facecolor=SURFACE, format="pdf")
-        os.replace(pdf + ".part", pdf)
-    plt.close(fig)
-    log(f"Wrote {path} and {pdf}")
 
 
 def markdown(rows, cols=None):
@@ -1108,10 +798,9 @@ def build_parser():
                         "(default: <run dir>/cache)")
     p.add_argument("--extract-batch", type=int, default=40, help="OMOPs extracted per pass over the input")
     p.add_argument("--force", action="store_true", help="Rebuild the groups and tables (not the shared rows)")
-    p.add_argument("--plots-only", action="store_true", help="Redraw the figures from the cached tables")
     p.add_argument("--harmonisation-table", type=Path, default=None,
                    help="harmonisationTable.tsv: concept names, quantity, harmonized unit and the candidate units for the "
-                        "suggestions (default: the engine's local snapshot, refreshed by each engine run); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities, no suggestions")
+                        "suggestions (default: the engine's committed snapshot)")
     p.add_argument("--shift", type=float, default=3.0,
                    help="Checks 2 and 3: at least this factor off counts as off scale (floor of the tolerance)")
     p.add_argument("--far", type=float, default=3.0,
@@ -1123,17 +812,14 @@ def build_parser():
                    help="Rows a sex x age stratum needs for its own canonical range")
     p.add_argument("--min-n", type=int, default=5, choices=range(1, P.SKETCH + 1), metavar=f"1..{P.SKETCH}",
                    help="People every published number must cover")
-    p.add_argument("--top-n-tests", type=int, default=6, help="Tests drawn by name (the rest pooled as 'other')")
-    p.add_argument("--table-rows", type=int, default=15, help="Flagged groups listed in the report")
+    p.add_argument("--top-n-tests", type=int, default=6, help="Tests listed by name (the rest pooled as 'other')")
+    p.add_argument("--table-rows", type=int, default=15, help="Flagged groups listed in the flagged table")
     p.add_argument("--ks-d", type=float, default=0.3,
                    help="A test name's distribution differs from the rest of the concept at this KS D")
     p.add_argument("--ks-min-n", type=int, default=20, help="Harmonized rows a test name (and the rest) needs for the KS test")
     p.add_argument("--skip-done", action="store_true",
-                   help="Skip the OMOPs already done (their stamp in --cache/done/, or their PDF) since their rows "
+                   help="Skip the OMOPs already done (their stamp in --cache/done/) since their rows "
                         "were cached, e.g. after lowering --min-rows; parameters and code changes are not checked")
-    p.add_argument("--no-pdf", action="store_true",
-                   help="Write the TSVs only, no figure (PNG / PDF; e.g. for the portal, which draws its own; "
-                        "run_qc_all.sh --no-pdf)")
     p.add_argument("--profile", action="store_true",
                    help="Also profile the run (cProfile): the top functions at the end, the raw profile in --cache/profile/ "
                         "(the time per stage is always reported)")
@@ -1144,19 +830,8 @@ def build_parser():
 
 def audit_one(omop, rows, args, con, outcomes=(None, None)):
     name, quantity, target = concept_info(omop, args.harmonisation_table)
-    title = f"OMOP {omop}" + (f" — {name}" if name else "") + ": injection / harmonization audit with reference ranges"
     stem = args.out_dir / f"omop_{omop}_ref_audit"
     cdir = args.cache / "audit" / f"omop={omop}"
-    if args.plots_only:
-        meta_p = cdir / "tables.json"
-        tables = {p.stem[2:]: pd.read_parquet(p) for p in cdir.glob("t_*.parquet")}
-        if meta_p.exists():
-            report(tables, json.loads(meta_p.read_text()), args, title, f"{stem}.png")
-        elif "locations" in tables and len(tables["locations"]):
-            report_outcomes(tables, title, f"{stem}.png")
-        else:
-            log(f"OMOP {omop}: no cached tables in {cdir}: run without --plots-only first")
-        return
     oc_all, oc_mtime = outcomes
     with C.STAGES("outcome tables"):
         out = outcome_tables(omop, oc_all[oc_all["omop"] == int(omop)], cdir, args, oc_mtime)
@@ -1173,8 +848,6 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
         for n in ("groups", "verdicts", "canonical", "tests"):
             Path(f"{stem}_{n}.tsv").unlink(missing_ok=True)
         write_outcome_tsvs(stem, out)
-        if not args.no_pdf:
-            report_outcomes(out, title, f"{stem}.png")
 
     part = rows / f"omop={omop}"
     with C.STAGES("groups (from the rows)"):
@@ -1198,9 +871,6 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
     with C.STAGES("write TSVs"):
         write_tsvs(stem, tables)
         write_outcome_tsvs(stem, out)
-    if not args.no_pdf:
-        with C.STAGES("figure: all (draw + the png + pdf above)"):
-            report({**tables, **out}, meta, args, title, f"{stem}.png")
     print_summary(tables, meta)
 
 
@@ -1220,37 +890,31 @@ def main():
         raise SystemExit(f"No engine output found in {C.ENGINE_DIR}: pass --input <engine_output>.parquet")
     log(f"input: {Path(args.input).resolve()}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect()
-    con.sql(f"set memory_limit = '{args.memory_limit}'")
-    con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{C.spill_dir(args.cache, 'audit')}'")
-    con.sql("set preserve_insertion_order = false")
+    con = duckdb_connect(args.memory_limit, args.threads, C.spill_dir(args.cache, "audit"))
     log(f"Input: {args.input}")
     # the shared row cache (sp_qc.py's): --force here rebuilds this script's groups and tables, not the rows
     rargs = argparse.Namespace(input=args.input, cache=args.cache, force=False, extract_batch=args.extract_batch)
     with C.STAGES("outcome caches"):
-        oc = C.outcome_counts(rargs, con) if not args.plots_only else None  # every row: where the results are
+        oc = C.outcome_counts(rargs, con)  # every row: where the results are
     if args.all:  # every row counts (a concept of pos / neg results has few numbers but is audited too)
         c = oc.groupby("omop", as_index=False)["n"].sum()
         omops = list(dict.fromkeys(omops + [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values(
             "n", ascending=False)["omop"]]))
     with C.STAGES("rows (cache check / extraction)"):
-        rows = C.ensure_rows(omops, rargs, con) if not args.plots_only else None
+        rows = C.ensure_rows(omops, rargs, con)
     outcomes = (oc, (C.ensure_rows([], rargs, con) / C.OUTCOMES).stat().st_mtime) if oc is not None else (None, None)
     log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out_dir}")
     failed = []
     for i, omop in enumerate(omops, 1):
         log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
-        # the stamp (or, from older runs, the figure) is written last: there, the OMOP is done
-        done, pdf = C.done_marker(args.cache, "audit", omop), args.out_dir / f"omop_{omop}_ref_audit.pdf"
-        if args.skip_done and rows is not None and any(C.up_to_date(x, rows / f"omop={omop}") for x in (done, pdf)):
+        done = C.done_marker(args.cache, "audit", omop)  # the stamp is written last: there, the OMOP is done
+        if args.skip_done and C.up_to_date(done, rows / f"omop={omop}"):
             log(f"OMOP {omop}: done already, skipped (--skip-done)")
             log(f"RESULT OMOP {omop} ok")
             continue
         try:
             audit_one(omop, rows, args, con, outcomes)
-            if not args.plots_only:
-                C.mark_done(done)
+            C.mark_done(done)
             log(f"RESULT OMOP {omop} ok")  # run_qc_all.sh's group jobs: how each OMOP ended
         except SystemExit as e:  # one OMOP's problem (e.g. no canonical range) does not stop the others
             if len(omops) == 1:
@@ -1261,7 +925,6 @@ def main():
             if len(omops) == 1:
                 raise
             failed.append(omop)
-            plt.close("all")
             log(f"OMOP {omop}: FAILED, skipped:\n{traceback.format_exc()}")
             log(f"RESULT OMOP {omop} failed")
     if failed:

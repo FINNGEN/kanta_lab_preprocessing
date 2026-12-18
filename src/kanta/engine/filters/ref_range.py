@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 
 from kanta.engine import reference_data
+from kanta.engine.filters import to_float
 from kanta.engine.reference_data import ref_key
 
 LOWER, UPPER = "REFERENCE_RANGE_LOWER_VALUE", "REFERENCE_RANGE_UPPER_VALUE"
@@ -11,9 +12,7 @@ def _number(s: pd.Series) -> pd.Series:
     """The column as floats, NaN where it is not a number; parses only the values that aren't missing ("NA")."""
     out = pd.Series(np.nan, index=s.index)
     given = (s.notna() & (s != "NA")).to_numpy(dtype=bool)
-    # .astype("float64") before .notna(): an Arrow-backed result of pd.to_numeric() can mark a non-numeric token "not
-    # null" (see harmonization.py's harmonise())
-    out[given] = pd.to_numeric(s[given], errors="coerce").astype("float64").to_numpy()
+    out[given] = to_float(s[given]).to_numpy()
     return out
 
 

@@ -68,6 +68,11 @@ def pset(sketches):
     return out
 
 
+def npeople(sketches):
+    """The distinct persons of some sketches (exact up to SKETCH: enough for the >= MIN_N test)."""
+    return len(pset(sketches))
+
+
 def pub(people_n):
     """A count (or statistic) is publishable when it covers >= MIN_N people."""
     return np.asarray(people_n) >= MIN_N

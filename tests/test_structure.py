@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from kanta import config
+from kanta.refs import __main__ as refs_cli
 from kanta.refs import lock
 
 REPO = Path(__file__).resolve().parents[1]
@@ -27,10 +28,11 @@ def test_config_path_exists(name, path):
     assert path.exists(), f"config.{name} = {path} does not exist"
 
 
-def test_refs_match_their_lock():
-    """The committed external reference files are the ones pinned in refs.lock.tsv (python -m kanta.refs status)."""
+def test_refs_match_their_lock(capsys):
+    """python -m kanta.refs verify passes: the committed reference files are the ones pinned in refs.lock.tsv, the
+    built ones are up to date with their inputs, and the freeze dates are in chain order."""
     assert lock.read_lock(), "refs.lock.tsv is empty"
-    assert not lock.problems(), lock.problems()
+    assert refs_cli.main(["verify"]) == 0, capsys.readouterr().out
 
 
 def wdl_modules():

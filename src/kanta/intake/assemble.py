@@ -76,8 +76,8 @@ def main(source_list_file: Path, output_file: Path) -> None:
     merge_by_pair(pairs, output_file)
 
     print("# Checking merge consistency")
-    is_consistent = check_merge_consistency(output_file)
-    print("All good." if is_consistent else "!!! Inconsistent merge !!!")
+    check_merge_consistency(output_file)  # asserts
+    print("All good.")
 
 
 def readable_source_list(source_list_file: Path) -> Path:
@@ -155,30 +155,12 @@ def merge_by_pair(pairs: list[tuple[Path, Path]], parquet_output: str | Path) ->
     for path_main, path_freetext in pairs:
         print(f"Adding horizontal merge: {path_main} & {path_freetext}")
 
-        df_main = (
-            pl.scan_csv(
-                path_main,
-                infer_schema=False,
-                separator="\t",
-                row_index_name="_rowid",
-                row_index_offset=1,
-            )
-            .with_columns(pl.lit(path_main.name).alias("_filename"))
-            .select(pl.all().name.prefix(COL_PREFIX_MAIN))
+        df_main, df_freetext = (
+            pl.scan_csv(path, infer_schema=False, separator="\t", row_index_name="_rowid", row_index_offset=1)
+            .with_columns(pl.lit(path.name).alias("_filename"))
+            .select(pl.all().name.prefix(prefix))
+            for path, prefix in ((path_main, COL_PREFIX_MAIN), (path_freetext, COL_PREFIX_FREETEXT))
         )
-
-        df_freetext = (
-            pl.scan_csv(
-                path_freetext,
-                infer_schema=False,
-                separator="\t",
-                row_index_name="_rowid",
-                row_index_offset=1,
-            )
-            .with_columns(pl.lit(path_freetext.name).alias("_filename"))
-            .select(pl.all().name.prefix(COL_PREFIX_FREETEXT))
-        )
-
         df_merged = pl.concat([df_main, df_freetext], how="horizontal", strict=True)  # a pair of unequal length stops here (ShapeError)
 
         to_concat.append(df_merged)
@@ -268,11 +250,6 @@ def check_columns(file_path: Path, expected_columns: list[str], label: str) -> N
     if actual_columns != expected_columns:
         if len(actual_columns) == 0:
             raise ValueError(f"No columns in {file_path}")
-
-        if len(expected_columns) == 0:
-            raise ValueError(
-                f"Misconfigured expected columns ({label}): no columns listed"
-            )
 
         if set(actual_columns) != set(expected_columns):
             message = f"Columns differ for {label}:\n"

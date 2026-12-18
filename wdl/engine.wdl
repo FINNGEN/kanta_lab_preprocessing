@@ -90,7 +90,6 @@ workflow engine {
     Array[File] units = [release.unit_lookup, report.unit_mapping_review]
     Array[File] tallies = learn.tallies
     File abnormality_table = learn.abnormality_table
-    File service_provider_names = report.sp_names
   }
 }
 
@@ -197,13 +196,12 @@ task report {
       --memory-limit 20GB --threads "$half" > summaries.log 2>&1 &
     summaries_pid=$!
 
-    # Lane 2 (sequential): release diff, unit review, SP names.
+    # Lane 2 (sequential): release diff, unit review.
     python3 -m kanta.report.release_diff --old ~{old_parquet} --new ~{engine_parquet} \
       --new-errors ~{errors_parquet} --old-errors ~{old_errors_parquet} --out release_diff --prefix "$name" \
       --memory-limit 20GB --threads "$half"
     python3 -m kanta.report.unit_review --input ~{engine_parquet} --out "${name}_unit_mapping_review.tsv" \
       --tmp cache/unit_review --drop-below-threshold --memory-limit 20GB --threads "$half"
-    python3 -m kanta.report.sp_names --input ~{engine_parquet} --out . --memory-limit 12GB
 
     # Wait for lane 1; fail if it failed.
     status=0
@@ -218,7 +216,6 @@ task report {
                              "summaryReference.tsv", "upstreamSettings.yaml"]
     File release_diff_report = "release_diff/~{release_name}_release_diff.html"
     File unit_mapping_review = "~{release_name}_unit_mapping_review.tsv"
-    File sp_names = "kanta_sp_names.tsv"
   }
 
   runtime {

@@ -283,38 +283,11 @@ def read_harmonisation_table(path: Path | str) -> tuple[pd.DataFrame, list[str],
     return df[HARMONISATION_COLUMNS].replace("", "NA"), warns, hashlib.sha256(raw).hexdigest()[:12]
 
 
-LEGACY_MAPPING_COLUMNS = {  # the old Usagi mapping table (LABfi.tsv, before harmonisationTable.tsv) -> the new names
-    "TEST_NAME_ABBREVIATION": "TEST_NAME", "MEASUREMENT_UNIT": "MEASUREMENT_UNIT",
-    "harmonization_omop::OMOP_ID": "concept_id", "harmonization_omop::OMOP_NAME": "concept_name",
-    "harmonization_omop::OMOP_QUANTITY": "has_property", "harmonization_omop::MAPPING_STATUS": "mapping_status"}
-
-
-def read_legacy_mapping_table(path: Path | str) -> pd.DataFrame:
-    """The old Usagi mapping table (LABfi.tsv) in the harmonisation table's layout, for scripts looking at a run made
-    before the switch: concept, name, quantity and status per (test, unit); no unit fix (UNIT = MEASUREMENT_UNIT) and
-    no harmonised unit or conversion (they were in other files), so those are "NA"."""
-    df = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
-    df = df[list(LEGACY_MAPPING_COLUMNS)].rename(columns=LEGACY_MAPPING_COLUMNS).replace("", "NA")
-    df["UNIT"] = df["MEASUREMENT_UNIT"]
-    for c in HARMONISATION_COLUMNS:
-        if c not in df:
-            df[c] = "NA"
-    return df[HARMONISATION_COLUMNS]
-
-
 @lru_cache(maxsize=4)
 def load_harmonisation_table(table_file: Path | str | None = None) -> pd.DataFrame:
-    """For scripts: a harmonisationTable.tsv read as the engine reads it, without any network refresh. Default: the
-    engine's local snapshot (config.HARMONISATION_TABLE_FILE), which each engine run refreshes from its branch. An old
-    Usagi mapping table (LABfi.tsv, e.g. data/legacy/) is read too (read_legacy_mapping_table: names and quantities
-    only), for runs made before the switch."""
-    path = Path(table_file or config.HARMONISATION_TABLE_FILE)
-    with open(path) as f:
-        header = f.readline().rstrip("\n").split("\t")
-    if set(LEGACY_MAPPING_COLUMNS) <= set(header):
-        logger.info(f"[reference_data] {path.name}: old Usagi mapping table, read for names and quantities only")
-        return read_legacy_mapping_table(path)
-    return read_harmonisation_table(path)[0]
+    """For scripts: a harmonisationTable.tsv read as the engine reads it. Default: the engine's committed snapshot
+    (config.HARMONISATION_TABLE_FILE, pinned in the refs lock)."""
+    return read_harmonisation_table(Path(table_file or config.HARMONISATION_TABLE_FILE))[0]
 
 
 def concept_conversion_of(t: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -459,7 +432,7 @@ def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
         for col in ("stripped", "cleaned", "how"):
             lookup[col] = described[col].values
         lookup["unit"] = described["unit"].values
-        lookup = lookup.sort_values("n_records", ascending=False)
+        lookup = lookup.sort_values(["n_records", "unit"], ascending=[False, True])  # ties by name: a stable file
         return lookup.set_index("unit")[["stripped", "cleaned", "how", "n_records", "n_people"]]
 
     lookup = _cached("unit_lookup", compute)
@@ -538,22 +511,35 @@ def get_pos_text_table(verbose: bool = False) -> pd.Series:
     "NEGAT"                *         ->  "0"
     "+"                    3011397   ->  "1"
 
-    Rows whose IS_POS isn't "0"/"1" are dropped; duplicate keys keep the first entry so a lookup can never fan out a
-    row in df. Read literally (no NA tokens, no quoting), as the table is written.
+    Read literally (no NA tokens, no quoting), as the table is written. Fails loud on a table the lookup could go wrong
+    on: a missing column, a duplicate (OMOP_ID, text) key (the join would fan out), an IS_POS other than 0 / 1 / NA, a
+    DECIDED other than 0 / 1 or a 0/1 value not decided, an OMOP_ID that is neither "*" nor a concept id, a DESC that
+    isn't "*" exactly on the any-test rows, or a text starting with a quote. Rows whose IS_POS is NA (reviewed, no
+    value) match nothing.
     """
 
     def compute():
-        df = pd.read_csv(
-            config.POS_TEXT_MAP_FILE,
-            sep="\t",
-            usecols=["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID", "extracted::IS_POS"],
-            dtype=str,
-            keep_default_na=False,
-            quoting=csv.QUOTE_NONE,
-        )
-        df = df[df["extracted::IS_POS"].isin(["0", "1"])]
-        df = df.drop_duplicates(subset=["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID"], keep="first")
-        return df.set_index(["MEASUREMENT_FREE_TEXT", "harmonization_omop::OMOP_ID"])["extracted::IS_POS"]
+        path = config.POS_TEXT_MAP_FILE
+        df = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+        omop, text, pos = "harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT", "extracted::IS_POS"
+        need = {omop, text, pos, "DECIDED", "DESC"}
+        if need - set(df.columns):
+            raise ValueError(f"{path}: missing columns {sorted(need - set(df.columns))}")
+        any_test = df[omop] == config.POS_TEXT_ANY_TEST
+        checks = [
+            (df.duplicated([omop, text], keep=False), "duplicate (OMOP_ID, text) keys"),
+            (~df[pos].isin(["0", "1", "NA"]), "IS_POS must be 0, 1 or NA"),
+            (~df["DECIDED"].isin(["0", "1"]), "DECIDED must be 0 or 1"),
+            ((df[pos] != "NA") & (df["DECIDED"] != "1"), "a 0/1 value is a decision: DECIDED must be 1"),
+            (~any_test & ~df[omop].str.fullmatch(r"\d+"), "OMOP_ID must be '*' or a concept id"),
+            (any_test != (df["DESC"] == config.POS_TEXT_ANY_TEST), "DESC must be '*' exactly on the any-test rows"),
+            (df[text].str.startswith('"'), "a text starting with a quote"),
+        ]
+        for bad, message in checks:
+            if bad.any():
+                raise ValueError(f"{path}: {message}, e.g. {df.loc[bad, [omop, text, pos]].values.tolist()[:3]}")
+        df = df[df[pos] != "NA"]
+        return df.set_index([text, omop])[pos]
 
     result = _cached("pos_text_table", compute)
     if verbose:

@@ -45,33 +45,16 @@ Per OMOP (cached under --cache/omop=<id>/, rebuilt when its rows change or the p
 
 Usage
 -----
-  python3 sp_qc.py [--omop ID ...] [--input PARQUET] [--out DIR] [--cache DIR] [--scale all|raw|uln|lln] [--no-pdf]
+  python3 sp_qc.py [--omop ID ...] [--input PARQUET] [--out DIR] [--cache DIR] [--scale all|raw|uln|lln]
 
---no-pdf: the TSVs only, no PDF (run_qc_all.sh's default; the portal draws its own).
-
---scale all (default): raw values and multiples of ULN and of LLN, in one PDF (pages 1-2: per lab three heatmap rows and
-three boxes, raw / x ULN / x LLN; a scaled run is left out when under --min-scaled of the rows have that limit; page 5:
-the flags of all runs); TSVs per run (_uln, _lln for the scaled ones).
+--scale all (default): raw values and multiples of ULN and of LLN; TSVs per run (_uln, _lln for the scaled ones).
 --scale uln / lln: every value as a multiple of its own row's upper / lower reference limit (raw value over raw limit),
 so labs on different assays compare; rows without that limit are left out; outputs and caches get _uln / _lln.
 
 --omop defaults to the QC-thread concepts (creatinine, ALT, ferritin, HDL, TPO-Ab, TSH, holo-TC, CRP, sodium); --all runs
 every OMOP in the input with >= --min-rows rows, every row counted (with a value or not, as audit.py; then
 extracted --extract-batch OMOPs per pass over the input; one run at a time per cache, a lock file guards it). Writes
-into --out:
-  sp_qc_<omop>_<name>.pdf      (1) the --top-sp SPs by rows, (2) the next --top-sp most deviating SPs (largest yearly
-                               median vs national, >= --min-dev-rows rows): per SP its name, rows, median vs national
-                               per year and its values (p5-p95); (3) adult reference ranges of the top SPs by rows and
-                               of the most deviating others, one row per lab: its limits per year over the national
-                               band, and upright bars of its typical ranges next to the national ones; (4) when the
-                               samples are taken: share of each top lab's rows per hour and weekday, and the median
-                               value per hour / weekday nationally; (5) where the results are, when >= 1% of the rows
-                               are not numbers or a location flag fired: per lab x year the % of rows without a number,
-                               each lab's split (number / outcome text / pos-neg / nothing) with its main texts, and its
-                               % positive per year; (5 or 6+) the flags, most important first (--table-rows), with a
-                               key to the kinds, what we see in plain words and the likely cause. A concept without
-                               numbers to check (e.g. a pos / neg test) gets the where-the-results-are page and its
-                               flags only
+TSVs only (the portal draws the figures) into --out:
   sp_qc_<omop>_flags.tsv       that OMOP's flags
   sp_qc_<omop>_sp_year.tsv     per SP x year: rows with a value, shift, % above ULN / below LLN, outliers O/E, QC fail %,
                                outcome mismatch %, % with an outcome (TEST_OUTCOME, any code), % with an abnormal
@@ -100,17 +83,15 @@ Privacy (a hard condition): every published number covers >= --min-n (5) people,
     few people is not flagged. Steps and episodes need >= 5 people on each side, and their rows are hidden when the
     rest of the years they touch is a small group. Range groups of a lab, and the hours / weekdays of a lab, get
     secondary suppression (hidden cells together >= 5 people). A x ULN / x LLN lab-year is hidden when the rows the
-    scaled run leaves out (no limit) are a small group. Plotted quantiles stay where >= 5 people lie beyond them.
+    scaled run leaves out (no limit) are a small group. Published quantiles stay where >= 5 people lie beyond them.
   - Before writing, each TSV is checked once more for counts of 1..4 rows (also "k of n values" in the text, both k
     and n - k); if one is found nothing is written. The cache holds hashed person ids: it stays in --cache.
 """
 import argparse
 import copy
-import textwrap
 import json
 import math
 import os
-import re
 import time
 import traceback
 from pathlib import Path
@@ -119,19 +100,15 @@ import duckdb
 import numpy as np
 import pandas as pd
 from kanta import privacy
-from kanta.privacy import (  # noqa: F401
-    BELOW, MIN_N, SKETCH, _explode, cross_suppress, has_ids, merge_sketch, pool_adjacent, pset, pub, publish_tsv, safe_bins, share_cells, share_ok, sig_round, sketch_sql, small_counts, suppress_group,
+from kanta.privacy import (
+    BELOW, MIN_N, SKETCH, _explode, cross_suppress, has_ids, merge_sketch, pset, pub, publish_tsv, share_cells, share_ok, sig_round, sketch_sql, suppress_group,
 )
-from kanta.qc_portal.common import (  # noqa: F401
-    BASE_VERSION, BIN, COLUMNS, ENGINE_DIR, HARMONISATION_TABLE, KIND_COLOR, KIND_TEXT, LEGACY_MAPPING_COLUMNS, LOC_CLASSES, Labels, OC_CLASSES, OMOP_GROUPS, OMOP_PEOPLE, ORG_CODE, ORG_MAP, OUTCOMES, OUTCOMES_SP, QC_ROOT, REQUIRED, RUN_PARTS, SP_ORGS, STAGES, Stages, _Lazy, _TABLES, _TABLE_COLUMNS, _T_START, _mpl, add_run_dir_arg, cache_lock, copy_atomic, done_marker, end_profile, ensure_rows, extract_query, group_mode_p, harmonisation_table, load_labels, loc_class, location_data, log, resolve_sp_names, mark_done, omop_groups, outcome_counts, parquet_ok, part_mtime, plt, resolve_run_dir, sp_composition, spill_dir, sql_str, start_profile, up_to_date, wq_hist,
+from kanta.qc_portal.common import (
+    BIN, ENGINE_DIR, LOC_CLASSES, OC_CLASSES, ORG_MAP, STAGES, _T_START, add_run_dir_arg, done_marker, end_profile, ensure_rows, group_mode_p, harmonisation_table, load_labels, loc_class, location_data, log, mark_done, outcome_counts, part_mtime, resolve_run_dir, spill_dir, sql_str, start_profile, up_to_date, wq_hist,
 )
 
 
-matplotlib = _Lazy(lambda: _mpl("matplotlib"))
-PdfPages = _Lazy(lambda: _mpl("matplotlib.backends.backend_pdf:PdfPages"))
-LinearSegmentedColormap = _Lazy(lambda: _mpl("matplotlib.colors:LinearSegmentedColormap"))
-
-from kanta.runs import RAM_GB, latest_engine_output
+from kanta.runs import RAM_GB, duckdb_connect, latest_engine_output
 
 THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "43054903", "3020460", "3019550"]
 RCLIP = 2.0  # residuals clipped to +- this (log10) before binning
@@ -151,9 +128,6 @@ DIM_LABEL = {"test": "test name", "unit": "unit", "note": "QC note", "unit_missi
 KINDS = ["step", "episode", "shift", "range", "outliers", "person_jump", "qc_fail", "outcome", "range_change",
          "location_shift", "pos_rate", "outcome_shift"]
 
-INK, MUTED, LINE, SURFACE = "#0b0b0b", "#52514e", "#d6d4cc", "#fcfcfb"
-NEG, POS = "#2a78d6", "#eb6834"  # diverging poles (below / above national)
-SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
 
 
 STAGES.add("imports", time.perf_counter() - _T_START)
@@ -210,29 +184,6 @@ def main_limit(r):
 
 def sex_label(s):
     return {"0": "F", "1": "M"}.get(str(s), "U")
-
-
-# ---------------------------------------------------------------------------
-# Labels
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# 0 Rows per OMOP (duckdb, from the engine output, cached until it changes)
-# ---------------------------------------------------------------------------
-
-
-def omop_counts(args, con):
-    """Rows with a value per OMOP in --input (one cheap group-by over three columns), cached next to the rows; for
-    --all, so that only the OMOPs with >= --min-rows rows are extracted."""
-    root = ensure_rows([], args, con)  # checks the cache against the input (drops it when the input changed)
-    p = root / "omop_counts.parquet"
-    if not parquet_ok(p):
-        inp = Path(args.input).resolve()
-        types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
-        log(f"Rows: counting the rows per OMOP in {inp.name} ...")
-        copy_atomic(con, f"select omop, count(*) n from ({extract_query(inp, types, None)}) group by omop", p)
-    return pd.read_parquet(p)
 
 
 # ---------------------------------------------------------------------------
@@ -655,7 +606,7 @@ def detect(omop, data, args, labels, raw_cy=None):
     up = group_mode_p(rng[rng["lhi"].notna() & rng["year"].notna()], ["k_sp", "year"], "lhi")
     up = up[pub(up["P_mode"])]  # the typical limit of a year: shown when >= MIN_N people carry it
     cy = cy.merge(up[["k_sp", "year", "mode"]].rename(columns={"mode": "lhi_mode"}), on=["k_sp", "year"], how="left")
-    # per SP over its published years (the PDF's lab totals: a sum of shown years only)
+    # per SP over its published years (lab totals: a sum of shown years only)
     cpub = cyr.merge(cy.loc[cy["pub"], ["k_sp", "year"]], on=["k_sp", "year"])
     cs = cpub.groupby("k_sp", as_index=False)[["n_v", "above", "n_hi", "below", "n_lo"]].sum()
     cs = add_people(cs, cpub, ["k_sp"], ["p_v", "p_above", "p_nabove", "p_below", "p_nbelow"])
@@ -1108,30 +1059,6 @@ def cause(fl, ctx, labels, args):
 # Report
 # ---------------------------------------------------------------------------
 
-def titled(ax, title, question):
-    ax.set_title(title, fontsize=10, color=INK, loc="left", pad=19)
-    ax.annotate(question, (0, 1), xycoords="axes fraction", xytext=(0, 4), textcoords="offset points", fontsize=8.5,
-                color=MUTED, style="italic", ha="left", va="bottom")
-
-
-def style(ax):
-    ax.set_facecolor(SURFACE)
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-    for s in ("left", "bottom"):
-        ax.spines[s].set_color(LINE)
-    ax.tick_params(colors=MUTED, labelsize=7.5)
-
-
-def plain_log_x(ax, decades=None):
-    """Log x axis with plain labels (1-1.5-2-3-5-7 steps, or 1-2-5 when it spans more than about 2 decades)."""
-    ax.set_xscale("log")
-    subs = (1, 2, 5) if decades is not None and decades > 2 else (1, 1.5, 2, 3, 5, 7)
-    ax.xaxis.set_major_locator(matplotlib.ticker.LogLocator(base=10, subs=subs))
-    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: fnum(v)))
-    ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-    ax.tick_params(axis="x", labelsize=8)
-
 
 def fmt_range(lo, hi):
     if pd.notna(lo) and pd.notna(hi):
@@ -1139,533 +1066,8 @@ def fmt_range(lo, hi):
     return f"<{fnum(hi)}" if pd.notna(hi) else (f">{fnum(lo)}" if pd.notna(lo) else "")
 
 
-def ref_src_share(dims):
-    """% of the limits that come from the curated text table, per SP and overall ("__all__"); an SP's share only when
-    its text-table rows and its other rows are each nobody or >= MIN_N people."""
-    d = dims[(dims["dim"] == "ref_src") & dims["cat"].notna() & (dims["cat"] != "NA")]
-    if d.empty:
-        return {}
-    d = d.assign(is_text=d["cat"] == "text")
-    by = d.groupby(["k_sp", "is_text"])["n"].sum().unstack("is_text", fill_value=0)
-    pp = people(d, ["k_sp", "is_text"], "p").unstack("is_text", fill_value=0).reindex(by.index, fill_value=0)
-    col = lambda df, c: df[c] if c in df.columns else pd.Series(0, index=df.index)  # noqa: E731
-    text, other = col(by, True), col(by, False)
-    ok = share_ok(text, col(pp, True), other, col(pp, False))
-    out = (100 * text / (text + other)).where(ok & ((text + other) > 0)).to_dict()
-    out["__all__"] = 100 * text.sum() / by.values.sum()
-    return out
 
 
-def above_pct(cs, k, side="uln"):
-    """% of an SP's rows (its published years) above their own upper limit (side uln) or below their own lower limit
-    (lln), over the rows that have that limit; None when under 100 such rows, or when the part or the rest covers too
-    few people."""
-    g = cs[cs["k_sp"] == k]
-    if g.empty:
-        return None
-    g = g.iloc[0]
-    n, a, pa, pc = ((g["n_hi"], g["above"], g["P_above"], g["P_nabove"]) if side == "uln" else
-                    (g["n_lo"], g["below"], g["P_below"], g["P_nbelow"]))
-    return None if n < 100 or not share_ok(a, pa, n - a, pc) else 100 * a / n
-
-
-def sp_label(k, cs):
-    """An SP's name and its rows over its published years (BELOW_THRESHOLD when it has none)."""
-    g = cs[cs["k_sp"] == k]
-    n = int(g["n_v"].iloc[0]) if len(g) else 0
-    return f"{g['sp'].iloc[0] if len(g) else '?'}   {n if n > 0 else BELOW} rows"
-
-
-def national_limits(a):
-    """National typical adult limits per (sex, limit), only for limits that at least half of the sex's rows with limits
-    carry (HDL: a lower limit only, though a few labs also send an upper one)."""
-    nat = {}
-    for sx, g in a.groupby("sex"):
-        n = g.groupby("limit")["rows"].sum()
-        for lim, h in g.groupby("limit"):
-            if n[lim] >= 0.5 * n.max():
-                nat[(sx, lim)] = float(h["national_typical"].iloc[0])
-    return nat
-
-
-def range_table(ranges, src, nat):
-    """Per SP (adults): typical lower / upper limit per sex, the multiplier vs national (mean log ratio over the limits
-    both the SP and national have), the largest deviation, rows with limits, % from the text table. Whole-table
-    operations (a loop over SPs took minutes for tests with many of them)."""
-    a = ranges[ranges["age"] == "adult"]
-    if a.empty:
-        return pd.DataFrame()
-    piv = a.pivot_table(index="k_sp", columns=["sex", "limit"], values="sp_typical", aggfunc="first")
-    t = pd.DataFrame(index=piv.index)
-    t["sp"] = a.groupby("k_sp")["sp"].first()
-    shown = a[a["rows_ok"]]  # a sum of shown group rows only
-    t["rows"] = shown.groupby(["k_sp", "sex"])["rows"].max().groupby("k_sp").sum().reindex(t.index).fillna(0).astype(int)
-    xs = []
-    for sx in ("F", "M"):
-        for lim in ("lower", "upper"):
-            v = piv[(sx, lim)] if (sx, lim) in piv.columns else pd.Series(np.nan, index=piv.index)
-            t[f"{sx}_{lim}"] = v.astype(float)
-            x = np.log10(v.astype(float) / nat[(sx, lim)]) if (sx, lim) in nat else pd.Series(np.nan, index=piv.index)
-            t[f"{sx}_{lim}_x"] = x
-            xs.append(x.rename(f"{sx}_{lim}"))
-    xx = pd.concat(xs, axis=1)
-    t["mult"] = xx.mean(axis=1).fillna(0.0)
-    t["dev"] = xx.abs().max(axis=1).fillna(0.0)
-    t["text"] = [src.get(k) for k in t.index]
-    return t.reset_index()
-
-
-def unbound_arrow(ax, v, y, side, color, lw=2.5, alpha=0.8):
-    """A short arrow from a one-sided limit towards its unbounded side (side = +1 upwards, -1 downwards), a fixed
-    length on screen whatever the axis scale."""
-    # the head is drawn at xytext: 28 points from the limit, on the unbounded side
-    ax.annotate("", xy=(v, y), xycoords="data", xytext=(side * 28, 0), textcoords="offset points",
-                arrowprops=dict(arrowstyle="<|-", color=color, lw=lw, alpha=alpha, mutation_scale=12,
-                                shrinkA=0, shrinkB=0))
-
-
-F_COL, M_COL = "#E58FB5", "#6FA8DC"  # women pink, men light blue (limits over time)
-
-
-def limits_by_year(rng, labs, args):
-    """Typical adult limit per lab, sex, side and year (years with >= --min-cell rows), for the per-lab plots of
-    limits over time: a DataFrame k_sp, sex ('F'/'M'), side ('upper'/'lower'), year, value."""
-    r = rng[rng["k_sp"].isin(labs) & (rng["ag"] == "adult") & rng["year"].notna()]
-    out = []
-    for col, side in (("lhi", "upper"), ("llo", "lower")):
-        m = group_mode_p(r[r[col].notna()], ["k_sp", "sx", "year"], col)
-        m = m[(m["rows"] >= args.min_cell) & pub(m["P_mode"])]
-        out.append(m.assign(side=side, value=10 ** m["mode"].astype(float)))
-    d = pd.concat(out, ignore_index=True)
-    d["sex"] = d["sx"].map(sex_label)
-    return d[d["sex"].isin(["F", "M"])][["k_sp", "sex", "side", "year", "value"]]
-
-
-def limits_row(ax, d, nat, years, show_x, extra=()):
-    """One lab's adult limits per year (women pink, men light blue; upper above lower; a step = a change) against the
-    national typical limits (dashed, same colours). The axis spans the lab's and the national values, so each row
-    reads against national by itself."""
-    vals = list(d["value"]) + [v for v in nat.values() if v > 0] + [v for v in extra if pd.notna(v) and v > 0]
-    if vals:
-        ax.set_yscale("log")
-        y0, y1 = min(vals) / 1.35, max(vals) * 1.35
-        ax.set_ylim(y0, y1)
-        for sx, c in (("F", F_COL), ("M", M_COL)):  # national range per sex as a light band (one-sided: to the edge)
-            lo, hi = nat.get((sx, "lower")), nat.get((sx, "upper"))
-            if lo is not None or hi is not None:
-                ax.axhspan(lo if lo is not None else y0, hi if hi is not None else y1, color=c, alpha=0.13, lw=0)
-    for sx, c, lw in (("F", F_COL, 2.6), ("M", M_COL, 1.4)):  # women a bit wider underneath: both show when equal
-        for side in ("upper", "lower"):
-            g = d[(d["sex"] == sx) & (d["side"] == side)].sort_values("year")
-            if len(g):
-                ax.step(g["year"].astype(int), g["value"], where="mid", color=c, lw=lw)
-                ax.plot(g["year"].astype(int), g["value"], ls="none", marker="o", ms=2.5, color=c)
-    if years:
-        ax.set_xlim(years[0] - 0.5, years[-1] + 0.5)
-        ax.set_xticks(years)
-    # the limit values on the right-hand axis, plain numbers at 1-2-5 steps
-    ax.yaxis.tick_right()
-    ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(base=10, subs=(1, 2, 5), numticks=6))
-    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: fnum(v)))
-    ax.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
-    ax.tick_params(axis="y", labelsize=7, colors=MUTED, length=2)
-    ax.tick_params(axis="x", labelsize=8, colors=MUTED, length=0, labelbottom=show_x)
-    ax.grid(axis="x", color=LINE, lw=0.4)
-    for sp_ in ("top", "left"):
-        ax.spines[sp_].set_visible(False)
-    ax.spines["bottom"].set_color(LINE)
-    ax.spines["right"].set_color(LINE)
-
-
-def range_bars(axb, r, nat, show_x):
-    """The lab's typical ranges next to the national ones, as upright bars on the row's limit axis: women (pink) and
-    national women (grey), men (blue) and national men (grey); a one-sided range runs to the axis edge, lighter."""
-    y0, y1 = axb.get_ylim()
-    bars = [(r["F_lower"], r["F_upper"], F_COL), (nat.get(("F", "lower")), nat.get(("F", "upper")), "#B9B7B0"),
-            (r["M_lower"], r["M_upper"], M_COL), (nat.get(("M", "lower")), nat.get(("M", "upper")), "#B9B7B0")]
-    for x, (lo, hi, c) in enumerate(bars):
-        lo = None if lo is None or pd.isna(lo) else lo
-        hi = None if hi is None or pd.isna(hi) else hi
-        if lo is None and hi is None:
-            continue
-        one_sided = lo is None or hi is None
-        axb.plot([x, x], [lo if lo is not None else y0, hi if hi is not None else y1], color=c, lw=9,
-                 solid_capstyle="butt", alpha=0.45 if one_sided else 0.95)
-    axb.set_xlim(-0.7, 3.7)
-    axb.set_xticks(range(4))
-    axb.set_xticklabels(["F", "ref", "M", "ref"], fontsize=7)
-    axb.tick_params(axis="x", colors=MUTED, length=0, labelbottom=show_x)
-    axb.tick_params(axis="y", left=False, labelleft=False, right=False, labelright=False)
-    for sp_ in ("top", "left", "right"):
-        axb.spines[sp_].set_visible(False)
-    axb.spines["bottom"].set_color(LINE)
-
-
-def range_block(fig, spec, t, nat, block_title, h_unit, args, years_df=None):
-    """One row per lab, sorted by the multiplier vs national (high first): its adult limits per year against the
-    national ones; on the left its name, rows, typical ranges, multiplier and limit source."""
-    t = t.sort_values("mult", ascending=False).reset_index(drop=True)
-    d_all = years_df if years_df is not None else pd.DataFrame(columns=["k_sp", "sex", "side", "year", "value"])
-    years = sorted(int(y) for y in d_all["year"].unique()) if len(d_all) else []
-    rows = spec.subgridspec(len(t), 1, hspace=0.35)
-    for i, r in t.iterrows():
-        cells = rows[i].subgridspec(1, 2, width_ratios=[7, 1], wspace=0.09)
-        ax = fig.add_subplot(cells[0])
-        last = i == len(t) - 1
-        limits_row(ax, d_all[d_all["k_sp"] == r["k_sp"]], nat, years, show_x=last,
-                   extra=[r["F_lower"], r["F_upper"], r["M_lower"], r["M_upper"]])
-        range_bars(fig.add_subplot(cells[1], sharey=ax), r, nat, show_x=last)
-        ranges_txt = "  ".join(f"{x} {fmt_range(r[f'{x}_lower'], r[f'{x}_upper'])}" for x in ("F", "M")
-                               if pd.notna(r[f"{x}_lower"]) or pd.notna(r[f"{x}_upper"]))
-        src_txt = f" · text {r['text']:.0f}%" if r["text"] is not None and pd.notna(r["text"]) else ""
-        ax.text(-0.01, 0.62, f"{r['sp']}   {r['rows'] if r['rows'] > 0 else BELOW} rows", transform=ax.transAxes,
-                ha="right", va="center",
-                fontsize=9, color=INK)
-        ax.text(-0.01, 0.22, f"{ranges_txt}  {fx(r['mult'])}{src_txt}", transform=ax.transAxes, ha="right",
-                va="center", fontsize=8.5, color=POS if r["mult"] > math.log10(1.05) else
-                NEG if r["mult"] < -math.log10(1.05) else MUTED)
-        if i == 0:
-            nat_txt = "  ".join(f"{x} {fmt_range(nat.get((x, 'lower')), nat.get((x, 'upper')))}" for x in ("F", "M")
-                                if (x, "lower") in nat or (x, "upper") in nat)
-            titled(ax, f"{block_title}: adult limits per year ({h_unit or 'harmonized unit'}, log scale)",
-                   f"lines: the lab, pink women, blue men · bands and grey bars (ref): national ({nat_txt}) · "
-                   f"right: the lab's typical ranges")
-    return []
-
-
-def page_ranges(pdf, title, ranges, src, h_unit, args, rng=None):
-    a = ranges[ranges["age"] == "adult"] if len(ranges) else pd.DataFrame()
-    nat = national_limits(a) if len(a) else {}
-    t = range_table(ranges, src, nat) if len(a) else pd.DataFrame()
-    top = dev = pd.DataFrame()
-    if not t.empty:
-        t = t[t["rows"] >= args.min_cell]
-        top = t.sort_values("rows", ascending=False).head(args.top_sp)
-        dev = t[~t["k_sp"].isin(top["k_sp"]) & (t["dev"] >= math.log10(1.05))]
-        dev = dev.sort_values(["dev", "rows"], ascending=False).head(args.top_sp)
-    n_rows = len(top) + len(dev)
-    labs = list(top["k_sp"]) + list(dev["k_sp"]) if not t.empty else []
-    years = limits_by_year(rng, labs, args) if rng is not None and len(labs) else None
-    fig = plt.figure(figsize=(17, 2.4 + 1.3 * (1 + (len(dev) > 0)) + 0.9 * max(n_rows, 2)), facecolor=SURFACE)
-    if top.empty:
-        fig.text(0.5, 0.5, "no reference limits (adults)", ha="center", color=MUTED)
-    else:
-        tot = src.get("__all__")
-        fig.text(0.01, 1 - 0.55 / fig.get_figheight(), "Reference limits, adults, per lab and year (converted to the "
-                 "harmonized unit; years with at least " + str(args.min_cell) + " rows).\nUnder each lab: its typical "
-                 "ranges and multiplier vs national (orange above, blue below); labs sorted by the multiplier, high first" + (f".  Limits from the curated text table for {tot:.0f}% "
-                 f"of rows, sent by the lab for {100 - tot:.0f}%." if tot is not None else ""),
-                 fontsize=10, color=MUTED, ha="left", va="top")
-        blocks = [(top, f"Top {len(top)} labs by rows with limits")] + \
-                 ([(dev, f"Top {len(dev)} other labs by deviation (>= x1.05)")] if len(dev) else [])
-        H = fig.get_figheight()
-        gs = fig.add_gridspec(len(blocks), 1, height_ratios=[max(len(b), 1) for b, _ in blocks], hspace=0.3,
-                              left=0.3, right=0.97, top=1 - 1.5 / H, bottom=0.7 / H)
-        for bi, (b, name) in enumerate(blocks):
-            range_block(fig, gs[bi], b, nat, name, h_unit, args, years)
-
-    fig.suptitle(title, fontsize=13, fontweight="bold", color=INK, x=0.01, y=1 - 0.2 / fig.get_figheight(), ha="left")
-    pdf.savefig(fig, facecolor=SURFACE)
-    plt.close(fig)
-
-
-LINE_IN = 0.15  # one table text line (7.5 pt), in inches
-CHAR_IN = 0.052  # an average character at 7.5 pt, in inches (for wrapping to the column's drawn width)
-
-
-def flag_key(fig, top):
-    """The key to the kinds of flag and to 'effect' / 'likely cause', from `top` down; returns where it ends."""
-    for i, k in enumerate(KINDS):
-        y = top - 0.019 * i
-        fig.text(0.02, y, k, fontsize=8.5, color=INK, fontweight="bold", va="top",
-                 bbox=dict(boxstyle="round,pad=0.2", facecolor=KIND_COLOR[k] + "40", edgecolor="none"))
-        fig.text(0.1, y, KIND_TEXT[k], fontsize=8.5, color=INK, va="top")
-    y = top - 0.019 * len(KINDS) - 0.006
-    fig.text(0.02, y, "effect: the size of the change (x1.24 = 24% higher, /1.09 = 9% lower) or, for counts, observed "
-             "vs expected at the national rate; when the national rate is tiny the ratio gets huge (x560): read the % "
-             "in 'what we see'. Likely cause: the test name, unit, decimals, QC note or range source whose share of "
-             "the lab's rows changed most in the flagged period.", fontsize=8.5, color=MUTED, va="top", wrap=True)
-    return y - 0.045
-
-
-def pages_flags(pdf, title, fdf, args, first_page=4):
-    """The flags, most important first (score = |log10 effect| x log10 rows), --table-rows at most, as many pages as
-    their wrapped text needs; a key to the kinds on the first page."""
-    one_page = not args.table_rows  # default: as many as fit on one page
-    f = fdf if one_page else fdf.head(args.table_rows)
-    counts = fdf["kind"].value_counts()
-    widths = {"kind": 15, "lab": 31, "period": 16, "rows": 9, "effect": 11, "what we see": 72, "likely cause": 52}
-    if "values" in fdf.columns:
-        widths = {"kind": 15, "values": 7, **{k: v for k, v in widths.items() if k != "kind"}}
-        widths["what we see"] = 66
-    cols = list(widths)
-    # wrap each column to the characters its drawn width holds (the table is 0.97 x 0.98 of the 17 in page)
-    pad = 0.012  # cell padding, as a share of the table width (matplotlib's default is 10% of each cell: wasteful)
-    fit = {c: max(6, int((0.97 * 0.98 * 17) * (widths[c] / sum(widths.values()) - 2 * pad) / CHAR_IN)) for c in cols}
-    cells = []
-    for r in f.itertuples():
-        vals = [r.kind] + ([r.values] if "values" in fdf.columns else []) + \
-               [r.sp, r.period, str(r.rows), r.effect_x, r.detail, r.cause or ""]
-        cells.append([textwrap.fill(str(v), fit[c]) for v, c in zip(vals, cols)])
-    n_lines = [max(c.count("\n") + 1 for c in row) for row in cells]
-    H = 11.5
-    key_end = None
-    pages, start = [], 0
-    while start < len(cells) or not pages:
-        top = 0.92 if pages else (key_end or 0.92 - 0.019 * len(KINDS) - 0.051)
-        avail = (top - 0.03) * H / LINE_IN - 1.6  # in lines, less the header row
-        end, used = start, 0.0
-        while end < len(cells) and (used + n_lines[end] + 0.6 <= avail or end == start):
-            used += n_lines[end] + 0.6
-            end += 1
-        pages.append((start, end))
-        start = end
-        if not cells or one_page:
-            break
-    if one_page:
-        f = f.iloc[:pages[0][1]]
-    for pg, (a, b) in enumerate(pages):
-        part = f.iloc[a:b]
-        fig = plt.figure(figsize=(17, H), facecolor=SURFACE)
-        fig.suptitle(title, fontsize=13, fontweight="bold", color=INK, x=0.01, y=0.985, ha="left")
-        head = (f"Page {first_page + pg}: flags, {len(fdf)} in all (" + ", ".join(f"{k} {counts[k]}" for k in KINDS
-                                                                     if k in counts.index) + ")"
-                + (f"; the {len(f)} most important here" if len(fdf) > len(f) else "")
-                + (f" (continued, {a + 1}-{b})" if pg else ""))
-        fig.text(0.01, 0.95, head, fontsize=10, color=MUTED, ha="left", va="top")
-        top = flag_key(fig, 0.92) if pg == 0 else 0.92
-        ax = fig.add_axes([0.01, 0.02, 0.98, top - 0.02])
-        ax.axis("off")
-        if not len(part):
-            ax.text(0.5, 0.9, "no flags", ha="center", color=MUTED, transform=ax.transAxes)
-        else:
-            rows = cells[a:b]
-            tb = ax.table(cellText=rows, colLabels=cols, cellLoc="left", colLoc="left",
-                          colWidths=[0.97 * widths[c] / sum(widths.values()) for c in cols], loc="upper center")
-            tb.auto_set_font_size(False)
-            tb.set_fontsize(7.5)
-            line = LINE_IN / (ax.get_position().height * H)  # one text line, in axes fraction
-            total = sum(widths.values())
-            for (ri, ci), cell in tb.get_celld().items():
-                cell.PAD = pad * total / widths[cols[ci]]  # the same small padding in every column
-                nl = n_lines[a + ri - 1] if ri > 0 else 1
-                cell.set_height(line * (nl + 0.6))
-                cell.set_edgecolor(LINE)
-                cell.set_facecolor(SURFACE)
-                cell.get_text().set_color(MUTED if ri == 0 else INK)
-                if ri > 0 and ci == 0:
-                    cell.set_facecolor(KIND_COLOR.get(part.iloc[ri - 1]["kind"], LINE) + "40")
-        pdf.savefig(fig, facecolor=SURFACE)
-        plt.close(fig)
-
-
-# one diverging palette per run (rows of the heatmap) and the run's box colour
-ULN_NEG, ULN_POS = "#6250d6", "#1baf7a"  # values as multiples of ULN
-LLN_NEG, LLN_POS = "#9c5b1f", "#178a94"  # values as multiples of LLN
-RUN = {"raw": {"neg": NEG, "pos": POS, "box": SERIES[0], "tag": "raw", "name": "raw values"},
-       "uln": {"neg": ULN_NEG, "pos": ULN_POS, "box": ULN_NEG, "tag": "x ULN",
-               "name": "multiples of each row's own upper limit (ULN)"},
-       "lln": {"neg": LLN_NEG, "pos": LLN_POS, "box": LLN_NEG, "tag": "x LLN",
-               "name": "multiples of each row's own lower limit (LLN)"}}
-
-
-def pick_value_labs_multi(runs, args):
-    """Top --top-sp SPs by rows, and the next --top-sp most deviating ones: the largest yearly |shift| in any run
-    (raw, x ULN, x LLN; >= --min-cell rows that year; SPs with >= --min-dev-rows rows; ties by rows)."""
-    base = next(iter(runs.values()))["cy"]
-    vol = base[base["pub"]].groupby("k_sp")["n_v"].sum().sort_values(ascending=False)
-    vol = vol[vol > 0]
-    top = list(vol.head(args.top_sp).index)
-    j = pd.concat([c[c["pub"] & (c["n_v"] >= args.min_cell) & c["shift"].notna()][["k_sp", "shift"]]
-                   for c in (r["cy"] for r in runs.values())])
-    dev = j.assign(a=j["shift"].abs()).groupby("k_sp")["a"].max()
-    dev = dev[dev.index.isin(vol[vol >= args.min_dev_rows].index) & ~dev.index.isin(top)]
-    dev = pd.DataFrame({"a": dev, "n": vol.reindex(dev.index)}).sort_values(["a", "n"], ascending=False)
-    return top, list(dev.head(args.top_sp).index), vol
-
-
-def year_grid(cy, order, years, args):
-    grid = np.full((len(order), len(years)), np.nan)
-    for r in cy[cy["k_sp"].isin(order)].itertuples():
-        if r.pub and r.n_v >= args.min_cell and pd.notna(r.shift) and pd.notna(r.year) and int(r.year) in years:
-            grid[order.index(r.k_sp), years.index(int(r.year))] = r.shift
-    return grid
-
-
-def heatmap_multi(fig, ax, runs, order, args):
-    """One row per SP and run: the median vs national per year in raw values (blue-orange), as multiples of the row's
-    own ULN (purple-green) and of its own LLN (brown-teal)."""
-    sc = list(runs)
-    m, n = len(sc), len(order)
-    years = sorted(int(y) for y in pd.concat([r["cy"]["year"] for r in runs.values()]).dropna().unique())
-    lim = math.log10(1.5)
-    grids, ims = [], []
-    for i, s in enumerate(sc):
-        g = np.full((m * n, len(years)), np.nan)
-        g[i::m] = year_grid(runs[s]["cy"], order, years, args)
-        grids.append(g)
-        cmap = LinearSegmentedColormap.from_list("div", [RUN[s]["neg"], "#e8e6df", RUN[s]["pos"]])
-        cmap.set_bad((0, 0, 0, 0))
-        ims.append(ax.imshow(np.ma.masked_invalid(np.clip(g, -lim, lim)), cmap=cmap, vmin=-lim, vmax=lim,
-                             aspect="auto", interpolation="nearest"))
-    for i in range(m * n):
-        g = grids[i % m]
-        for j in range(len(years)):
-            if np.isfinite(g[i, j]):
-                ax.text(j, i, fx(g[i, j]), ha="center", va="center", fontsize=6,
-                        color=INK if abs(g[i, j]) < 0.6 * lim else SURFACE)
-    for i in range(1, n):  # a line between SPs
-        ax.axhline(m * i - 0.5, color=SURFACE, lw=2.5)
-    ax.set_xticks(range(len(years)))
-    ax.set_xticklabels(years, fontsize=8)
-    ax.set_xlim(-0.5, len(years) - 0.5)
-    ticks = [-lim, -math.log10(1.2), 0, math.log10(1.2), lim]
-    # colour bars side by side under the heatmap (axes fractions, so they don't shrink the heatmap)
-    w = 1 / m
-    for i, (s, im) in enumerate(zip(sc, ims)):
-        cax = ax.inset_axes([i * w + 0.1 * w, -0.9 / (fig.get_figheight() * ax.get_position().height), 0.8 * w,
-                             0.12 / (fig.get_figheight() * ax.get_position().height)])
-        cb = fig.colorbar(im, cax=cax, orientation="horizontal")
-        cb.set_ticks(ticks)
-        cb.set_ticklabels([fx(t) for t in ticks])
-        cb.ax.tick_params(labelsize=7, colors=MUTED)
-        cb.outline.set_edgecolor(LINE)
-        cb.set_label(RUN[s]["tag"] if s != "raw" else "raw values", fontsize=7.5, color=RUN[s]["box"])
-    for sp_ in ax.spines.values():
-        sp_.set_visible(False)
-    ax.tick_params(colors=MUTED, length=0)
-    titled(ax, f"Median vs national per year (same sex x age; blank: under {args.min_cell} rows)",
-           "per lab: " + ", ".join(RUN[s]["tag"] for s in sc) + (
-               " (multiples of the row's own upper / lower limit)" if len(sc) > 1 else ""))
-
-
-def boxes_multi(ax, runs, order, h_unit, args):
-    """One box per SP and run on one axis, each relative to its run's national median: the raw values, and the values
-    as multiples of ULN / LLN. Raw off but x ULN not: the lab's assay or limits, not its values."""
-    def q(d, p):
-        return 10 ** wq_hist(d["b"].to_numpy() * BIN, d["n"], p)
-    sc = list(runs)
-    m = len(sc)
-    xs, meds = [], {}
-    for dy, s in enumerate(sc):
-        vals, color = runs[s]["vals"], RUN[s]["box"]
-        nat = vals.groupby("b", as_index=False)["n"].sum()
-        n50 = q(nat, 0.5) if len(nat) else np.nan
-        meds[s] = n50
-        for i, k in enumerate(order):
-            d = vals[vals["k_sp"] == k]
-            y = m * i + dy
-            sb = safe_bins(d) if d["n"].sum() >= args.min_cell else None
-            if sb is None:
-                ax.text(1.01, y, f"under {args.min_cell} rows, or {BELOW}: not shown",
-                        transform=ax.get_yaxis_transform(), va="center", fontsize=7.5, color=MUTED)
-                continue
-            # every drawn quantile between the lowest and highest bins with >= MIN_N people beyond them
-            lo, hi = 10 ** (sb[0] * BIN), 10 ** (sb[1] * BIN)
-            p5, p25, p50, p75, p95 = (min(max(q(d, p), lo), hi) / n50 for p in (0.05, 0.25, 0.5, 0.75, 0.95))
-            xs += [p5, p95]
-            ax.plot([p5, p25], [y, y], color=color, lw=1.1)
-            ax.plot([p75, p95], [y, y], color=color, lw=1.1)
-            ax.add_patch(plt.Rectangle((p25, y - 0.32), p75 - p25, 0.64, facecolor=color + "55", edgecolor=color,
-                                       lw=1))
-            ax.plot([p50, p50], [y - 0.32, y + 0.32], color=INK, lw=2)
-            txt = f"median {fnum(p50 * n50)} " + (h_unit or "" if s == "raw" else RUN[s]["tag"].split()[1])
-            ax.text(1.01, y, f"{txt}  ({fx(math.log10(p50))})", transform=ax.get_yaxis_transform(), va="center",
-                    fontsize=7.5, color=INK)
-    ax.axvline(1, color=MUTED, lw=1.2)
-    for i in range(1, len(order)):
-        ax.axhline(m * i - 0.5, color=LINE, lw=0.6)
-    plain_log_x(ax, math.log10(max(xs) / min(xs)) if xs and min(xs) > 0 else None)
-    ax.set_ylim(m * len(order) - 0.5, -0.5)
-    ax.set_yticks([])
-    cols = {"raw": "blue raw values", "uln": "purple x ULN", "lln": "brown x LLN"}
-    ax.set_xlabel("value / national median (log scale): " + ", ".join(cols[s] for s in sc), fontsize=8, color=MUTED)
-    ax.grid(axis="x", color=LINE, lw=0.5, which="both")
-    style(ax)
-    nat = [f"{fnum(meds[s])} {h_unit or ''}".strip() if s == "raw" else f"{fnum(meds[s])} {RUN[s]['tag']}"
-           for s in sc]
-    titled(ax, "Values vs national median: box p25-p75, whiskers p5-p95, black line: median",
-           f"national median: {', '.join(nat)}; not adjusted for sex and age")
-
-
-def page_values_multi(pdf, title, subtitle, order, runs, vol, h_unit, args):
-    m = len(runs)
-    fig = plt.figure(figsize=(17, 3.4 + 0.47 * m * max(len(order), 1)), facecolor=SURFACE)
-    if not order:
-        fig.text(0.5, 0.5, "no service providers to show", ha="center", color=MUTED)
-    else:
-        h = fig.get_figheight()
-        gs = fig.add_gridspec(1, 2, width_ratios=[1.25, 1], wspace=0.04, left=0.24, right=0.88, top=1 - 1.2 / h,
-                              bottom=1.6 / h)
-        ax = fig.add_subplot(gs[0])
-        heatmap_multi(fig, ax, runs, order, args)
-        ax.set_yticks(range(m * len(order)))
-        labels, colors = [], []
-        cs = next(iter(runs.values()))["cs"]
-        first = next(iter(runs))
-        for k in order:
-            for s in runs:
-                if s == first:
-                    labels.append(sp_label(k, cs) + ("" if s == "raw" else f"  (as {RUN[s]['tag']})"))
-                else:
-                    a = above_pct(cs, k, s)
-                    labels.append(f"as {RUN[s]['tag']}" + (
-                        "" if a is None else f" · {a:.0f}% " + ("> ULN" if s == "uln" else "< LLN")))
-                colors.append(RUN[s]["box"] if s != first else INK)
-        ax.set_yticklabels(labels, fontsize=9, color=INK)
-        for t, c in zip(ax.get_yticklabels(), colors):
-            if c != INK:
-                t.set_color(c)
-                t.set_fontsize(8)
-        boxes_multi(fig.add_subplot(gs[1]), runs, order, h_unit, args)
-    fig.suptitle(title, fontsize=13, fontweight="bold", color=INK, x=0.01, y=1 - 0.2 / fig.get_figheight(), ha="left")
-    fig.text(0.01, 1 - 0.55 / fig.get_figheight(), subtitle, fontsize=10, color=MUTED, ha="left", va="top")
-    pdf.savefig(fig, facecolor=SURFACE)
-    plt.close(fig)
-
-
-def report_locations(omop, title, lt, fdf, labels, args, path):
-    """The PDF of a concept without numbers to check (e.g. a pos / neg test): where its results are, by lab, and the
-    location / pos-rate flags."""
-    tmp = Path(str(path) + ".part")
-    with STAGES("pdf (outcome-only concept)"), PdfPages(tmp) as pdf:
-        page_locations(pdf, title, lt, labels, args, 1)
-        pages_flags(pdf, title, fdf, args, first_page=2)
-    os.replace(tmp, path)
-    log(f"Wrote {path}")
-
-
-def report_multi(omop, title, runs, args, path, h_unit=None, raw=None, lt=None, labels=None):
-    """5+ pages: (1) the top SPs by rows and (2) the most deviating others, each with its raw values and as multiples
-    of ULN and LLN, one under the other; (3) reference ranges; (4) when the samples are taken; (5) the flags of all
-    runs. raw: the raw run (ranges and times), also when it is not drawn itself."""
-    top, dev, vol = pick_value_labs_multi(runs, args)
-    raw = raw or runs.get("raw")
-    what = " and ".join(["its raw values"] + [f"as {RUN[s]['tag']}" for s in runs if s != "raw"])
-    tmp = Path(str(path) + ".part")  # renamed when complete: a stopped job leaves no PDF that looks done
-    pdf_ = PdfPages(tmp)
-    with pdf_ as pdf:
-        with STAGES("pdf p1-2 values"):
-            page_values_multi(pdf, title, f"Page 1: the {len(top)} labs with the most rows; each with {what} "
-                              f"(multiples of its own upper / lower reference limit)", top, runs, vol, h_unit, args)
-            page_values_multi(pdf, title, f"Page 2: the {len(dev)} most deviating other labs (largest yearly median "
-                              f"vs national, in any of the rows; >= {args.min_dev_rows} rows)", dev, runs, vol, h_unit,
-                              args)
-        with STAGES("pdf p3 ranges"):
-            page_ranges(pdf, title, raw["ranges"], ref_src_share(raw["dims"]), h_unit, args, raw.get("rng"))
-        with STAGES("pdf p4 timing"):
-            page_timing(pdf, title, top, raw, args)
-        if lt is not None:
-            with STAGES("pdf p5 locations"):
-                page_locations(pdf, title, lt, labels, args, 5)
-        with STAGES("pdf flags pages"):
-            parts = [runs[s]["fdf"].assign(values=RUN[s]["tag"]) for s in runs]  # range flags: raw run only
-            pages_flags(pdf, title, pd.concat(parts, ignore_index=True).sort_values("rank", ascending=False), args,
-                        first_page=6 if lt is not None else 5)
-        close = time.perf_counter()
-    STAGES.add("pdf write (close)", time.perf_counter() - close)
-    os.replace(tmp, path)
-    log(f"Wrote {path}")
 
 
 # ---------------------------------------------------------------------------
@@ -1716,89 +1118,10 @@ def timing_table(raw, labels):
     return t
 
 
-def page_timing(pdf, title, labs, raw, args):
-    """Page 4: when the samples are taken, per lab (the top labs by rows) and for all labs: share of rows per hour
-    and per weekday; and whether values depend on the hour (all labs, median vs all, same sex and age)."""
-    t = raw.get("timing")
-    fig = plt.figure(figsize=(17, 4.6 + 0.34 * (len(labs) + 1)), facecolor=SURFACE)
-    H = fig.get_figheight()
-    fig.suptitle(title, fontsize=13, fontweight="bold", color=INK, x=0.01, y=1 - 0.2 / H, ha="left")
-    fig.text(0.01, 1 - 0.55 / H, "Page 4: when the samples are taken (APPROX_EVENT_DATETIME, Finnish time when the input "
-             "carries a time zone); '00:00': exactly midnight, often a date without a time; 'none': no time at all",
-             fontsize=10, color=MUTED, ha="left", va="top")
-    if t is None or t.empty:
-        fig.text(0.5, 0.5, "no times", ha="center", color=MUTED)
-        pdf.savefig(fig, facecolor=SURFACE)
-        plt.close(fig)
-        return
-    rows = [k for k in labs if k in set(t["k_sp"])] + ["__all__"]
-    names = {k: g["sp"].iloc[0] for k, g in t.groupby("k_sp")}
-    gs = fig.add_gridspec(2, 2, width_ratios=[26, 9], height_ratios=[len(rows), 3.2], wspace=0.04, hspace=0.45,
-                          left=0.2, right=0.98, top=1 - 1.25 / H, bottom=0.5 / H)
-    cmap = LinearSegmentedColormap.from_list("seq", ["#f4f3ef", "#2a78d6"])
-    cmap.set_bad(SURFACE)
-    for ci, (kind, order, lab) in enumerate((("hour", HOUR_ORDER, "share of the lab's rows per hour of the day (%)"),
-                                             ("weekday", DOW_ORDER, "per weekday (%)"))):
-        ax = fig.add_subplot(gs[0, ci])
-        g = t[t["kind"] == kind]
-        grid = np.full((len(rows), len(order)), np.nan)
-        for r in g[g["ok"]].itertuples():
-            if r.k_sp in rows and r.cat in order:
-                grid[rows.index(r.k_sp), order.index(r.cat)] = r.pct
-        vmax = np.nanpercentile(grid, 98) if np.isfinite(grid).any() else 1
-        ax.imshow(np.ma.masked_invalid(grid), cmap=cmap, vmin=0, vmax=max(vmax, 1e-9), aspect="auto",
-                  interpolation="nearest")
-        for i in range(len(rows)):
-            for j in range(len(order)):
-                if np.isfinite(grid[i, j]) and grid[i, j] >= 0.5:
-                    ax.text(j, i, f"{grid[i, j]:.0f}", ha="center", va="center", fontsize=6,
-                            color=SURFACE if grid[i, j] > 0.6 * vmax else INK)
-        ax.set_xticks(range(len(order)))
-        ax.set_xticklabels([DOW_NAME[c] if kind == "weekday" else c for c in order], fontsize=7)
-        ax.set_yticks(range(len(rows)))
-        ax.set_yticklabels([names.get(k, k) for k in rows] if ci == 0 else [], fontsize=8.5, color=INK)
-        ax.axhline(len(rows) - 1.5, color=SURFACE, lw=3)
-        for sp_ in ax.spines.values():
-            sp_.set_visible(False)
-        ax.tick_params(colors=MUTED, length=0)
-        titled(ax, lab, f"blank: none, or {BELOW} (too few people in the cell, or needed to hide one)" if ci == 0
-               else "blank: none, or hidden")
-        # all labs: the median value by hour / weekday vs all (same sex and age)
-        axr = fig.add_subplot(gs[1, ci])
-        a = t[(t["k_sp"] == "__all__") & (t["kind"] == kind) & t["ok"] & t["x_vs_all"].notna()]
-        a = a.set_index("cat").reindex([c for c in order if c in set(a["cat"])])
-        xs = [order.index(c) for c in a.index]
-        # one point per hour / weekday, its area by its share of the rows: rare hours (night, 00:00) don't look as
-        # weighty as the busy ones
-        axr.axhline(0, color=MUTED, lw=0.8, zorder=1)
-        size = lambda pct: 6 + 900 * np.asarray(pct, float) / 100  # noqa: E731  (area in pt^2 per % of rows)
-        axr.scatter(xs, a["x_vs_all"], s=size(a["pct"]), color=np.where(a["x_vs_all"] >= 0, POS, NEG), alpha=0.75,
-                    edgecolor=SURFACE, linewidth=0.8, zorder=3)
-        if ci == 0:  # a key to the point sizes
-            for k, pct in enumerate((1, 5, 15)):
-                axr.scatter([], [], s=size(pct), color=MUTED, alpha=0.6, label=f"{pct}% of rows")
-            axr.legend(loc="upper right", fontsize=7, frameon=False, labelspacing=1.2, borderpad=0.8, ncol=3,
-                       handletextpad=0.3, columnspacing=1.2)
-        axr.set_xlim(-0.5, len(order) - 0.5)
-        axr.set_xticks(range(len(order)))
-        axr.set_xticklabels([DOW_NAME[c] if kind == "weekday" else c for c in order], fontsize=7)
-        lim = max(0.02, float(np.nanmax(np.abs(a["x_vs_all"]))) if len(a) else 0.02)
-        axr.set_ylim(-lim * 1.15, lim * 1.15)
-        axr.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: fx(v)))
-        style(axr)
-        titled(axr, "All labs: median value vs all (same sex and age); point area: share of the rows" if ci == 0
-               else "All labs: median vs all",
-               "does the value depend on when the sample was taken? (who is tested when, or a daily rhythm)" if ci == 0
-               else "per weekday")
-    pdf.savefig(fig, facecolor=SURFACE)
-    plt.close(fig)
-
-
 # ---------------------------------------------------------------------------
 # Where the results are, by lab: numbers, outcome texts ('<3'), pos / neg (every row, not only rows with a value)
 # ---------------------------------------------------------------------------
 
-LOC_COLOR = {"number": "#2a78d6", "text": "#eb6834", "pos/neg": "#1baf7a", "nothing": "#d6d4cc"}
 LOC_NAME = {"number": "a number", "text": "an outcome text", "pos/neg": "pos / neg", "nothing": "nothing"}
 
 
@@ -1956,131 +1279,6 @@ def has_locations(lt, lflags=()):
     return bool(lflags) or bool(n.loc[n["cls"] != "number", "n"].sum() >= 0.01 * n["n"].sum())
 
 
-def page_locations(pdf, title, lt, labels, args, page_no):
-    """Where the results are, by lab: the % of each lab-year's rows without a number (heatmap), each lab's split over
-    its years (number / text / pos-neg / nothing) with its main outcome texts, and its % positive per year. The labs:
-    the --top-sp largest (all rows) and the --top-sp with the most rows without a number."""
-    lab = number_share(lt["lab"], ["k_sp"])
-    lab = lab[lab["pub"]]
-    vol = lab.set_index("k_sp")["rows"].sort_values(ascending=False)
-    top = list(vol.head(args.top_sp).index)
-    rest = lab[lab["ok"] & ~lab["k_sp"].isin(top) & (lab["rows"] >= args.min_dev_rows)]
-    rest = rest.assign(non=100 - rest["pct"]).sort_values(["non", "rows"], ascending=False)
-    rows = top + [k for k in rest["k_sp"].head(args.top_sp) if (100 - rest.set_index("k_sp")["pct"][k]) > 0]
-    rows = rows + ["__all__"]
-    names = {k: labels.sp(k) for k in rows if k != "__all__"} | {"__all__": "all labs"}
-    y = number_share(lt["year"], ["k_sp", "year"])
-    years = sorted(y.loc[y["pub"], "year"].unique())
-    p = lt["pos"]
-    # % positive: only for a concept with pos / neg results (>= 1% of its rows) and a cell to show on this page
-    nat_ = lt["nat"]
-    pn_share = nat_.loc[nat_["cls"] == "pos/neg", "n"].sum() / max(nat_["n"].sum(), 1)
-    has_pos = bool(len(p) and pn_share >= 0.01 and (p["ok"] & p["level"].isin(["year", "all_year"])
-                                                    & p["k_sp"].isin(rows)).any())
-    fig = plt.figure(figsize=(17, 3.6 + 0.36 * len(rows)), facecolor=SURFACE)
-    H = fig.get_figheight()
-    fig.suptitle(title, fontsize=13, fontweight="bold", color=INK, x=0.01, y=1 - 0.2 / H, ha="left")
-    fig.text(0.01, 1 - 0.55 / H, f"Page {page_no}: where the results are, over every row: a number, an outcome text "
-             "(e.g. '<3'), pos / neg or nothing; the " f"{len(top)} largest labs, then those with the most rows "
-             "without a number", fontsize=10, color=MUTED, ha="left", va="top")
-    ny_ = max(len(years), 1)
-    has_tx = bool(len(lt["texts"]) and lt["texts"]["ok"].any())
-    wr = [ny_, 0.75 * ny_] + ([0.45 * ny_] if has_tx else []) + ([ny_] if has_pos else [])  # heatmap, split bars,
-    # main texts, % positive
-    gs = fig.add_gridspec(1, len(wr), width_ratios=wr, wspace=0.06, left=0.17, right=0.99,
-                          top=1 - 1.35 / H, bottom=1.0 / H)
-    # 1: % of each lab-year's rows without a number
-    ax = fig.add_subplot(gs[0, 0])
-    grid = np.full((len(rows), len(years)), np.nan)
-    yy = y[y["ok"]]
-    for r in yy.itertuples():
-        if r.k_sp in rows and r.year in years:
-            grid[rows.index(r.k_sp), years.index(r.year)] = 100 - r.pct
-    for r in number_share(lt["nat_year"], ["k_sp", "year"]).itertuples():
-        if r.ok and r.year in years:
-            grid[len(rows) - 1, years.index(r.year)] = 100 - r.pct
-    cmap = LinearSegmentedColormap.from_list("seq", ["#f4f3ef", LOC_COLOR["text"]])
-    cmap.set_bad(SURFACE)
-    ax.imshow(np.ma.masked_invalid(grid), cmap=cmap, vmin=0, vmax=100, aspect="auto", interpolation="nearest")
-    for i in range(len(rows)):
-        for j in range(len(years)):
-            if np.isfinite(grid[i, j]):
-                ax.text(j, i, f"{grid[i, j]:.0f}", ha="center", va="center", fontsize=6.5,
-                        color=SURFACE if grid[i, j] > 60 else INK)
-    ax.set_xticks(range(len(years)))
-    ax.set_xticklabels([str(v) for v in years], fontsize=7, rotation=90)
-    ax.set_yticks(range(len(rows)))
-    ax.set_yticklabels([names[k] for k in rows], fontsize=8.5, color=INK)
-    ax.axhline(len(rows) - 1.5, color=SURFACE, lw=3)
-    for sp_ in ax.spines.values():
-        sp_.set_visible(False)
-    ax.tick_params(colors=MUTED, length=0)
-    titled(ax, "% of the lab's rows without a number, per year", "blank: no rows, or hidden (too few people)")
-    # 2: each lab's split over its shown years, and its main outcome texts
-    ax = fig.add_subplot(gs[0, 1])
-    lt_lab = pd.concat([lt["lab"], lt["nat"].assign(k_sp="__all__")], ignore_index=True)
-    tx = lt["texts"]
-    for i, k in enumerate(rows):
-        g = lt_lab[(lt_lab["k_sp"] == k) & lt_lab["pub"]]
-        left = 0.0
-        for cls in LOC_CLASSES:
-            c = g[(g["cls"] == cls) & g["ok"]]
-            if len(c):
-                w = float(c["pct"].iloc[0])
-                ax.barh(i, w, left=left, color=LOC_COLOR[cls], height=0.66, edgecolor=SURFACE, lw=1)
-                left += w
-        hid = 100 - left if len(g) else 0
-        if hid > 0.05:
-            ax.barh(i, hid, left=left, color="#f4f3ef", height=0.66, edgecolor=SURFACE, lw=1, hatch="///")
-    ax.set_xlim(0, 100)
-    ax.set_ylim(len(rows) - 0.5, -0.5)
-    ax.set_yticks([])
-    ax.set_xlabel("% of the lab's rows, its shown years", fontsize=8, color=MUTED)
-    style(ax)
-    ax.legend([plt.Rectangle((0, 0), 1, 1, color=LOC_COLOR[c]) for c in LOC_CLASSES] +
-              [plt.Rectangle((0, 0), 1, 1, facecolor="#f4f3ef", hatch="///", edgecolor=LINE)],
-              [LOC_NAME[c] for c in LOC_CLASSES] + ["hidden"], fontsize=7, frameon=False, ncol=3,
-              loc="upper center", bbox_to_anchor=(0.5, -0.11 * 8 / max(len(rows), 4)))
-    titled(ax, "Where the lab's results are", "number / outcome text / pos-neg / nothing")
-    # its main outcome texts (% of its text rows)
-    if has_tx:
-        axt = fig.add_subplot(gs[0, 2], sharey=ax)
-        axt.axis("off")
-        for i, k in enumerate(rows):
-            t = tx[(tx["k_sp"] == k) & tx["ok"]] if k != "__all__" else tx.iloc[:0]
-            if len(t):
-                axt.text(0.02, i, "\n".join(f"{v}  {pc:.0f}%" for v, pc in zip(t["t"], t["pct"])), va="center",
-                         fontsize=6.5, color=INK, transform=axt.get_yaxis_transform())
-        titled(axt, "Main outcome texts", "% of its text rows")
-    # 3: % positive per lab-year
-    if has_pos:
-        ax = fig.add_subplot(gs[0, 3 if has_tx else 2])
-        grid = np.full((len(rows), len(years)), np.nan)
-        for r in p[p["level"].isin(["year", "all_year"]) & p["ok"]].itertuples():
-            if r.k_sp in rows and r.year in years:
-                grid[rows.index(r.k_sp), years.index(r.year)] = r.pct_pos
-        cm2 = LinearSegmentedColormap.from_list("seq2", ["#f4f3ef", LOC_COLOR["pos/neg"]])
-        cm2.set_bad(SURFACE)
-        vmax = max(np.nanmax(grid) if np.isfinite(grid).any() else 1, 1)
-        ax.imshow(np.ma.masked_invalid(grid), cmap=cm2, vmin=0, vmax=vmax, aspect="auto", interpolation="nearest")
-        for i in range(len(rows)):
-            for j in range(len(years)):
-                if np.isfinite(grid[i, j]):
-                    ax.text(j, i, f"{grid[i, j]:.0f}", ha="center", va="center", fontsize=6.5,
-                            color=SURFACE if grid[i, j] > 0.6 * vmax else INK)
-        ax.set_xticks(range(len(years)))
-        ax.set_xticklabels([str(v) for v in years], fontsize=7, rotation=90)
-        ax.set_yticks([])
-        for sp_ in ax.spines.values():
-            sp_.set_visible(False)
-        ax.tick_params(colors=MUTED, length=0)
-        nat = p[p["level"] == "all"]
-        nat_txt = f"nationally {nat['pct_pos'].iloc[0]:.1f}%" if len(nat) and bool(nat["ok"].iloc[0]) else ""
-        titled(ax, "% positive of its pos / neg results", nat_txt)
-    pdf.savefig(fig, facecolor=SURFACE)
-    plt.close(fig)
-
-
 def write_locations(omop, lt, labels, args):
     """sp_qc_<omop>_locations.tsv: for all labs (overall and per year), per lab (all its shown years) and per lab x
     year, the % of rows with a number, an outcome text, pos / neg or nothing, the % positive, and a lab's main outcome
@@ -2193,17 +1391,8 @@ def markdown(df, cols):
     return "\n".join(lines)
 
 
-def name_slug(name):
-    """A concept name for a file name, without the bracketed part: 'Creatinine [Moles/volume] in Serum or Plasma' ->
-    '_creatinine_in_serum_or_plasma'; '' without a name."""
-    if not name:
-        return ""
-    s = re.sub(r"[^a-z0-9]+", "_", re.sub(r"\[[^\]]*\]", " ", name.lower())).strip("_")
-    return "_" + s[:60].rstrip("_") if s else ""
-
-
 def concept_name(omop, table_file=None):
-    """The concept's name from the harmonisation table (see harmonisation_table); None when not in it."""
+    """The concept's name from the harmonisation table; None when not in it."""
     t = harmonisation_table(table_file)
     hit = t.loc[(t["concept_id"] == str(omop)) & (t["concept_name"] != "NA"), "concept_name"]
     return hit.iloc[0] if len(hit) else None
@@ -2222,14 +1411,11 @@ def build_parser():
     p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
     p.add_argument("--input", type=Path, default=None,
                    help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(ENGINE_DIR) + (f" (now {latest_engine_output()})" if latest_engine_output() else ""))
-    p.add_argument("--sp-names", type=Path, default=None,
-                   help="kanta_sp_names.tsv from kanta.sp (e.g. the pipeline's) for the SP names; "
-                        "default: the run's own, next to --input or in its lookups/, else counted over --input")
     p.add_argument("--org-map", type=Path, default=ORG_MAP,
                    help="The engine's org_codes.tsv.gz: fallback SP names when SERVICE_PROVIDER is a real OID (names come "
                         "from the rows' CODING_SYSTEM_MAP)")
     p.add_argument("--harmonisation-table", type=Path, default=None,
-                   help="harmonisationTable.tsv for concept names (default: the engine's local snapshot); for a run made before the switch, the old Usagi LABfi.tsv (src/kanta/engine/data/legacy/) gives names and quantities")
+                   help="harmonisationTable.tsv for concept names (default: the engine's committed snapshot)")
     add_run_dir_arg(p)
     p.add_argument("--out", type=Path, default=None, help="Report folder (default: <run dir>/sp)")
     p.add_argument("--cache", type=Path, default=None,
@@ -2242,7 +1428,7 @@ def build_parser():
     p.add_argument("--scale", choices=["all", "raw", "uln", "lln"], default="all",
                    help="Values as they are, or as multiples of each row's own upper (uln) / lower (lln) reference "
                         "limit (assay differences drop out; rows without that limit are left out). Outputs get _uln / "
-                        "_lln in their names; all (default): raw, uln and lln, in one PDF one under the other")
+                        "_lln in their names; all (default): raw, uln and lln")
     p.add_argument("--fence-k", type=float, default=3.0, help="Tukey fence multiplier (log10) for outliers and jumps")
     p.add_argument("--min-stratum", type=int, default=1000,
                    help="Sex x age bands with fewer rows use the pooled baseline")
@@ -2264,22 +1450,12 @@ def build_parser():
     p.add_argument("--min-n", type=int, default=5, choices=range(1, SKETCH + 1), metavar=f"1..{SKETCH}",
                    help="Every published number (count, share, statistic, limit, flag) covers at least this many "
                         "people; below: BELOW_THRESHOLD or not shown")
-    p.add_argument("--top-sp", type=int, default=10, help="SPs per list in the report (by volume, by deviation)")
-    p.add_argument("--min-dev-rows", type=int, default=1000, help="Rows an SP needs to be listed as deviating")
-    p.add_argument("--min-scaled", type=float, default=0.05,
-                   help="--scale all: share of the rows with a limit needed to draw the x ULN / x LLN rows in the PDF")
-    p.add_argument("--table-rows", type=int, default=0,
-                   help="Flags in the PDF from page 4 on, over as many pages as they need; 0 (default): as many as fit "
-                        "on one page. All flags are in the TSVs")
     p.add_argument("--print-rows", type=int, default=15, help="Flags printed per OMOP in the terminal")
     p.add_argument("--extract-batch", type=int, default=40,
                    help="OMOPs extracted per pass over the input (more: fewer passes, more open files)")
     p.add_argument("--skip-done", action="store_true",
-                   help="Skip the OMOPs already done (their stamp in --cache/done/, or their PDF) since their rows were "
+                   help="Skip the OMOPs already done (their stamp in --cache/done/) since their rows were "
                         "cached, e.g. after lowering --min-rows; parameters and code changes are not checked")
-    p.add_argument("--no-pdf", action="store_true",
-                   help="Write the TSVs only, no PDF report (e.g. for the portal, which draws its own; run_qc_all.sh "
-                        "--no-pdf)")
     p.add_argument("--loc-step", type=float, default=0.3,
                    help="location_shift: the share of a lab's rows with a number changes by at least this (0-1) "
                         "between two consecutive years")
@@ -2302,16 +1478,11 @@ def build_parser():
 def main():
     args = build_parser().parse_args()
     run = resolve_run_dir(args, {"out": "sp", "cache": "cache"})
-    resolve_sp_names(args)
     prof = start_profile(args)
     global MIN_N
     MIN_N = privacy.MIN_N = args.min_n  # this module's copy and the gating's (kanta.privacy reads its own)
     args.out.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect()
-    con.sql(f"set memory_limit = '{args.memory_limit}'")
-    con.sql(f"set threads = {args.threads}")
-    con.sql(f"set temp_directory = '{spill_dir(args.cache, 'sp_qc')}'")
-    con.sql("set preserve_insertion_order = false")
+    con = duckdb_connect(args.memory_limit, args.threads, spill_dir(args.cache, "sp_qc"))
     try:  # a timestamp with a time zone prints in Finnish time (a plain string is read as it is)
         con.sql("set TimeZone = 'Europe/Helsinki'")
     except duckdb.Error:
@@ -2352,7 +1523,6 @@ def main():
         # OMOPs run together (--omop a,b,c) are named exactly as each one alone
         labels = copy.deepcopy(base_labels)
         _SHARED.clear()  # the previous OMOP's tables for its scaled runs (left when it stopped early)
-        name = concept_name(omop, args.harmonisation_table)
         res = {}
         with STAGES("locations (by lab)"):
             lt = location_tables(location_data(omop, loc_path, con))  # where the results are, by lab (every row)
@@ -2377,7 +1547,7 @@ def main():
                     log(f"OMOP {omop}: no lab-year with at least {MIN_N} people: nothing to publish, skipped")
                     break
             with STAGES(f"detect {sc} (flags)"):
-                fdf, cy, ranges, nat, series, cs = detect(omop, data, a, labels,
+                fdf, cy, ranges, _, _, _ = detect(omop, data, a, labels,
                                                           res["raw"]["cy"] if sc != "raw" else None)
             if lflags:  # as a likely cause of the value flags around them (every run); the flags themselves: raw
                 fdf = location_causes(fdf, lflags)
@@ -2389,8 +1559,7 @@ def main():
                 break
             with STAGES("timing table"):
                 timing = timing_table(data, labels) if sc == "raw" else None
-            res[sc] = {"fdf": fdf, "cy": cy, "cs": cs, "ranges": ranges, "vals": data["vals"], "dims": data["dims"],
-                       "h_unit": data["meta"].get("h_unit"), "rng": data["rng"], "timing": timing}
+            res[sc] = {"cy": cy}
             if sc not in scales:
                 continue
             with STAGES("write TSVs"):
@@ -2408,35 +1577,14 @@ def main():
                 fdf = flag_frame(lflags, labels)
                 publish_tsv(fdf.drop(columns=["k_sp", "start", "end", "show", "rows_show", "rank"]),
                             f"{args.out / f'sp_qc_{omop}'}_flags.tsv")
-                if not args.no_pdf:
-                    report_locations(omop, f"OMOP {omop}" + (f" — {name}" if name else "") + ": where the results are, "
-                                     "by service provider", lt, fdf, labels, args,
-                                     args.out / f"sp_qc_{omop}{name_slug(name)}.pdf")
-            return
-        base = f"OMOP {omop}" + (f" — {name}" if name else "") + ": service providers over time"
-        # a scaled run is drawn when at least --min-scaled of the rows have that limit
-        n_raw = res["raw"]["cy"]["n_v"].sum()
-        runs = {s: res[s] for s in scales
-                if s in res and (s == "raw" or len(scales) == 1 or res[s]["cy"]["n_v"].sum() >= args.min_scaled * n_raw)}
-        for s in sorted(set(scales) & set(res) - set(runs)):
-            log(f"OMOP {omop}: x {s.upper()} left out of the PDF (under {100 * args.min_scaled:.0f}% of the rows "
-                f"have that limit)")
-        if args.no_pdf:
-            return
-        title = base + (f" (values as multiples of each row's {'upper' if scales[0] == 'uln' else 'lower'} reference "
-                        f"limit)" if len(scales) == 1 and scales[0] != "raw" else "")
-        sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
-        report_multi(omop, title, runs, args, args.out / f"sp_qc_{omop}{name_slug(name)}{sfx}.pdf", res["raw"]["h_unit"],
-                     res["raw"], lt if has_locations(lt, lflags) else None, labels)
 
     failed = []
     for i, omop in enumerate(omops, 1):  # one OMOP's failure (an error, or a refused TSV) is logged and skipped, not the run
         log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
         sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
         done = done_marker(args.cache, "sp_qc", omop, sfx)
-        if args.skip_done:  # the stamp (or, from older runs, the PDF) is written last: there, the OMOP is done
-            pdf = args.out / f"sp_qc_{omop}{name_slug(concept_name(omop, args.harmonisation_table))}{sfx}.pdf"
-            if any(up_to_date(x, rows / f"omop={omop}") for x in (done, pdf)):
+        if args.skip_done:  # the stamp is written last: there, the OMOP is done
+            if up_to_date(done, rows / f"omop={omop}"):
                 log(f"OMOP {omop}: done already, skipped (--skip-done)")
                 log(f"RESULT OMOP {omop} ok")
                 continue
@@ -2447,14 +1595,12 @@ def main():
         except SystemExit as e:  # stopped on purpose (e.g. a refused TSV): logged, the others go on
             if len(omops) == 1:
                 raise
-            plt.close("all")
             log(f"OMOP {omop}: skipped: {e}")
             log(f"RESULT OMOP {omop} skipped")
         except Exception:  # an unexpected error: logged with its traceback, the run goes on
             if len(omops) == 1:
                 raise
             failed.append(omop)
-            plt.close("all")
             log(f"OMOP {omop}: FAILED, skipped:\n{traceback.format_exc()}")
             log(f"RESULT OMOP {omop} failed")
     if failed:

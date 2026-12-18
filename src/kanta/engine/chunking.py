@@ -9,7 +9,6 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from tqdm import tqdm
 
-from kanta import config
 from kanta.log_utils import format_duration
 
 logger = logging.getLogger(__name__)
@@ -32,12 +31,7 @@ def chunk_iterator(
     parquet_file = pq.ParquetFile(input_file)
 
     chunk_index = 0
-    for batch in parquet_file.iter_batches(
-        batch_size=chunk_size,
-        # Select only the given columns, this speeds up the read quite a lot for Parquet files.
-        # An empty list means all columns are read (pyarrow expects `None` for that).
-        columns=config.READ_COLUMNS or None,
-    ):
+    for batch in parquet_file.iter_batches(batch_size=chunk_size):
         yield (
             chunk_index,
             batch.to_pandas(

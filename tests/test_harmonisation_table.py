@@ -45,30 +45,18 @@ def table(rows=ROWS) -> pd.DataFrame:
     return pd.DataFrame(out, columns=COLS)
 
 
-LOADERS = ("get_harmonisation_table", "get_harmonisation_lookup", "get_concept_conversion", "get_concept_info",
-           "get_convertible_units",
-           "get_omop_qc", "get_compiled_omop_qc")
-
-
-def clear():
-    for name in LOADERS:
-        getattr(reference_data, name).cache_clear()
-
-
 @pytest.fixture
-def harm_file(tmp_path, monkeypatch):
+def harm_file(tmp_path, monkeypatch, fresh_refs):
     """Point the engine at a synthetic harmonisation table, no pickle cache."""
 
     def write(rows=ROWS, df=None):
         path = tmp_path / "harmonisationTable.tsv"
         (table(rows) if df is None else df).to_csv(path, sep="\t", index=False)
         monkeypatch.setattr(config, "HARMONISATION_TABLE_FILE", path)
-        clear()
+        fresh_refs()
         return path
 
-    monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
-    yield write
-    clear()
+    return write
 
 
 def chunk(rows) -> pd.DataFrame:
@@ -191,7 +179,7 @@ def test_concept_views(harm_file):
     assert "0" not in info.index
 
 
-def test_omop_qc_rescaling_and_skipping(harm_file, tmp_path, monkeypatch):
+def test_omop_qc_rescaling_and_skipping(harm_file, fresh_refs, tmp_path, monkeypatch):
     harm_file()
     qc = pd.DataFrame([
         ("3027946", "20", ">", "kpa", "IMPLAUSIBLE_VALUE"),       # rescaled kPa -> mm[Hg]
@@ -204,7 +192,7 @@ def test_omop_qc_rescaling_and_skipping(harm_file, tmp_path, monkeypatch):
     path = tmp_path / "omop_qc.tsv"
     qc.to_csv(path, sep="\t", index=False)
     monkeypatch.setattr(config, "OMOP_QC_FILE", path)
-    clear()
+    fresh_refs()
     breakpoints, point_rules, registered = reference_data.get_compiled_omop_qc()
     bp = breakpoints.groupby("harmonization_omop::OMOP_ID")["threshold"].apply(list).to_dict()
     assert registered == {"3027946", "3009542", "3050449", "3000963", "3020564"}
@@ -223,24 +211,6 @@ def test_convertible_units(harm_file):
     assert "e9/l" not in units and "ug/min" not in units and "index" not in units and "NA" not in units
 
 
-def test_load_legacy_usagi_table(tmp_path):
-    # scripts looking at a run made before the switch can pass the old LABfi.tsv: names and quantities, no conversion
-    path = tmp_path / "LABfi.tsv"
-    pd.DataFrame([("b-hkr", "%", "3009542", "Hematocrit [Volume Fraction] of Blood", "Volume Fraction", "APPROVED"),
-                  ("p-x", "", "3000001", "Something", "Mass concentration", "NOT-APPROVED")],
-                 columns=["TEST_NAME_ABBREVIATION", "MEASUREMENT_UNIT", "harmonization_omop::OMOP_ID",
-                          "harmonization_omop::OMOP_NAME", "harmonization_omop::OMOP_QUANTITY",
-                          "harmonization_omop::MAPPING_STATUS"]).to_csv(path, sep="\t", index=False)
-    reference_data.load_harmonisation_table.cache_clear()
-    t = reference_data.load_harmonisation_table(path)
-    assert list(t.columns) == reference_data.HARMONISATION_COLUMNS
-    assert t.loc[1, "MEASUREMENT_UNIT"] == "NA" and t.loc[0, "UNIT"] == "%" and t.loc[0, "CONVERSION"] == "NA"
-    info = reference_data.concept_info_of(t)
-    assert info.loc["3009542", "concept_name"] == "Hematocrit [Volume Fraction] of Blood"
-    assert info.loc["3009542", "has_property"] == "Volume Fraction" and info.loc["3009542", "HARMONISED_UNIT"] == "NA"
-    assert reference_data.concept_names(path) == {"3009542": "Hematocrit [Volume Fraction] of Blood", "3000001": "Something"}
-
-
 def test_known_units_from_the_column(harm_file, monkeypatch):
     harm_file(ROWS + [("APPROVED", "u-ph", "1", "1", "3015736", "pH", "1", "1")])
     column = pd.DataFrame({
@@ -248,11 +218,7 @@ def test_known_units_from_the_column(harm_file, monkeypatch):
         "n_records": [60, 40, 500, 500, 500, 500, 500, 99, 31351],
     })
     monkeypatch.setattr(reference_data, "get_unit_lookup", lambda *a, **k: column)
-    reference_data.get_known_units.cache_clear()
-    try:
-        units = reference_data.get_known_units()
-    finally:
-        reference_data.get_known_units.cache_clear()
+    units = reference_data.get_known_units()
     # mmol/l reaches 100 records over two raw spellings; digits inside a unit are fine; the table's units count
     # whatever their count (UCUM 1 is the only bare number kept, from the table)
     assert {"mmol/l", "mmol/24h", "1", "g/l", "kpa", "ug/min", "index"} <= units

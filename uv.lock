@@ -290,7 +290,6 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "polars" },
-    { name = "psutil" },
     { name = "pyarrow" },
     { name = "tqdm" },
 ]
@@ -310,7 +309,6 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pandas", specifier = ">=3.0.2" },
     { name = "polars", specifier = ">=1.40.0" },
-    { name = "psutil", specifier = ">=7.2.2" },
     { name = "pyarrow", specifier = ">=24.0.0" },
     { name = "tqdm", specifier = ">=4.70.0" },
 ]

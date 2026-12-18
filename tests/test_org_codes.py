@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 
 from kanta import config
-from kanta.engine import reference_data
-from kanta.engine.filters.filter_minimal import coding_system_org_code, get_coding_map
+from kanta.engine.filters.filter_minimal import get_coding_map
+from kanta.sp import coding_system_org_code
 from kanta.refs import orgs
 from kanta.refs import lock as refs_lock
 from kanta.refs.sources import gzip_bytes
@@ -27,15 +27,11 @@ TABLE = [
 
 
 @pytest.fixture(autouse=True)
-def org_table(tmp_path, monkeypatch):
+def org_table(tmp_path, monkeypatch, fresh_refs):
     path = tmp_path / "org_codes.tsv.gz"
     df = pd.DataFrame(TABLE, columns=["code", "org_name", "maakunta"]).reindex(columns=orgs.COLUMNS).fillna("")
     path.write_bytes(gzip_bytes(df.to_csv(sep="\t", index=False).encode()))
     monkeypatch.setattr(config, "ORG_CODES_FILE", path)
-    monkeypatch.setattr(reference_data, "_CACHE_DIR", None)
-    reference_data.get_org_codes.cache_clear()
-    yield
-    reference_data.get_org_codes.cache_clear()
 
 
 @pytest.mark.parametrize("coding_system, code", [

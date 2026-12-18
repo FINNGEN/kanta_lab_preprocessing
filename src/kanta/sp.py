@@ -13,11 +13,9 @@ The SP's region: among its rows whose organisation has a maakunta
 regional rows are at least --region-min of its rows with an organisation (pct_regional), so a nationwide private
 chain with a few stray municipal rows has none.
 
-Used by the QC portal (kanta.qc_portal: the same Labels), so the names agree everywhere; it can also take
-kanta_sp_names.tsv (--sp-names) instead of counting the organisations itself.
-
-Input: the engine output parquet. Writes --out/kanta_sp_names.tsv, one row per SP with at least one row with an
-organisation (the others are named "SP …<tail>"):
+Used by the QC portal (kanta.qc_portal) and scripts/analysis/regions/region_people.py, which count the organisations
+over their input (org_counts) and feed them to Labels, so the names agree everywhere. Labels.table() gives one row per SP
+with at least one row with an organisation (the others are named "SP …<tail>"):
   SERVICE_PROVIDER    the pseudonym
   name                the name (organisation or region), without the tail
   label               the name as the reports print it: at most 28 characters, then " …" and the pseudonym's last 6
@@ -27,11 +25,7 @@ organisation (the others are named "SP …<tail>"):
   maakunta            the SP's region (empty when it has none); pct_maakunta and pct_regional as above
   top_maakunta        the top maakunta among its regional rows, also when under --region-min
   n_org_rows          the SP's rows with an organisation
-The file holds pseudonyms and row counts: it stays on the data side (not for publishing).
-
-Usage (the pipeline's sp_names step)
------
-  python -m kanta.report.sp_names [--input <engine_output>.parquet] [--out DIR]
+The table holds pseudonyms and row counts: it stays on the data side (not for publishing).
 """
 import re
 from pathlib import Path
@@ -45,9 +39,51 @@ ORG_CODE = re.compile(r"^1\.2\.246\.(?:537\.)?10\.(\d+)\.")
 SP_COLS = ("SERVICE_PROVIDER", "SERVICE_PROVIDER_ID")
 ORG_COLS = ("CODING_SYSTEM_MAP", "CODING_SYSTEM_ORG")
 MK_COLS = ("CODING_SYSTEM_MAAKUNTA",)
-OUT_NAME = "kanta_sp_names.tsv"
 COLUMNS = ["SERVICE_PROVIDER", "name", "label", "named_after", "top_org", "top_org_pct", "top_org_regional",
            "maakunta", "pct_maakunta", "pct_regional", "top_maakunta", "n_org_rows"]
+
+
+# --- The organisation code in an OID: the engine names coding systems with it (CODING_SYSTEM_MAP), kanta.refs.orgs
+# keys org_codes.tsv.gz by it.
+# Coding systems hosted by CGI (org code 3575029) embed the customer organization as "11" + its
+# Y-tunnus digits, usually zero-padded to 8, e.g. "...3575029.12.2.10.1102012566.6.17" -> "2012566"
+# (Helsinki). Customer numbers of another form can't be decoded and stay unmapped.
+CGI_CODING_SYSTEM = re.compile(r"^1\.2\.246\.537\.10\.3575029\.12\.2\.10\.(\d+)\.6\.17$")
+CGI_CUSTOMER = re.compile(r"^110?(\d{7,8})$")
+# Other organization OIDs: the code is the arc after the root
+OID_ORG_CODE = re.compile(r"^1\.2\.246\.(?:537\.)?10\.(\d+)")
+
+
+def ytunnus_check_digit(body: str) -> int | None:
+    """Check digit of a 7-digit Y-tunnus body (weights 7,9,10,5,8,4,2, mod 11); None if no valid one exists."""
+    remainder = sum(int(d) * w for d, w in zip(body, (7, 9, 10, 5, 8, 4, 2))) % 11
+    if remainder == 1:
+        return None
+    return 0 if remainder == 0 else 11 - remainder
+
+
+def complete_old_form_code(code: str) -> str:
+    """Old-form OIDs embed the 7-digit Y-tunnus body without its check digit, keeping the leading zero
+    (e.g. "1.2.246.10.0132239.10.0": 0132239 -> Y-tunnus 0132239-4). OID arcs normally have no leading
+    zeros, so a 7-digit code starting with 0 is completed to the current form used by the mapping table:
+    body + check digit, leading zeros stripped ("0132239" -> "1322394"). Other codes are returned as is."""
+    if len(code) == 7 and code.startswith("0") and code.isdigit():
+        check = ytunnus_check_digit(code)
+        if check is not None:
+            return (code + str(check)).lstrip("0")
+    return code
+
+
+def coding_system_org_code(coding_system: str) -> str | None:
+    """Organization code (Y-tunnus digits, no leading zeros) embedded in a CODING_SYSTEM OID: the CGI
+    customer for CGI-hosted systems, else the arc after 1.2.246.10. / 1.2.246.537.10. (old-form codes
+    completed); None if there is none (not an organization OID, or an undecodable CGI customer)."""
+    m = CGI_CODING_SYSTEM.match(coding_system)
+    if m:
+        customer = CGI_CUSTOMER.match(m.group(1))
+        return customer.group(1).lstrip("0") if customer else None
+    m = OID_ORG_CODE.match(coding_system)
+    return complete_old_form_code(m.group(1)).lstrip("0") if m else None
 
 
 def sql_str(x):
@@ -82,9 +118,9 @@ def _pct(x):
 
 class Labels:
     """SP -> name (see the module docstring). Fed with (k_sp, org, n[, mk]) counts through add_orgs (the whole input's
-    first, then a per-OMOP table only fills gaps), or loaded from kanta_sp_names.tsv with from_tsv.
+    first, then a per-OMOP table only fills gaps).
     self.region: SP -> (top maakunta, pct_maakunta, pct_regional) as fractions; REGION_MIN: the regional share under
-    which the SP has no region (region_people.py reads the result, kanta_sp_names.tsv)."""
+    which the SP has no region."""
     REGION_MIN = 0.05
 
     def __init__(self, org_map=ORG_MAP):
@@ -113,23 +149,6 @@ class Labels:
             if len(reg):
                 by = reg.groupby("mk")["n"].sum().sort_values(ascending=False)
                 self.region[sp] = (by.index[0], float(by.iloc[0] / by.sum()), float(reg["n"].sum() / tot))
-
-    @classmethod
-    def from_tsv(cls, path, org_map=ORG_MAP):
-        """The Labels of an kanta_sp_names.tsv (this script's output)."""
-        self = cls(org_map)
-        t = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
-        for r in t.itertuples(index=False):
-            sp = r.SERVICE_PROVIDER
-            if r.top_org:
-                self.org[sp] = r.top_org
-                self.top_pct[sp] = float(r.top_org_pct) / 100 if r.top_org_pct else None
-                self.top_regional[sp] = r.top_org_regional == "True"
-            if r.n_org_rows:
-                self.n[sp] = int(r.n_org_rows)
-            if r.top_maakunta:
-                self.region[sp] = (r.top_maakunta, float(r.pct_maakunta) / 100, float(r.pct_regional) / 100)
-        return self
 
     @staticmethod
     def name(kind, key):
@@ -164,7 +183,7 @@ class Labels:
         return reg[0] if reg and reg[2] >= self.REGION_MIN else None
 
     def table(self):
-        """One row per SP with an organisation: the kanta_sp_names.tsv columns, largest SPs first."""
+        """One row per SP with an organisation (COLUMNS, see the module docstring), largest SPs first."""
         rows = []
         for sp in self.org:
             name, after = self.named(sp)
@@ -178,12 +197,3 @@ class Labels:
         t = pd.DataFrame(rows, columns=COLUMNS)
         return t.sort_values(["n_org_rows", "SERVICE_PROVIDER"], ascending=[False, True], na_position="last")
 
-
-def write_tsv(df, path):
-    """Plain TSV, empty for missing, written atomically."""
-    tmp = Path(str(path) + ".part")
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write("\t".join(df.columns) + "\n")
-        for row in df.itertuples(index=False):
-            f.write("\t".join("" if v is None or (not isinstance(v, str) and pd.isna(v)) else str(v) for v in row) + "\n")
-    tmp.replace(path)

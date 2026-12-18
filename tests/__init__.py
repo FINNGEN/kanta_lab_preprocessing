@@ -2,6 +2,8 @@ import datetime
 import gzip
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import polars as pl
@@ -140,6 +142,29 @@ def generate_source_list(
         ff.write(f"{main_file}\t{freetext_file}\n")
 
     return source_list_file
+
+
+def run_pipeline(main_gz: Path, freetext_gz: Path, pheno: Path, out_dir: Path) -> Path:
+    """The whole pipeline (python -m kanta: intake + engine, with this interpreter) on the inputs into out_dir. Checks it
+    wrote the three parquets and the log, and returns the release file as JSON (parquet_to_ppjson)."""
+    source_list = generate_source_list(main_gz, freetext_gz, out_dir)
+    command = [sys.executable, "-m", "kanta", "--source-list-file", str(source_list), "--phenotype-file", str(pheno),
+               "--output-dir", str(out_dir)]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, (f"{' '.join(command)}\nfailed with exit code {result.returncode} (outputs kept in "
+                                    f"{out_dir})\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}")
+    outputs = list(out_dir.glob("finngen_R*_kanta_laboratory_responses_1.0_*.parquet"))
+    assert len(outputs) == 3, f"expected the main, _errors and _RELEASE parquets, got {[f.name for f in outputs]}"
+    assert any(out_dir.glob("finngen_R*_kanta_laboratory_responses_1.0_*.log")), "no log file written"
+    # NOTE(Vincent 2026-08-26) The golden is JSON and the output parquet, which aren't directly compatible (JSON has
+    # no datetime type), so the release is converted to JSON first and the two compared as JSON: a compromise.
+    return parquet_to_ppjson(next(f for f in outputs if "RELEASE" in f.name))
+
+
+def run_mocks(mock_main: list[dict], mock_freetext: list[dict], mock_pheno_sex: list[dict], out_dir: Path) -> Path:
+    """run_pipeline on mock rows (fill_templates_with_mocks)."""
+    main_gz, freetext_gz, pheno_gz = fill_templates_with_mocks(mock_main, mock_freetext, mock_pheno_sex, out_dir)
+    return run_pipeline(main_gz, freetext_gz, pheno_gz, out_dir)
 
 
 def parquet_to_ppjson(file: Path) -> Path:

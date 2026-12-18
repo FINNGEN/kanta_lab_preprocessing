@@ -12,7 +12,9 @@ them against the lock, so a run can't use a file nobody fetched on purpose. A ta
 """
 
 import csv
+import gzip
 import hashlib
+import io
 from datetime import date
 from pathlib import Path
 
@@ -34,6 +36,14 @@ def sha256(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def gzip_bytes(data: bytes) -> bytes:
+    """Gzip with no timestamp, so the same content always gives the same sha256."""
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as f:
+        f.write(data)
+    return buf.getvalue()
 
 
 def sha256_bytes(data: bytes) -> str:

@@ -28,7 +28,6 @@ import shutil
 import time
 from pathlib import Path
 
-import duckdb
 import matplotlib
 
 matplotlib.use("Agg")
@@ -36,9 +35,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from kanta import config  # noqa: E402
 from kanta.engine import reference_data  # noqa: E402
-from kanta.runs import add_duckdb_args  # noqa: E402
+from kanta.runs import add_duckdb_args, duckdb_connect, elapsed_log, input_column  # noqa: E402
 
 # short name -> engine output column; the release spelling comes from config.OUTPUT_COLUMNS
 COLS = {
@@ -94,10 +92,8 @@ class Run:
         names = {r[0] for r in con.sql(f"describe select * from read_parquet('{path}')").fetchall()}
         self.col = {}
         for k, engine_name in COLS.items():
-            release_name = config.OUTPUT_COLUMNS.get(engine_name, (None, engine_name))[1]
-            found = [c for c in (engine_name, release_name) if c in names]
-            if found:
-                self.col[k] = found[0]
+            if found := input_column(names, engine_name):
+                self.col[k] = found
         if "f" not in self.col or "test" not in self.col:
             raise SystemExit(f"{path}: no FINNGENID or test name column: not an engine output or release")
         sel = ", ".join(f"{self._expr(k)} {k}" for k in COLS)
@@ -347,14 +343,10 @@ nav a{margin-right:1em}"""
 
 def main(argv=None):
     args = parse_args(argv)
-    t0 = time.time()
-    log = lambda msg: print(f"[{time.time() - t0:7.1f}s] {msg}", flush=True)
+    log = elapsed_log()
     args.out.mkdir(parents=True, exist_ok=True)
     tmp = args.out / "tmp"
-    tmp.mkdir(exist_ok=True)
-    con = duckdb.connect()
-    con.sql(f"set temp_directory = '{tmp}'; set memory_limit = '{args.memory_limit}'; set threads = {args.threads}; "
-            "set preserve_insertion_order = false")
+    con = duckdb_connect(args.memory_limit, args.threads, tmp)
     old = Run(con, args.old, "run_old", args.test, args.old_errors)
     new = Run(con, args.new, "run_new", args.test, args.new_errors)
     log(f"old {args.old}\nnew {args.new}")

@@ -45,7 +45,7 @@ Tally of the free texts the hand-reviewed pos/neg table [`pos_text_mapping.tsv`]
 
 ### Main
 
-**`kanta.learn.posneg`**: counts rows and people per key of the table: texts containing pos/neg over all tests (OMOP `*`), and texts containing `+` per test with an OMOP concept (not `NA` or `0`). Keys under 5 people are left out. Run by the WDL's `pos_tables` task after each engine run. It doesn't compare anything: the `/update-posneg` skill reads the tally against the committed table, asks about the new keys and refreshes the counts.
+**`kanta.learn.posneg`**: counts rows and people per key of the table: texts containing pos/neg over all tests (OMOP `*`), and texts containing `+` per test with an OMOP concept (not `NA` or `0`). Keys under 5 people are left out. Run by the WDL's `learn` task after each engine run. It doesn't compare anything: the `/update-posneg` skill reads the tally against the committed table, asks about the new keys and refreshes the counts.
 
 ```
 python -m kanta.learn.posneg [<engine_output>.parquet] [--out DIR] [--test]
