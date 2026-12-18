@@ -20,6 +20,15 @@ RUN uv sync --python 3.14 --locked --no-dev --no-editable --no-cache
 # PYTHONUNBUFFERED: print() reaches the task's stdout at once, so a running task's log can be followed
 ENV PATH="/opt/kanta-venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
+# The reference tables in the image must match the refs lock (kanta/refs/refs.lock.tsv), checked offline on the image's
+# own files: a mismatch stops the build, so no image with unverified references is ever pushed.
+RUN python -m kanta.refs verify
+
+# The commit the image was built from (docker/build_docker.py passes it): a label, and KANTA_GIT_REV for the run logs.
+# Last, so the layers above stay cached from one commit to the next.
+ARG GIT_REV=unknown
+LABEL org.opencontainers.image.revision="${GIT_REV}"
+ENV KANTA_GIT_REV="${GIT_REV}"
 
 # Everything engine.wdl and intake.wdl run is in the kanta package (python -m kanta.<...>), with its data: the engine's
 # tables (kanta/engine/data), the external references pinned in kanta/refs/refs.lock.tsv (checked by the engine at

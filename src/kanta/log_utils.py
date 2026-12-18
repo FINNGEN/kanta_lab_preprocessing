@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import os
 import platform
 import re
 from datetime import datetime, timedelta, timezone
@@ -75,6 +76,8 @@ def header_lines(*, input_file, output_prefix, **args) -> list[tuple[str, str]]:
            ("output_prefix", str(output_prefix)),
            ("args", " ".join(f"{k}={v}" for k, v in args.items())),
            ("code", f"sha256 {code_hash()} ({len(code_files())} files)"),
+           # the commit of the kanta image (docker/Dockerfile sets KANTA_GIT_REV); empty outside an image
+           ("image_commit", os.environ.get("KANTA_GIT_REV") or "-"),
            ("python", platform.python_version())]
     package = Path(config.__file__).parent
     out += [("table", f"{p.relative_to(package)} sha256 {refs_lock.sha256(p)}") for p in table_files()]

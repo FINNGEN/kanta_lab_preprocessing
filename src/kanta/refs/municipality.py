@@ -10,13 +10,13 @@ when it was merged (Statistics Finland's own assignment, not its successor's; th
 municipality it was merged into).
 
 The maakunta of every register unit's municipality, current or merged away (kanta.refs.orgs). Source: the Statistics
-Finland classification service (https://data.stat.fi/api/classifications/v2), the yearly municipality -> maakunta
-correspondence tables (kunta_1_<year>#maakunta_1_<year>) and the municipality classifications (kunta_1_<year>) for the
-names. Standard library only.
+Finland classification service (API below; the old host data.stat.fi no longer resolves, seen 2026-12-18), the yearly
+municipality -> maakunta correspondence tables (kunta_1_<year>#maakunta_1_<year>) and the municipality classifications
+(kunta_1_<year>) for the names. Standard library only.
 """
 import csv, io, json, re, time, urllib.request
 
-API = "https://data.stat.fi/api/classifications/v2"
+API = "https://api.stat.fi/classificationservice/open/api/classifications/v2"
 # Maakunta codes no longer in use -> their current maakunta.
 OLD_MAAKUNTA = {"20": "01"}  # Itä-Uusimaa, merged into Uusimaa on 1.1.2011
 

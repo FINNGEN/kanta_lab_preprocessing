@@ -267,6 +267,40 @@ def test_unit_mapping_is_pinned_only_while_frozen(monkeypatch, tmp_path):
     assert L.problems(["unit_mapping"]) == []
 
 
+def test_unit_mapping_scheduled_freeze_is_recorded_on_its_day(monkeypatch, tmp_path):
+    """A later freeze date records no sha256: edits stay free until then; on the day verify asks for the freeze command,
+    which records the file as it is; after that an edit fails verify."""
+    import datetime
+
+    def on(day):
+        class Day(datetime.date):
+            @classmethod
+            def today(cls):
+                return cls.fromisoformat(day)
+        monkeypatch.setattr(L, "date", Day)
+        monkeypatch.setattr(refs_cli, "date", Day)
+
+    L = freeze_lock(monkeypatch, tmp_path)
+    table = tmp_path / "unit_mapping.txt"
+    table.write_text("OLD_UNIT\tMEASUREMENT_UNIT\tSOURCE\tNOTES\nmmol\tmmol/l\tmanual\t\n")
+    monkeypatch.setattr(config, "UNIT_MAP_FILE", table)
+    monkeypatch.setitem(sources.PATHS, "unit_mapping", table)
+    monkeypatch.setattr(L, "PACKAGE_DIR", tmp_path)
+    on("2027-01-10")
+    assert refs_cli.main(["freeze", "thl", "2027-03-01", "--next-release"]) == 0
+    assert L.read_lock()["unit_mapping"]["sha256"] == ""  # nothing pinned before the date
+    table.write_text(table.read_text() + "umol\tumol/l\tmanual\t\n")
+    assert L.problems(["unit_mapping"]) == []  # edits are free
+    on("2027-03-01")
+    (msg,) = L.problems(["unit_mapping"])
+    assert "content isn't recorded yet" in msg and "freeze unit_mapping 2027-03-01" in msg
+    assert refs_cli.main(["freeze", "unit_mapping", "2027-03-01"]) == 0  # same date: records the file
+    assert L.read_lock()["unit_mapping"]["sha256"] == L.sha256(table) and L.problems(["unit_mapping"]) == []
+    table.write_text(table.read_text() + "x\tNA\tmanual\t\n")
+    (msg,) = L.problems(["unit_mapping"])
+    assert "changed during its freeze" in msg and "--hotfix" in msg
+
+
 def test_freeze_refuses_a_bad_date(monkeypatch, tmp_path):
     freeze_lock(monkeypatch, tmp_path)
     with pytest.raises(SystemExit):
@@ -325,3 +359,74 @@ def test_fetch_of_a_frozen_file_needs_a_hotfix_reason(monkeypatch, tmp_path):
         refs_cli.main(["fetch", "injection", "--hotfix", "x"])
     assert refs_cli.main(["fetch", "injection", "--show", "0"]) == 0
     assert L.read_lock()["injection"]["note"] == ""
+
+
+# --- the upstream check: frozen files skipped, three results, one deadline -------------------------------------------
+
+def upstream_lock(today, **dates):
+    """Lock rows for injection, harmonisation, thl, with freeze dates; is_frozen against `today`."""
+    return {n: {"name": n, "path": f"{n}.tsv", "source": "", "sha256": "", "frozen_from": dates.get(n, ""),
+                "fetched": "", "commit": "", "settings": "", "note": ""} for n in ("injection", "harmonisation", "thl")}
+
+
+def test_upstream_skips_frozen_files_and_names_the_decision(monkeypatch):
+    import datetime
+    monkeypatch.setattr(refs_cli, "date", type("Day", (datetime.date,), {"today": classmethod(
+        lambda cls: datetime.date(2027, 1, 10))}))
+    monkeypatch.setattr(refs_cli, "is_frozen", lambda e, today=None: bool(e["frozen_from"]) and "2027-01-10" >= e["frozen_from"])
+    monkeypatch.setattr(refs_cli, "_compare", lambda name, e, opts, show: ("changed", [], "10 rows (was 9): NEW 1"))
+    monkeypatch.setattr(refs_cli.L, "problems", lambda names, lock: [])
+    lock = upstream_lock("2027-01-10", injection="2027-01-01", harmonisation="2027-02-01")
+    out = []
+    got = refs_cli.upstream(lock, out=out.append)
+    assert got == {"injection": "frozen", "harmonisation": "changed", "thl": "changed"}
+    text = "\n".join(out)
+    table = {line.split()[0]: " ".join(line.split()[1:]) for line in out if line.split()[:1] in (
+        ["injection"], ["harmonisation"], ["thl"])}  # the table's rows, spacing collapsed
+    assert table["injection"] == "2027-01-01 ok not checked (frozen; --include-frozen compares it)"
+    assert table["harmonisation"] == "from 2027-02-01 ok CHANGED 10 rows (was 9): NEW 1"
+    assert table["thl"] == "no ok CHANGED 10 rows (was 9): NEW 1"
+    assert text.index("table  ") < text.index("ACT   harmonisation")  # the decisions come after the table
+    assert "ACT   harmonisation: CHANGED since the lock; freezes on 2027-02-01: take it before then" in text
+    assert "ACT   thl: CHANGED since the lock: take it with /refs-update" in text
+    # naming a frozen file, or --include-frozen, compares it: a change is for the next release
+    out.clear()
+    assert refs_cli.upstream(lock, ["injection"], out=out.append) == {"injection": "changed"}
+    assert "INFO  injection: CHANGED since the lock; frozen since 2027-01-01: for the next release" in out
+
+
+def test_upstream_deadline_makes_a_slow_source_not_compared(monkeypatch):
+    import time as _time
+
+    def slow(name, e, opts, show):
+        if name == "harmonisation":
+            _time.sleep(5)
+        return "same", [], ""
+    monkeypatch.setattr(refs_cli, "_compare", slow)
+    out = []
+    t0 = _time.monotonic()
+    got = refs_cli.upstream(upstream_lock("2027-01-10"), out=out.append, deadline=0.5)
+    assert _time.monotonic() - t0 < 2  # the slow site doesn't hold the check up
+    assert got["injection"] == "same" and got["harmonisation"] == "not compared" and got["thl"] == "not compared"
+    assert any("deadline of 0.5 s" in line for line in out)
+
+
+def test_upstream_a_failed_download_is_not_compared_never_same(monkeypatch):
+    def offline(name, e, opts):
+        raise OSError("Name or service not known")
+    monkeypatch.setattr(refs_cli, "_download", offline)
+    out = []
+    got = refs_cli.upstream(upstream_lock("2027-01-10"), ["thl"], out=out.append)
+    assert got == {"thl": "not compared"}
+    assert any("could not download" in line and "Name or service not known" in line for line in out)
+    assert out[-1] == "upstream: 1 not compared"
+
+
+@pytest.mark.parametrize("results,code", [({"a": "changed", "b": "not compared"}, refs_cli.CHANGED),
+                                          ({"a": "same", "b": "not compared"}, refs_cli.NOT_COMPARED),
+                                          ({"a": "same", "b": "frozen"}, 0)])
+def test_check_strict_exit_codes(monkeypatch, results, code):
+    monkeypatch.setattr(refs_cli, "upstream", lambda *a, **k: results)
+    monkeypatch.setattr(refs_cli.L, "read_lock", lambda *a: {})
+    assert refs_cli.main(["check", "--strict"]) == code
+    assert refs_cli.main(["check"]) == 0

@@ -50,7 +50,7 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.privacy` | the people gating for anything published (≥ 5 people, secondary suppression, shares), and the scan of files before they are committed | `python -m kanta.privacy scan [paths]` |
 | `kanta.sp` | the Service Provider rule: name and region of each SP | |
 | `kanta.intake`, `kanta.engine` | the pipeline (below); `engine/data/` holds the tables the engine reads | `python -m kanta.intake`, `python -m kanta.engine` |
-| `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv`; builds the organisation codes (`org_codes.tsv.gz`) from the register | `python -m kanta.refs status\|check\|fetch\|freeze` |
+| `kanta.refs` | the only code that downloads external data (injection results, harmonisation table, THL lab list, SOTE register, municipalities), pinned in `refs/refs.lock.tsv`; builds the organisation codes (`org_codes.tsv.gz`) from the register | `python -m kanta.refs verify\|check\|fetch\|freeze` |
 | `kanta.learn` | tables the engine reads, learned from a run: the abnormality limits, and the tallies the review skills read (pos/neg texts, reference-text limits) | WDL task `learn` |
 | `kanta.report` | counts, summaries, unit-rule review, SP names | WDL tasks |
 | `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks |
@@ -380,7 +380,7 @@ below all start from its tidied parquet.
    [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv)). Review them and plug
    them back in. Also refine the QC limits, rerunning as needed: [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv)
    is for now a standalone table edited by hand, with no WDL task producing it.
-5. **Final run**: the release, with every reference file frozen (`python -m kanta.refs status`: none stale).
+5. **Final run**: the release, with every reference file frozen (`python -m kanta.refs verify`: none stale).
 
 ```mermaid
 flowchart TD
@@ -406,7 +406,13 @@ Every table the engine reads is bundled in the image from [`src/kanta/engine/dat
 - **Learned or curated** (reference limits, pos/neg and abnormality tables, QC rules): the review skills write them
   (`/update-ref`, `/update-posneg`, `/learn-update`); `omop_qc.tsv` is edited by hand.
 
-Then commit and rebuild the engine image (`docker/build_docker.py`) before the next run.
+Then commit and rebuild the engine image before the next run: `python docker/build_docker.py --push [--version v4]`
+builds the image from the commit (`kanta:<short sha>[-<version>]`; uncommitted changes are left out), checks the
+reference tables against the refs lock inside the build (a mismatch stops it), reports what changed upstream (frozen
+files too, for the next release), and
+prints the image to put in `wdl/engine.json` and `wdl/intake.json`. Where there is no git (a copy of the files without
+`.git`), it builds the pushed commit on GitHub whose files are exactly the ones there, and stops if no branch has them;
+`build_docker.py BRANCH` builds a given branch or commit.
 
 ## Reference files and freezes
 <a name="reference-files"></a>
@@ -420,11 +426,10 @@ frozen: `unit_mapping.txt` (source `internal`), pinned only while frozen.
 
 | Command | What it does |
 |---|---|
-| `python -m kanta.refs status` | each file against the lock; the freezes and the steps that may be stale |
-| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream; never writes |
+| `python -m kanta.refs verify` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI) |
+| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it); one deadline for the whole check (`--deadline`, 120 s). Ends with a table (frozen, file against the lock, upstream) and the STOP / ACT / INFO lines |
 | `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`) |
 | `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
-| `python -m kanta.refs verify` | exit 1 when a file doesn't match the lock or the freeze dates are out of order (CI) |
 
 **Freezes.** A freeze date is the first day `fetch` refuses to change a file (a freeze dated today holds at once), so a
 release can't pick up an upstream change by accident. The files freeze in two units:
