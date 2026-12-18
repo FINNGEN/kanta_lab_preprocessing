@@ -11,7 +11,9 @@ checked against the refs lock (src/kanta/refs/refs.lock.tsv).
                                               writes. Default: every file not frozen today (a frozen one can't be
                                               taken until the next release); naming a file checks it anyway. One
                                               deadline for the whole check (--deadline, 120 s): a file not done by then
-                                              is "not compared". Exits 0 (--strict: 10 changed, 3 not compared)
+                                              is "not compared". Ends with a table (each table: frozen, its file
+                                              against the lock, upstream) and what to do: STOP / ACT / INFO.
+                                              Exits 0 (--strict: 10 changed, 3 not compared)
   python -m kanta.refs fetch NAME [--branch B] [--url U] [--hotfix REASON]
                                               download, show the changes, write the file and update the lock. After
                                               the file's freeze date it refuses, unless --hotfix REASON: a fix for this
@@ -46,6 +48,7 @@ and a synthetic engine run.
 """
 
 import argparse
+import re
 import sys
 import threading
 import time
@@ -248,9 +251,9 @@ def _compare(name, e, opts, show):
     try:
         new, url = _download(name, e, opts)
     except SystemExit as x:
-        return "not compared", [f"  {x}"]
+        return "not compared", [f"  {x}"], ""
     except Exception as x:  # offline, blocked, TLS, a moved site
-        return "not compared", [f"  could not download {_source_url(name, e, opts)} ({type(x).__name__}: {x})"]
+        return "not compared", [f"  could not download {_source_url(name, e, opts)} ({type(x).__name__}: {x})"], ""
     old = L.file_of(e).read_bytes() if L.file_of(e).exists() else b""
     try:
         fields, lines = _extra(name, e, url, new)
@@ -262,21 +265,22 @@ def _compare(name, e, opts, show):
         out.append(f"  lock differs in {', '.join(moved)} (lock: "
                    + "; ".join(f"{k} {e.get(k) or '-'}" for k in moved) + "): fetch records the new one")
     if L.sha256_bytes(new) == e["sha256"] and old == new:
-        return "same", out
+        return "same", out, ""
     try:
-        _, changes = _show(name, old, new, show, out.append)
+        lines, changes = _show(name, old, new, show, out.append)
     except Exception as x:  # e.g. a download that isn't the file
-        return "not compared", out + [f"  could not compare with {url} ({type(x).__name__}: {x})"]
-    return ("changed" if len(changes) else "same"), out
+        return "not compared", out + [f"  could not compare with {url} ({type(x).__name__}: {x})"], ""
+    summary = next((ln for ln in lines if " rows (was " in ln or "changes:" in ln), lines[0] if lines else "")
+    return ("changed" if len(changes) else "same"), out, re.sub(r"[{}']", "", summary)
 
 
 def _verdict(name, e, status, today):
     """The one-line result of a file, with its level: ACT (a decision to make) or INFO (nothing to do now)."""
     d = e.get("frozen_from", "")
-    if status == "same":
-        return f"      {name}: same as the lock"
+    if status in ("same", "frozen"):
+        return ""
     if status == "not compared":
-        return f"ACT   {name}: not compared (above): try again later, or from a machine that can reach the source"
+        return f"ACT   {name}: not compared (above): check again later, or from a machine that can reach the source"
     if is_frozen(e, today):
         return f"INFO  {name}: CHANGED since the lock; frozen since {d}: for the next release"
     if d:
@@ -285,35 +289,72 @@ def _verdict(name, e, status, today):
     return f"ACT   {name}: CHANGED since the lock: take it with /refs-update (python -m kanta.refs fetch {name})"
 
 
+def _table(rows: list[list[str]]) -> list[str]:
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    return ["  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() for r in rows]
+
+
 def upstream(lock, names=None, *, include_frozen=False, opts=None, show=0, deadline=120.0, out=print) -> dict:
     """Compare files with their upstream sources, never writing: name -> same / changed / not compared / frozen.
     Default: every file with a source, except those frozen today (fetch refuses them, so a change waits for the next
     release); include_frozen or naming a file compares it anyway. One deadline (seconds) for the whole check: a file
-    not done by then is "not compared", so a slow or half-open site can't hold up a build or a run."""
+    not done by then is "not compared", so a slow or half-open site can't hold up a build or a run.
+    Prints each compared file's detail, then one table (every table: frozen, its file against the lock, upstream), then
+    what to do: STOP (a file that doesn't match the lock), ACT (a decision to make), INFO (waits for the next release)."""
     opts, today = opts or {}, date.today().isoformat()
     explicit = bool(names)
-    names = names or [n for n in lock if SOURCES[n].get is not None and not SOURCES[n].internal]
-    end, results = time.monotonic() + deadline, {}
+    names = names or list(lock)
+    end, results, summaries = time.monotonic() + deadline, {}, {}
     for name in names:
         e = _entry(name, lock)
+        if SOURCES[name].get is None or SOURCES[name].internal:
+            continue  # no upstream to compare (edited in this repo)
         if not explicit and not include_frozen and is_frozen(e, today):
-            out(f"      {name}: frozen since {e['frozen_from']}, not checked (--include-frozen to compare)")
             results[name] = "frozen"
             continue
         box = {}
         if time.monotonic() >= end:  # past the deadline: nothing more is started
-            box["r"] = ("not compared", [f"  deadline of {deadline:g} s for the whole check reached"])
+            box["r"] = ("not compared", [f"  deadline of {deadline:g} s for the whole check reached"], "")
         worker = threading.Thread(target=lambda b, *a: b.update(r=_compare(*a)), args=(box, name, e, opts, show),
                                   daemon=True)  # its own box: a worker left behind at the deadline writes nowhere else
         if not box:
             worker.start()
             worker.join(max(0.0, end - time.monotonic()))
-        status, lines = box.get("r") or ("not compared", [f"  deadline of {deadline:g} s for the whole check reached"])
+        status, lines, summaries[name] = box.get("r") or (
+            "not compared", [f"  deadline of {deadline:g} s for the whole check reached"], "")
         out(f"== {name}: {SOURCES[name].describe}")
         for line in lines:
             out(line)
-        out(_verdict(name, e, status, today))
         results[name] = status
+
+    rows, stops = [["table", "frozen", "lock", "upstream"]], []
+    for name in names:
+        e = lock.get(name)
+        if e is None:
+            continue
+        try:
+            problems = L.problems([name], lock)
+        except Exception as x:
+            problems = [f"{name}: not checked against the lock ({type(x).__name__}: {x})"]
+        stops += problems
+        d = e.get("frozen_from", "")
+        frozen = d if is_frozen(e, today) else f"from {d}" if d else "no"
+        src = SOURCES.get(name)
+        status = results.get(name)
+        up = ("-  (edited in this repo)" if src is not None and src.internal else
+              "-  (no upstream)" if status is None else
+              "not checked  (frozen; --include-frozen compares it)" if status == "frozen" else
+              f"CHANGED  {summaries.get(name, '')}".rstrip() if status == "changed" else status)
+        rows.append([name, frozen, "MISMATCH" if problems else "ok", up])
+    out("")
+    for line in _table(rows):
+        out(line)
+    notes = [f"STOP  {p}" for p in stops] + [v for v in (_verdict(n, lock[n], s, today) for n, s in results.items()) if v]
+    notes.sort(key=lambda v: ("STOP", "ACT ", "INFO").index(v[:4]))
+    if notes:
+        out("")
+        for line in notes:
+            out(line)
     counts = {s: sum(v == s for v in results.values()) for s in ("changed", "not compared", "same", "frozen")}
     out("upstream: " + ", ".join(f"{n} {s}" for s, n in counts.items() if n))
     return results

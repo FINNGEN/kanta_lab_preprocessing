@@ -374,13 +374,19 @@ def test_upstream_skips_frozen_files_and_names_the_decision(monkeypatch):
     monkeypatch.setattr(refs_cli, "date", type("Day", (datetime.date,), {"today": classmethod(
         lambda cls: datetime.date(2027, 1, 10))}))
     monkeypatch.setattr(refs_cli, "is_frozen", lambda e, today=None: bool(e["frozen_from"]) and "2027-01-10" >= e["frozen_from"])
-    monkeypatch.setattr(refs_cli, "_compare", lambda name, e, opts, show: ("changed", []))
+    monkeypatch.setattr(refs_cli, "_compare", lambda name, e, opts, show: ("changed", [], "10 rows (was 9): NEW 1"))
+    monkeypatch.setattr(refs_cli.L, "problems", lambda names, lock: [])
     lock = upstream_lock("2027-01-10", injection="2027-01-01", harmonisation="2027-02-01")
     out = []
     got = refs_cli.upstream(lock, out=out.append)
     assert got == {"injection": "frozen", "harmonisation": "changed", "thl": "changed"}
     text = "\n".join(out)
-    assert "injection: frozen since 2027-01-01, not checked" in text
+    table = {line.split()[0]: " ".join(line.split()[1:]) for line in out if line.split()[:1] in (
+        ["injection"], ["harmonisation"], ["thl"])}  # the table's rows, spacing collapsed
+    assert table["injection"] == "2027-01-01 ok not checked (frozen; --include-frozen compares it)"
+    assert table["harmonisation"] == "from 2027-02-01 ok CHANGED 10 rows (was 9): NEW 1"
+    assert table["thl"] == "no ok CHANGED 10 rows (was 9): NEW 1"
+    assert text.index("table  ") < text.index("ACT   harmonisation")  # the decisions come after the table
     assert "ACT   harmonisation: CHANGED since the lock; freezes on 2027-02-01: take it before then" in text
     assert "ACT   thl: CHANGED since the lock: take it with /refs-update" in text
     # naming a frozen file, or --include-frozen, compares it: a change is for the next release
@@ -395,7 +401,7 @@ def test_upstream_deadline_makes_a_slow_source_not_compared(monkeypatch):
     def slow(name, e, opts, show):
         if name == "harmonisation":
             _time.sleep(5)
-        return "same", []
+        return "same", [], ""
     monkeypatch.setattr(refs_cli, "_compare", slow)
     out = []
     t0 = _time.monotonic()
