@@ -267,6 +267,40 @@ def test_unit_mapping_is_pinned_only_while_frozen(monkeypatch, tmp_path):
     assert L.problems(["unit_mapping"]) == []
 
 
+def test_unit_mapping_scheduled_freeze_is_recorded_on_its_day(monkeypatch, tmp_path):
+    """A later freeze date records no sha256: edits stay free until then; on the day verify asks for the freeze command,
+    which records the file as it is; after that an edit fails verify."""
+    import datetime
+
+    def on(day):
+        class Day(datetime.date):
+            @classmethod
+            def today(cls):
+                return cls.fromisoformat(day)
+        monkeypatch.setattr(L, "date", Day)
+        monkeypatch.setattr(refs_cli, "date", Day)
+
+    L = freeze_lock(monkeypatch, tmp_path)
+    table = tmp_path / "unit_mapping.txt"
+    table.write_text("OLD_UNIT\tMEASUREMENT_UNIT\tSOURCE\tNOTES\nmmol\tmmol/l\tmanual\t\n")
+    monkeypatch.setattr(config, "UNIT_MAP_FILE", table)
+    monkeypatch.setitem(sources.PATHS, "unit_mapping", table)
+    monkeypatch.setattr(L, "PACKAGE_DIR", tmp_path)
+    on("2027-01-10")
+    assert refs_cli.main(["freeze", "thl", "2027-03-01", "--next-release"]) == 0
+    assert L.read_lock()["unit_mapping"]["sha256"] == ""  # nothing pinned before the date
+    table.write_text(table.read_text() + "umol\tumol/l\tmanual\t\n")
+    assert L.problems(["unit_mapping"]) == []  # edits are free
+    on("2027-03-01")
+    (msg,) = L.problems(["unit_mapping"])
+    assert "content isn't recorded yet" in msg and "freeze unit_mapping 2027-03-01" in msg
+    assert refs_cli.main(["freeze", "unit_mapping", "2027-03-01"]) == 0  # same date: records the file
+    assert L.read_lock()["unit_mapping"]["sha256"] == L.sha256(table) and L.problems(["unit_mapping"]) == []
+    table.write_text(table.read_text() + "x\tNA\tmanual\t\n")
+    (msg,) = L.problems(["unit_mapping"])
+    assert "changed during its freeze" in msg and "--hotfix" in msg
+
+
 def test_freeze_refuses_a_bad_date(monkeypatch, tmp_path):
     freeze_lock(monkeypatch, tmp_path)
     with pytest.raises(SystemExit):

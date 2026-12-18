@@ -8,7 +8,9 @@ settings they were made with (from the injection repo's data/injection_metadata.
 
 `path` is relative to the kanta package. The engine and the learners only read the committed files: verify() checks
 them against the lock, so a run can't use a file nobody fetched on purpose. A table edited in this repo (source
-"internal": unit_mapping) is in the lock only to be frozen, and checked against it only while frozen.
+"internal": unit_mapping) has no outside source to pin: git keeps its versions. It is in the lock only to be frozen,
+and checked against it only from its freeze date on; its sha256 is recorded by `freeze` on or after that date (a later
+date records nothing: the file can still change until then).
 """
 
 import csv
@@ -89,14 +91,24 @@ def problems(names=None, lock: dict | None = None) -> list[str]:
         if name not in lock:
             out.append(f"{name}: not in the refs lock {config.REFS_LOCK_FILE.name}")
             continue
-        if lock[name]["source"] == INTERNAL_SOURCE and not is_frozen(lock[name]):
-            continue  # edited here: pinned only while frozen
-        path = file_of(lock[name])
+        e = lock[name]
+        internal = e["source"] == INTERNAL_SOURCE
+        if internal and not is_frozen(e):
+            continue  # edited here: pinned only from its freeze date on
+        if internal and not e["sha256"]:
+            out.append(f"{name}: frozen since {e['frozen_from']}, but its content isn't recorded yet: "
+                       f"`python -m kanta.refs freeze {name} {e['frozen_from']}` records the file as it is now")
+            continue
+        path = file_of(e)
         if not path.is_file():
             out.append(f"{name}: {path} is missing")
-        elif sha256(path) != lock[name]["sha256"]:
+        elif internal and sha256(path) != e["sha256"]:
+            out.append(f"{name}: {path.name} changed during its freeze (since {e['frozen_from']}): restore it with git, "
+                       f"or record the change as a fix for this release with "
+                       f"`python -m kanta.refs fetch {name} --hotfix REASON`")
+        elif sha256(path) != e["sha256"]:
             out.append(f"{name}: {path.name} differs from the refs lock (sha256 {sha256(path)[:12]}…, "
-                       f"lock {lock[name]['sha256'][:12]}…)")
+                       f"lock {e['sha256'][:12]}…)")
     return out
 
 

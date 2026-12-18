@@ -23,8 +23,10 @@ step also freezes the steps before it (those with no date or a later one); a ste
 (move that one first), and --next-release moves the step and every step after it to DATE, for the next release. The
 coding tables (sote, municipality_history, org_codes) are outside the chain, one date for all three
 (`freeze coding DATE`). A later date lifts a freeze; nothing clears one. unit_mapping is edited here, not fetched:
-it enters the lock when first frozen, freeze records its sha256, verify checks it only while frozen, and
-`fetch unit_mapping --hotfix REASON` records an edit made in a freeze.
+it enters the lock when first frozen and is checked only from its freeze date on. freeze records its sha256 when the
+date is today or earlier; for a later date it records nothing (edits stay free), and on that day verify asks for the
+same freeze command, which records the file then. `fetch unit_mapping --hotfix REASON` records an edit made in a
+freeze.
 
 For the files on GitHub (injection, harmonisation) check and fetch also resolve the branch to its commit, and for the
 injection results read the settings they were made with (the injection repo's data/injection_metadata.json at that
@@ -151,7 +153,9 @@ def cmd_verify(args, lock):
 
 def cmd_freeze(args, lock):
     """Set the freeze date of a step of the chain (and of the steps before it with no date or a later one), or of the
-    coding tables. A table edited here enters the lock when first frozen, with the sha256 of the file as it is."""
+    coding tables. A table edited here enters the lock when first frozen; its sha256 is recorded when the date is
+    today or earlier (the file as it is now), and left empty for a later date (edits stay free until then; on that day
+    the same command records it)."""
     when = args.date
     for n in CHAIN_NAMES + CODING:  # the tables edited here, not in the lock yet
         if SOURCES[n].internal and n not in lock:
@@ -178,14 +182,24 @@ def cmd_freeze(args, lock):
     for n in list(lock):  # a table edited here that this freeze leaves unfrozen stays out of the lock
         if lock[n]["source"] == L.INTERNAL_SOURCE and not lock[n]["frozen_from"] and n not in moved:
             del lock[n]
-    if not moved:
-        print(f"{args.step}: already frozen from {when}; nothing to change")
-        return 0
     for n in moved:
         print(f"{n}: frozen_from {lock[n]['frozen_from'] or 'none'} -> {when}")
         lock[n]["frozen_from"] = when
-        if SOURCES[n].internal:  # frozen as it is now
+    recorded = []
+    for n in names:  # a table edited here: pinned from its freeze date on, as it is on that day
+        if not SOURCES[n].internal:
+            continue
+        if not is_frozen(lock[n]):
+            lock[n]["sha256"] = ""
+            print(f"{n}: frozen from {lock[n]['frozen_from']}: free to edit until then; on that day "
+                  f"`python -m kanta.refs freeze {n} {lock[n]['frozen_from']}` records it")
+        elif n in moved or not lock[n]["sha256"]:
             lock[n]["sha256"] = L.sha256(L.file_of(lock[n]))
+            recorded.append(n)
+            print(f"{n}: recorded as it is now (sha256 {lock[n]['sha256'][:12]}…)")
+    if not moved and not recorded:
+        print(f"{args.step}: already frozen from {when}; nothing to change")
+        return 0
     L.write_lock(lock)
     print(f"Updated {config.REFS_LOCK_FILE.name}. Next: commit it on its own (data: refs freeze {args.step} {when}).")
     return 0
