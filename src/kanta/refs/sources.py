@@ -270,19 +270,15 @@ SOURCES = {
         lambda e, o: municipality.history_tsv(), diff_municipality,
         "https://data.stat.fi/api/classifications/v2",
         then="org_codes.tsv.gz was rebuilt from it: run the golden tests, then commit both files and the lock"),
-    "municipality_to_region": Source(
-        "municipality_to_region", "municipality -> maakunta / hyvinvointialue (Statistics Finland, 2024 classification)",
-        None, diff_municipality, "Statistics Finland municipality classification 2024 (updated by hand)",
-        then="org_codes.tsv.gz was rebuilt from it: run the golden tests, then commit both files and the lock"),
     "unit_mapping": Source(
         "unit_mapping", "unit spelling -> clean unit, edited by hand (reviewed on a dry run: kanta.report.unit_review)",
         lambda e, o: config.UNIT_MAP_FILE.read_bytes(), diff_unit_mapping, INTERNAL_SOURCE, internal=True,
         then="the injection learns from the cleaned units: a new dry run and injection, then commit the file and "
              "the lock"),
     "org_codes": Source(
-        "org_codes", "organisation code -> name and maakunta, built from sote and the municipality tables (no download)",
+        "org_codes", "organisation code -> name and maakunta, built from sote and municipality_history (no download)",
         lambda e, o: orgs.build(), diff_org_codes,
-        "kanta.refs.orgs", built_from=("sote", "municipality_to_region", "municipality_history"),
+        "kanta.refs.orgs", built_from=("sote", "municipality_history"),
         then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
 }
 
@@ -290,9 +286,9 @@ SOURCES = {
 # order: the test names and cleaned units the injection learns from (THL's list names the national tests,
 # unit_mapping cleans the units), then the injection results, keyed by test name, then the harmonisation table, built
 # on the injected units. The files of a step freeze together. The coding tables (the organisation codes and what they
-# are built from) stay out of the chain, all four on one date.
+# are built from) stay out of the chain, all three on one date.
 CHAIN = (("thl", "unit_mapping"), ("injection",), ("harmonisation",))
-CODING = ("sote", "municipality_history", "municipality_to_region", "org_codes")
+CODING = ("sote", "municipality_history", "org_codes")
 CHAIN_NAMES = tuple(n for step in CHAIN for n in step)
 STEP = {n: i for i, step in enumerate(CHAIN) for n in step}  # name -> its step of the chain
 
@@ -309,7 +305,6 @@ PATHS = {
     "thl": config.THL_LAB_ID_ABBREVIATION_FILE,
     "sote": config.SOTE_REGISTER_FILE,
     "municipality_history": config.MUNICIPALITY_HISTORY_FILE,
-    "municipality_to_region": config.MUNICIPALITY_TO_REGION_FILE,
     "org_codes": config.ORG_CODES_FILE,
     "unit_mapping": config.UNIT_MAP_FILE,
 }

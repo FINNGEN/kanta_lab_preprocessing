@@ -9,11 +9,10 @@ merged into Uusimaa in 2011, needed that). A municipality that was merged away k
 when it was merged (Statistics Finland's own assignment, not its successor's; these tables don't say which
 municipality it was merged into).
 
-Used for register units recorded with an old (merged) municipality code, which municipality_to_region.tsv (current
-municipalities only) doesn't have. Source: the Statistics Finland classification service
-(https://data.stat.fi/api/classifications/v2), the yearly municipality -> maakunta correspondence tables
-(kunta_1_<year>#maakunta_1_<year>) and the municipality classifications (kunta_1_<year>) for the names. Standard
-library only.
+The maakunta of every register unit's municipality, current or merged away (kanta.refs.orgs). Source: the Statistics
+Finland classification service (https://data.stat.fi/api/classifications/v2), the yearly municipality -> maakunta
+correspondence tables (kunta_1_<year>#maakunta_1_<year>) and the municipality classifications (kunta_1_<year>) for the
+names. Standard library only.
 """
 import csv, io, json, re, time, urllib.request
 
