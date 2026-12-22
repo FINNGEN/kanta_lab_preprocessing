@@ -8,6 +8,7 @@ import sys
 import pandas as pd
 
 from kanta import config
+from kanta.report import release_diff as release_diff_module
 
 
 def run_rows(changed: bool) -> pd.DataFrame:
@@ -58,24 +59,56 @@ def test_engine_outputs(tmp_path):
     assert page.count("data:image/png;base64,") == 2  # the figures are embedded
     assert all((tmp_path / "out" / f).exists() for f in ("omop_counts.png", "reference_limits.png"))
     assert "not mapped (0)" in page  # b-x's old concept
-    assert summary["verdict"]["status"] == "not checked"  # the WDL's call: no --expect, exit 0
+    assert summary["verdict"]["status"] == "no plan given"  # the WDL's call: no --expect, exit 0
 
 
 def test_verdict_against_the_plan(tmp_path):
-    """--expect: b-x's new mapping changes unit, omop, harmonised unit / value and factor, nothing else; a change
-    outside the plan exits 1. Both modes see the same fields."""
+    """--expect: b-x's new mapping changes unit, omop, harmonised unit / value and factor, c-hdl's limit of 0 its upper
+    limit, nothing else; a change outside the plan exits 1."""
     run_rows(False).to_parquet(tmp_path / "old.parquet", index=False)
     run_rows(True).to_parquet(tmp_path / "new.parquet", index=False)
-    planned = "unit,omop,harmonised_unit,harmonised_value,factor"
-    for mode in ("rows", "pairs"):
-        summary, _ = release_diff(tmp_path, tmp_path / "old.parquet", tmp_path / "new.parquet", "--mode", mode,
-                                  "--expect", planned, "--expect-tests", "b-x")
-        v = summary["verdict"]
-        assert v["status"] == "ok" and set(v["changed"]) == set(planned.split(",")), (mode, v)
-        assert all(c["tests"] == ["b-x"] for c in v["changed"].values())
-    summary, _ = release_diff(tmp_path, tmp_path / "old.parquet", tmp_path / "new.parquet", "--expect", "none",
-                              returncode=1)
-    assert summary["verdict"]["status"] == "unexpected"
+    old, new = tmp_path / "old.parquet", tmp_path / "new.parquet"
+    mapping = "unit,omop,harmonised_unit,harmonised_value,factor"
+    v = release_diff(tmp_path, old, new, "--expect", mapping + ",REFERENCE_RANGE_UPPER_VALUE",
+                     "--expect-tests", "b-x,c-hdl")[0]["verdict"]
+    limit = v["changed"].pop("REFERENCE_RANGE_UPPER_VALUE")
+    assert v["status"] == "ok" and limit == {"rows": 1, "n_tests": 1, "tests": ["c-hdl"]}
+    assert v["changed"] == {f: {"rows": 12, "n_tests": 1, "tests": ["b-x"]} for f in mapping.split(",")}
+    v = release_diff(tmp_path, old, new, "--expect", mapping, returncode=1)[0]["verdict"]
+    assert list(v["unexpected"]) == ["REFERENCE_RANGE_UPPER_VALUE"]
+    v = release_diff(tmp_path, old, new, "--expect-tests", "b-x", returncode=1)[0]["verdict"]
+    assert v["unexpected"] == {"REFERENCE_RANGE_UPPER_VALUE": {"tests": ["c-hdl"], "why": "tests not expected"}}
+
+
+def test_verdict_sees_every_output_column(tmp_path):
+    """A change in any one column of the engine's output is found, and named; so are a row and a column only one run
+    has, and values lost in part of a pair. A rounding difference in the harmonised value is no change."""
+    old = pd.DataFrame({c: ["1"] * 12 for c in config.OUTPUT_COLUMNS})
+    old["ROWID"], old["FINNGENID"] = range(12), [f"FG{i}" for i in range(12)]
+    new = old.copy()
+    for i, c in enumerate(c for c in config.OUTPUT_COLUMNS if c not in ("ROWID", "TEST_NAME_ABBREVIATION", "SEX")):
+        new.loc[i % 11, c] = "NA"
+    new = new.drop(columns="SEX").drop(index=11)
+    old.to_parquet(tmp_path / "old.parquet", index=False)
+    new.to_parquet(tmp_path / "new.parquet", index=False)
+    v = release_diff(tmp_path, tmp_path / "old.parquet", tmp_path / "new.parquet", "--expect", "none", returncode=1)[0]["verdict"]
+    rows = {f: c["rows"] for f, c in v["changed"].items()}
+    assert rows == {f: 11 if f == "SEX" else 1 for f in release_diff_module.FIELDS if f != "TEST_NAME_ABBREVIATION"}
+
+    same = old.assign(**{"harmonization_omop::MEASUREMENT_VALUE": "1.0000000001"})
+    same.to_parquet(tmp_path / "new.parquet", index=False)
+    v = release_diff(tmp_path, tmp_path / "old.parquet", tmp_path / "new.parquet", "--expect", "none")[0]["verdict"]
+    assert v["status"] == "ok" and not v["changed"]
+
+
+def test_too_many_rows_for_a_verdict(tmp_path):
+    """Above --rows-limit: the report without a verdict (the WDL's call), never an "ok" to a plan (exit 2)."""
+    run_rows(False).to_parquet(tmp_path / "old.parquet", index=False)
+    run_rows(True).to_parquet(tmp_path / "new.parquet", index=False)
+    args = tmp_path / "old.parquet", tmp_path / "new.parquet", "--rows-limit", "10"
+    summary, _ = release_diff(tmp_path, *args)
+    assert summary["verdict"]["status"] == "not checked" and summary["mapping"]["changed"] == 1
+    release_diff(tmp_path, *args, "--expect", "none", returncode=2)
 
 
 def test_release_input_leaves_mapping_out(tmp_path):
@@ -86,3 +119,4 @@ def test_release_input_leaves_mapping_out(tmp_path):
     summary, page = release_diff(tmp_path, tmp_path / "old_RELEASE.parquet", tmp_path / "new_RELEASE.parquet")
     assert "mapping" not in summary and "Left out" in page
     assert summary["omop"]["appeared"] == 1  # 3022096 is new; the concept counts still work on the release
+    assert summary["verdict"]["status"] == "not checked"

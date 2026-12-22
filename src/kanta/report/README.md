@@ -17,17 +17,18 @@ embedded; in the WDL's `report` task, against `engine.old_engine_parquet`, with 
    conversion factor, and which of them changed, with the rows they cover.
 4. **Reference limits**: rows by limit source and kind (low and high, low only, ...), the tests whose limit rows
    changed, high limits of 0 under a positive low one.
-5. **Verdict**: per field (unit, OMOP, harmonised unit and value, factor, QC, ...) the rows and tests that changed.
-   With `--expect` / `--expect-tests` (an engine change against its plan, `/engine-change`) every other change is
-   unexpected and the exit code is 1; the WDL runs without them.
+5. **Verdict**: row by row (joined on `ROWID`), every output column: per field the rows and tests that changed. For test
+   sets: a run above `--rows-limit` (5M rows) gets the aggregated sections only. With `--expect` / `--expect-tests` (an
+   engine change against its plan, `/engine-change`) every other change is unexpected: exit 1, or 2 when the runs can't
+   be checked row by row. The WDL runs without them.
 
 ```
 python -m kanta.report.release_diff --old <old>.parquet --new <new>.parquet [--old-errors F] [--new-errors F] [--out DIR] [--prefix NAME] [--test]
-                                 [--expect FIELDS|none] [--expect-tests TESTS] [--mode auto|rows|pairs]
+                                 [--expect FIELDS|none] [--expect-tests TESTS] [--rows-limit N]
 ```
 
 The errors files default to `<prefix>_errors.parquet` next to each run. Two `_RELEASE` files work too, without the
-mapping and limits sections (the release has no post-injection unit, conversion factor or limit source). The HTML
+mapping, limits and verdict sections (the release has no post-injection unit, conversion factor or limit source). The HTML
 is `<prefix>_release_diff.html` (default prefix: the `--new` file's name). Next to it: its figures as PNGs,
 `omop_counts.tsv`, `pairs.tsv` (the changed pairs) and `summary.json`. Counts per concept
 and test, some of few people: the report stays in the secure environment.

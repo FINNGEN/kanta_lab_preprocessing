@@ -19,7 +19,7 @@ Plan
   Tables:    <engine/data tables read or changed, or none>
   Kind:      <global truth (engine) | test-specific (secondary injection: harmonisation table, not here)>
   Expected:  fields that change: <rows, unit_post_inj, unit, omop, harmonised_unit, harmonised_value, factor, qc,
-             imputed_outcome | none>; tests: <names | any>; row count: <same | changes because ...>; _errors: <...>
+             imputed_outcome, any other output column by its name (QC_NOTES, extracted::IS_POS, ...) | none>; tests: <names | any>; row count: <same | changes because ...>; _errors: <...>
   Test:      <the unit test for the new behaviour and its file>
   Goldens:   <expected to stay the same | expected to change, and how>
 ```
@@ -58,7 +58,7 @@ python -m kanta.engine --input-file "$SET/synthetic.parquet" --output-prefix "$S
 python -m kanta.report.release_diff --old "$SET/engine_$SHA/synthetic.parquet" --new "$SET/engine_$SHA-new/synthetic.parquet" \
     --out "$SET/compare_$SHA" --expect <fields from the plan, or none> [--expect-tests <tests>]
 ```
-Fields and modes: `python -m kanta.report.release_diff --help`. Exit 0 and `verdict ...: ok` means only the planned fields (and tests) changed. Exit 1: read `verdict.unexpected` in
+Fields: `python -m kanta.report.release_diff --help`. Exit 0 and `verdict ...: ok` means only the planned fields (and tests) changed. Exit 2: the runs couldn't be checked. Exit 1: read `verdict.unexpected` in
 `summary.json` (the HTML next to it shows the changed pairs); fix the change or explain why the plan was wrong, and say which. For a big change (many tests,
 row counts, chunking, performance), repeat on the full set (`make_synthetic.py --sizing scaled`). Compare `_errors`
 row counts against the plan too.

@@ -51,9 +51,9 @@ alone with `python -m kanta.refs fetch org_codes`. `verify` fails when it differ
   and stop.
 - The engine on the small synthetic set before and after, with `kanta.report.release_diff --expect <fields>` (see
   `/engine-change` step 5): e.g. injection drives `unit_post_inj` and what follows from it; harmonisation drives
-  `omop`, `harmonised_unit`, `harmonised_value`, `factor`; sote and municipality_history drive only
-  `CODING_SYSTEM_MAP` and `CODING_SYSTEM_MAAKUNTA` (the verdict doesn't see them: compare their counts per value
-  between the two runs, as for any column it leaves out).
+  `omop`, `harmonised_unit`, `harmonised_value`, `factor` and the other `harmonization_omop::` columns, and through
+  them `unit`, `qc`, `QC_NOTES` and `imputed_outcome`; sote and municipality_history drive only `CODING_SYSTEM_MAP`
+  and `CODING_SYSTEM_MAAKUNTA`.
 
 ## 4. Sibling repositories
 The harmonisation table comes from kanta_lab_harmonisation_public and the injection results from kanta_lab_injection:

@@ -7,7 +7,7 @@ summaries.
 It is the second and third level of an engine change's validation
 ([src/kanta/engine/AGENTS.md](/src/kanta/engine/AGENTS.md)): the small set (`--sizing log`, ~400k rows) for every
 change, the full set (`--sizing scaled`) for big ones, compared before and after with
-`python -m kanta.report.release_diff --expect` (its verdict; `--help` for the fields and modes).
+`python -m kanta.report.release_diff --expect` (its verdict; `--help` for the fields).
 
 ## Main
 

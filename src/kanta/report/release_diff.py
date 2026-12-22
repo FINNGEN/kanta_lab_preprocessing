@@ -15,22 +15,19 @@ Sections:
   3. Mapping           per test x unit after primary injection, its most common mapping: OMOP concept, cleaned unit,
                        harmonised unit, conversion factor; and its rows, harmonised values, failed QC (why)
   4. Reference limits  rows by limit source, tests whose limit rows changed, high limits of 0 under a positive low one
-
-  5. Verdict           per field, the rows and tests that changed (summary.json "verdict"); with --expect /
-                       --expect-tests, every change outside the plan is listed as unexpected and the exit code is 1
+  5. Verdict           row by row (joined on ROWID), every output column: per field, the rows and tests that changed
+                       (summary.json "verdict"). Runs up to --rows-limit rows only: test sets, not a full run
 
 Writes to --out: <prefix>_release_diff.html (prefix: the --new file's name), its figures (*.png, only those with something to show), omop_counts.tsv, pairs.tsv (changed pairs) and summary.json.
 
 Verdict, for checking an engine change against its plan (the WDL runs without --expect, the skills with it):
   --expect unit,omop          only these fields may change (none: nothing may change, e.g. a refactor)
   --expect-tests B-HB,P-CRP   changes only in these tests (TEST_NAME_ABBREVIATION)
-Fields: rows (a pair's row count, or rows in one run only), unit_post_inj (unit after primary injection), unit
-(cleaned MEASUREMENT_UNIT), omop, harmonised_unit, harmonised_value, factor (conversion factor), qc (QC_PASS),
-imputed_outcome (rows mode only). Two modes (--mode, default auto: rows up to --rows-limit rows, else pairs):
-  rows   joins the two runs on ROWID: every row's old and new values (small inputs: synthetic sets, --test runs)
-  pairs  the Mapping section's pairs (group-bys only, memory-safe on a full run); a value change inside a pair is seen
-         only through its conversion factor and counts
-The verdict needs the engine main outputs (a _RELEASE parquet has no post-injection unit).
+Exit code 0: only the planned changes. 1: others too (listed as unexpected). 2: the runs can't be checked row by row (a
+_RELEASE input, or more than --rows-limit rows), so nothing is said about the plan.
+Fields: rows (rows in one run only) and every column of config.OUTPUT_COLUMNS, under its own name (e.g. QC_NOTES,
+extracted::IS_POS) or, for these, a short one: unit_post_inj (unit after primary injection), unit (cleaned
+MEASUREMENT_UNIT), omop, harmonised_unit, harmonised_value, factor (conversion factor), qc (QC_PASS), imputed_outcome.
 Every table has counts per concept or test, some of few people: the report stays in the secure environment.
 Memory: plain group-bys (people as key x person, then key), which spill to <out>/tmp; no count(distinct).
 """
@@ -39,6 +36,7 @@ import base64
 import html
 import json
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -49,6 +47,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
+from kanta import config  # noqa: E402
 from kanta.engine import reference_data  # noqa: E402
 from kanta.runs import add_duckdb_args, duckdb_connect, elapsed_log, input_column  # noqa: E402
 
@@ -90,9 +89,8 @@ def parse_args(argv=None):
     ap.add_argument("--test", action="store_true", help="Only the people whose FINNGENID hashes to 0 mod 30 (quick check)")
     ap.add_argument("--expect", help="Fields allowed to change, comma-separated, or none (see above); others: exit 1")
     ap.add_argument("--expect-tests", help="Tests allowed to change, comma-separated; changes in others: exit 1")
-    ap.add_argument("--mode", choices=["auto", "rows", "pairs"], default="auto", help="Verdict mode (default: auto)")
     ap.add_argument("--rows-limit", type=int, default=5_000_000,
-                    help="auto: pairs mode above this many rows (default: 5M)")
+                    help="No verdict above this many rows: the join needs memory (default: 5M)")
     args = ap.parse_args(argv)
     args.expect = None if args.expect is None else (
         [] if args.expect.strip().lower() == "none" else [f.strip() for f in args.expect.split(",") if f.strip()])
@@ -113,7 +111,7 @@ class Run:
 
     def __init__(self, con, path: Path, label: str, test: bool, errors: Path | None = None):
         self.path, self.label = path, label
-        names = {r[0] for r in con.sql(f"describe select * from read_parquet('{path}')").fetchall()}
+        names = self.names = {r[0] for r in con.sql(f"describe select * from read_parquet('{path}')").fetchall()}
         self.col = {}
         for k, engine_name in COLS.items():
             if found := input_column(names, engine_name):
@@ -122,7 +120,8 @@ class Run:
             raise SystemExit(f"{path}: no FINNGENID or test name column: not an engine output or release")
         sel = ", ".join(f"{self._expr(k)} {k}" for k in COLS)
         where = f" where hash(\"{self.col['f']}\") % 30 = 0" if test else ""
-        con.sql(f"create or replace view {label} as select {sel} from read_parquet('{path}'){where}")
+        self.source = f"read_parquet('{path}'){where}"  # the columns as written, for the verdict
+        con.sql(f"create or replace view {label} as select {sel} from {self.source}")
         stem = path.stem[: -len("_RELEASE")] if path.stem.endswith("_RELEASE") else path.stem
         self.errors = errors or path.with_name(f"{stem}_errors.parquet")
 
@@ -319,7 +318,7 @@ def mapping_section(con, old: Run, new: Run, out: Path, names: dict):
     body = (f"<p>{len(j):,} test x unit pairs; {len(ch):,} changed. Each pair is described by its most common mapping."
             "</p><h3>Changes by kind</h3>" + table(k, None) + "<h3>OMOP changes</h3>" + table(omop_kinds, None)
             + "<h3>Changed pairs (most rows first)</h3>" + table(ch[shown]))
-    return body, {"mapping": {"pairs": len(j), "changed": len(ch), "by_kind": kinds}}, j
+    return body, {"mapping": {"pairs": len(j), "changed": len(ch), "by_kind": kinds}}
 
 
 # --- 4. Reference limits -----------------------------------------------------------------------------------------------
@@ -357,83 +356,79 @@ def reference_section(con, old: Run, new: Run, out: Path):
 
 
 # --- 5. Verdict --------------------------------------------------------------------------------------------------------
-FIELDS = ["rows", "unit_post_inj", "unit", "omop", "harmonised_unit", "harmonised_value", "factor", "qc",
-          "imputed_outcome"]
+# field name in --expect -> engine output column: every column the engine writes, the common ones under a short name
+SHORT = {"cleaned-post-inj::MEASUREMENT_UNIT": "unit_post_inj", "MEASUREMENT_UNIT": "unit",
+         "harmonization_omop::OMOP_ID": "omop", "harmonization_omop::MEASUREMENT_UNIT": "harmonised_unit",
+         "harmonization_omop::MEASUREMENT_VALUE": "harmonised_value", "harmonization_omop::CONVERSION_FACTOR": "factor",
+         "QC_PASS": "qc", "imputed::TEST_OUTCOME": "imputed_outcome"}
+FIELD_COLS = {SHORT.get(c, c): c for c in config.OUTPUT_COLUMNS if c != COLS["row_id"]}
+FIELDS = ["rows", *FIELD_COLS]
+VERDICT_NEEDS = ["row_id", *NEEDS["mapping"]]  # what tells an engine main output from a _RELEASE
 
 
-def changed_rows(con, old: Run, new: Run) -> tuple[dict, int]:
-    """Rows mode: the two runs joined on ROWID; per field, the rows whose value differs, as SQL over table k."""
-    con.sql(f"""create or replace temp table k as select o.test,
-          o.post post_old, n.post post_new, o.unit unit_old, n.unit unit_new, o.omop omop_old, n.omop omop_new,
-          o.hu hu_old, n.hu hu_new, o.cf cf_old, n.cf cf_new, try_cast(o.hv as double) hv_old,
-          try_cast(n.hv as double) hv_new, o.qc qc_old, n.qc qc_new, o.imp imp_old, n.imp imp_new
-        from {old.label} o join {new.label} n using (row_id)""")
-    joined = con.sql("select count(*) from k").fetchone()[0]
-    hv = ("(hv_old is null) <> (hv_new is null) or abs(hv_old - hv_new) > "
-          "1e-6 * greatest(abs(hv_old), abs(hv_new), 1e-12)")
-    return {"unit_post_inj": "post_old is distinct from post_new", "unit": "unit_old is distinct from unit_new",
-            "omop": "omop_old is distinct from omop_new", "harmonised_unit": "hu_old is distinct from hu_new",
-            "harmonised_value": hv, "factor": "cf_old is distinct from cf_new",
-            "qc": "qc_old is distinct from qc_new", "imputed_outcome": "imp_old is distinct from imp_new"}, joined
+def not_checkable(con, old: Run, new: Run, rows_limit: int) -> str:
+    """Why these two runs can't be compared row by row; '' when they can."""
+    if missing := [COLS[k] for k in VERDICT_NEEDS if not (old.has([k]) and new.has([k]))]:
+        return f"it needs the engine main outputs of both runs; not in both: {', '.join(missing)}"
+    n = max(con.sql(f"select count(*) from {r.label}").fetchone()[0] for r in (old, new))
+    if n > rows_limit:
+        return f"{n:,} rows, more than --rows-limit {rows_limit:,}"
+    return ""
 
 
-def verdict_section(con, old: Run, new: Run, pairs_table: pd.DataFrame | None, args):
-    """Per field, the rows and tests that changed; with --expect / --expect-tests, the changes outside the plan."""
-    n_old, n_new = (con.sql(f"select count(*) from {r.label}").fetchone()[0] for r in (old, new))
-    mode = args.mode if args.mode != "auto" else ("pairs" if max(n_old, n_new) > args.rows_limit else "rows")
-    if pairs_table is None or (mode == "rows" and not (old.has(["row_id"]) and new.has(["row_id"]))):
-        if args.expect is not None or args.expect_tests is not None:
-            raise SystemExit("--expect needs the engine main outputs of both runs (with ROWID and the mapping columns)")
-        return "<p class=note>No verdict: pass the engine main outputs.</p>", {
-            "verdict": {"mode": None, "changed": {}, "unexpected": {}, "status": "not checked"}}
+def changed_fields(con, old: Run, new: Run) -> dict:
+    """field -> {rows, tests}: the two runs joined on ROWID, every output column compared as written ('' , 'NA' and
+    null are different; harmonised_value with a 1e-6 relative tolerance). A row in one run only counts under rows; a
+    column in one run only is a change of every row."""
+    both = "o.row_id is not null and n.row_id is not null"
+    cond, one_sided = {"rows": f"not ({both})"}, []
+    for field, col in FIELD_COLS.items():
+        if (col in old.names) != (col in new.names):
+            one_sided.append(field)
+        elif col in old.names:
+            differs = f'o."{col}" is distinct from n."{col}"'
+            if field == "harmonised_value":
+                a, b = (f'try_cast({x}."{col}" as double)' for x in "on")
+                differs += f" and not coalesce(abs({a} - {b}) <= 1e-6 * greatest(abs({a}), abs({b})), false)"
+            cond[field] = f"{both} and {differs}"
+    test = COLS["test"]
+    # aggregated as it is joined: the joined rows are never stored
+    t = con.sql(f"""select coalesce(o."{test}", n."{test}", 'NA') test,
+               {", ".join(f"count(*) filter (where {c}) c{i}" for i, c in enumerate(cond.values()))},
+               count(*) filter (where {both}) joined
+        from (select "{COLS['row_id']}" row_id, * from {old.source}) o
+        full join (select "{COLS['row_id']}" row_id, * from {new.source}) n on o.row_id = n.row_id
+        group by 1""").df()
     changes = {}
-    if mode == "rows":
-        cond, joined = changed_rows(con, old, new)
-        for field, where in cond.items():
-            t = con.sql(f"select coalesce(test, 'NA') test, count(*) n from k where {where} "
-                        "group by 1 order by 2 desc, 1").df()
-            if len(t):
-                changes[field] = {"rows": int(t.n.sum()), "tests": t.test.tolist()}
-        if n_old != joined or n_new != joined:  # rows in one run only: no test to name
-            changes["rows"] = {"rows": int(n_old - joined + n_new - joined), "tests": []}
-    else:
-        j = pairs_table
-        o, n = j["rows old"], j["rows new"]
-        both = (o > 0) & (n > 0)
-        h_o, h_n = j["harmonised old"] == 0, j["harmonised new"] == 0
-        cond = {"rows": o != n, "unit_post_inj": ~both,
-                "unit": both & (j["unit old"] != j["unit new"]),
-                "omop": both & (j["omop old"] != j["omop new"]),
-                "harmonised_unit": both & (j["harmonised unit old"] != j["harmonised unit new"]),
-                # gained or lost its harmonised values, or kept them with another factor
-                "harmonised_value": both & ~(h_o & h_n) & (h_o | h_n | (j["factor old"] != j["factor new"])),
-                "factor": both & (j["factor old"] != j["factor new"]),
-                "qc": j["failed QC old"] != j["failed QC new"]}
-        rows = np.maximum(o, n)
-        for field, m in cond.items():
-            if m.any():
-                t = pd.DataFrame({"test": j.loc[m, "test"], "n": rows[m]}).groupby("test")["n"].sum()
-                t = t.sort_values(ascending=False, kind="stable")
-                changes[field] = {"rows": int(t.sum()), "tests": t.index.tolist()}
+    for field, n in [*((f, t[f"c{i}"]) for i, f in enumerate(cond)), *((f, t["joined"]) for f in one_sided)]:
+        hit = pd.DataFrame({"test": t["test"], "n": n})[n > 0].sort_values(["n", "test"], ascending=[False, True])
+        if len(hit):
+            changes[field] = {"rows": int(hit["n"].sum()), "tests": hit["test"].tolist()}
+    return changes
+
+
+def verdict_section(con, old: Run, new: Run, args, why_not: str):
+    """Per field, the rows and tests that changed; with --expect / --expect-tests, the changes outside the plan.
+    why_not: not_checkable()'s answer; the section then only says so."""
+    if why_not:
+        return f"<p class=note>No row-by-row check: {html.escape(why_not)}.</p>", {
+            "verdict": {"changed": {}, "unexpected": {}, "status": "not checked", "why": why_not}}
+    changes = changed_fields(con, old, new)
     unexpected = {}
     for field, ch in changes.items():
         if args.expect is not None and field not in args.expect:
             unexpected[field] = {"rows": ch["rows"], "tests": ch["tests"][:50], "why": "field not expected"}
-        elif args.expect_tests is not None:
-            other = [x for x in ch["tests"] if x not in args.expect_tests]
-            if other or (field == "rows" and not ch["tests"]):
-                unexpected[field] = {"tests": other[:50],
-                                     "why": "tests not expected" if other else "rows in one run only"}
-    checked = args.expect is not None or args.expect_tests is not None
-    v = {"mode": mode, "rows_old": int(n_old), "rows_new": int(n_new),
-         "changed": {f: {"rows": c["rows"], "n_tests": len(c["tests"]), "tests": c["tests"][:50]}
+        elif args.expect_tests is not None and (other := [x for x in ch["tests"] if x not in args.expect_tests]):
+            unexpected[field] = {"tests": other[:50], "why": "tests not expected"}
+    planned = args.expect is not None or args.expect_tests is not None
+    v = {"changed": {f: {"rows": c["rows"], "n_tests": len(c["tests"]), "tests": c["tests"][:50]}
                      for f, c in changes.items()},
          "expect": args.expect, "expect_tests": args.expect_tests, "unexpected": unexpected,
-         "status": ("unexpected" if unexpected else "ok") if checked else "not checked"}
+         "status": ("unexpected" if unexpected else "ok") if planned else "no plan given"}
     k = pd.DataFrame([{"field": f, "rows": c["rows"], "tests": c["n_tests"],
                        "first tests": ", ".join(c["tests"][:5]), "unexpected": f in unexpected}
                       for f, c in v["changed"].items()])
-    body = (f"<p>{mode} mode; status: <b>{v['status']}</b>"
+    body = (f"<p>Row by row, every output column; status: <b>{v['status']}</b>"
             + (f" (expected fields: {', '.join(args.expect) or 'none'})" if args.expect is not None else "") + "</p>"
             + (table(k, None) if len(k) else "<p>No changes.</p>"))
     return body, {"verdict": v}
@@ -457,9 +452,13 @@ def main(argv=None):
     old = Run(con, args.old, "run_old", args.test, args.old_errors)
     new = Run(con, args.new, "run_new", args.test, args.new_errors)
     log(f"old {args.old}\nnew {args.new}")
+    why_not = not_checkable(con, old, new, args.rows_limit)
+    if why_not and (args.expect is not None or args.expect_tests is not None):  # before the slow sections
+        shutil.rmtree(tmp, ignore_errors=True)
+        print(f"NOT CHECKED against --expect: {why_not}", file=sys.stderr)
+        return 2
 
     sections, summary = [], {"old": str(args.old), "new": str(args.new), "test": args.test}
-    pairs_table = None
     body, s = overview(con, old, new)
     sections.append(("overview", "Overview", body)), summary.update(s), log("overview")
     body, s, names = omop_section(con, old, new, args.out)
@@ -471,13 +470,11 @@ def main(argv=None):
             body = (f"<p class=warn>Left out: {', '.join(COLS[k] for k in missing)} is not in both inputs "
                     "(a _RELEASE parquet doesn't have it): pass the engine main outputs.</p>")
         else:
-            body, s, *rest = fn()
+            body, s = fn()
             summary.update(s)
-            if key == "mapping":
-                pairs_table = rest[0]
         sections.append((key, title, body)), log(title)
 
-    body, s = verdict_section(con, old, new, pairs_table, args)
+    body, s = verdict_section(con, old, new, args, why_not)
     sections.append(("verdict", "Verdict", body)), summary.update(s), log("verdict")
 
     when = time.strftime("%Y-%m-%d %H:%M")
@@ -494,11 +491,10 @@ def main(argv=None):
     shutil.rmtree(tmp, ignore_errors=True)
     log(f"wrote {page}")
     v = summary["verdict"]
-    for field in FIELDS:
-        if field in v["changed"]:
-            mark = "  UNEXPECTED" if field in v["unexpected"] else ""
-            print(f"  {field}: {v['changed'][field]['rows']:,} rows, {v['changed'][field]['n_tests']:,} tests{mark}")
-    print(f"verdict ({v['mode']} mode): " + ("no changes; " if not v["changed"] else "") + v["status"])
+    for field, c in v["changed"].items():
+        print(f"  {field}: {c['rows']:,} rows, {c['n_tests']:,} tests{'  UNEXPECTED' if field in v['unexpected'] else ''}")
+    print("verdict: " + (f"not checked ({why_not})" if why_not else
+                         ("" if v["changed"] else "no changes; ") + v["status"]))
     return 1 if v["unexpected"] else 0
 
 
