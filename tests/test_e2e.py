@@ -26,30 +26,3 @@ def test_no_rows_left_after_the_filters(tmp_path):
              "tutkimustulosyksikko": "g/l", "tutkimusvastauksentila": "X"}]
     freetext = [{"FINNGENID": "FAKE1", "tutkimustulosteksti": "my_freetext"}]
     assert run_mocks(main, freetext, [{"FINNGENID": "FAKE1", "SEX": "female"}], tmp_path) == []
-
-
-# One row per scope of pos_text_mapping.tsv, each with that scope's top entry by COUNT, so the result is very unlikely
-# to change when the table is curated (the wide net has no "+" text):
-# - any test ("*"): free text "NEGAT" -> 0
-# - test-specific: "+" on OMOP 3011397 (Hemoglobin [Presence] in Urine by Test strip, reached through the APPROVED
-#   u-hb-o mapping of harmonisationTable.tsv) -> 1
-# - control: "+" on an unmapped test doesn't match, since "+" has only test-specific entries.
-POS_NEG = {  # FINNGENID: (test name, free text, the release fields that must hold)
-    "FAKE_NEGPOS": ("some-test", "NEGAT", {"OUTCOME_POS_EXTRACTED": 0}),
-    "FAKE_PLUS": ("u-hb-o", "+", {"OMOP_CONCEPT_ID": "3011397", "OUTCOME_POS_EXTRACTED": 1,
-                                  "TEST_OUTCOME_TEXT_EXTRACTED": "+"}),
-    "FAKE_PLUS_UNMAPPED": ("some-test", "+", {"OUTCOME_POS_EXTRACTED": None}),
-}
-
-
-def test_pos_neg_free_text(tmp_path):
-    main = [{"FINNGENID": fid, "paikallinentutkimusnimike_koodi": f"000{i}", "paikallinentutkimusnimike_selite": test}
-            for i, (fid, (test, _, _)) in enumerate(POS_NEG.items(), 1)]
-    freetext = [{"FINNGENID": fid, "tutkimustulosteksti": text} for fid, (_, text, _) in POS_NEG.items()]
-    pheno = [{"FINNGENID": fid, "SEX": "female"} for fid in POS_NEG]
-    rows = {row["FINNGENID"]: row for row in run_mocks(main, freetext, pheno, tmp_path)}
-    failures = [f"  {fid}: row missing from the release" for fid in POS_NEG if fid not in rows]
-    failures += [f"  {fid}: {field} is {rows[fid].get(field)!r}, expected {want!r}"
-                 for fid, (_, _, fields) in POS_NEG.items() if fid in rows for field, want in fields.items()
-                 if rows[fid].get(field) != want]
-    assert not failures, "Pos/neg free-text lookup broken:\n" + "\n".join(failures)

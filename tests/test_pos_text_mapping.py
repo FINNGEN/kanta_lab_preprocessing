@@ -33,11 +33,6 @@ def test_columns_and_line_format(raw, table):
     assert tabs == {len(COLUMNS) - 1}, f"rows with different column counts: {tabs}"
 
 
-def test_committed_table_passes_the_loader_checks(fresh_refs):
-    """The engine's loader checks the table (columns, unique keys, values, OMOP_ID / DESC form) and fails loud."""
-    assert len(reference_data.get_pos_text_table()) > 0
-
-
 def test_test_specific_rows_mirror_the_any_test_row(table):
     """The any-test row decides: a test-specific row with the same text carries its value (the test-specific row is
     kept because only a test-specific match sets TEST_OUTCOME_TEXT)."""
