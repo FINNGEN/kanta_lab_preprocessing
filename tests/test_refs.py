@@ -442,3 +442,18 @@ def test_upstream_a_failed_download_is_not_compared_never_same(monkeypatch):
     assert got == {"thl": "not compared"}
     assert any("could not download" in line and "Name or service not known" in line for line in out)
     assert out[-1] == "upstream: 1 not compared"
+
+
+def test_the_engine_stops_on_a_table_without_a_lock_row(monkeypatch):
+    """The committed lock covers every table the engine takes from outside; a lost row stops the run, not only verify."""
+    from pathlib import Path
+
+    from kanta import engine
+    from kanta.refs import lock as L
+    lock = L.read_lock()
+    pinned = {n for n, e in lock.items() if e["path"].startswith("engine/data/")}
+    assert set(engine.check_pinned_tables()) == pinned
+    for name in pinned:
+        monkeypatch.setattr(L, "read_lock", lambda *a, _n=name: {k: v for k, v in lock.items() if k != _n})
+        with pytest.raises(RuntimeError, match=Path(lock[name]["path"]).name):
+            engine.check_pinned_tables()

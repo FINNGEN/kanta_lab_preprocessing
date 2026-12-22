@@ -13,13 +13,32 @@ import pandas as pd
 import pyarrow.parquet as pq
 from tqdm import tqdm
 
-from kanta import log_utils, privacy
+from kanta import config, log_utils, privacy
 from kanta.engine import chunking, pipes, reference_data
 from kanta.engine.filters import EMPTY_SCHEMA, ErrorSink
 from kanta.refs import lock as refs_lock
 from kanta.runs import check_safe_write
 
 logger = logging.getLogger(__name__)
+
+# The tables of engine/data/ that are ours (learned or curated: git keeps their versions), so not in the refs lock. Any
+# other file there must have a lock row, or the run stops.
+OWN_TABLES = {config.AB_LIMITS_FILE, config.OMOP_QC_FILE, config.POS_TEXT_MAP_FILE, config.REF_TEXT_LIMITS_FILE}
+
+
+def check_pinned_tables() -> dict[str, dict[str, str]]:
+    """The engine's rows of the refs lock (files in engine/data/), after checking them. The external tables are
+    committed snapshots: no download during a run. A file that doesn't match the lock, or has no row in it, stops the
+    run (update it with `python -m kanta.refs fetch`); unit_mapping, edited here, is checked from its freeze date on."""
+    rows = {name: e for name, e in refs_lock.read_lock().items() if e["path"].startswith("engine/data/")}
+    known = OWN_TABLES | {refs_lock.file_of(e) for e in rows.values()}
+    if unpinned := [p.name for p in log_utils.table_files() if p not in known and not p.name.startswith(".")]:
+        raise RuntimeError(f"Not in the refs lock {config.REFS_LOCK_FILE.name}: {', '.join(unpinned)}. A table from "
+                           "outside needs its lock row (python -m kanta.refs verify; restore the lock with git); one "
+                           "of our own goes in OWN_TABLES (kanta.engine)")
+    refs_lock.verify(rows)
+    return rows
+
 
 def main(
     input_file: Path,
@@ -41,15 +60,7 @@ def main(
     reference_data.set_cache_dir(cache_dir)
 
     reference_data.set_input_file(input_file)
-    # The external tables are the committed snapshots, pinned in the refs lock: no download during a run. A file that
-    # doesn't match the lock stops the run (update it with `python -m kanta.refs fetch`).
-    # The engine's tables in the lock: every row whose file is in engine/data/ (the external ones, and unit_mapping,
-    # edited here and checked from its freeze date on).
-    lock = refs_lock.read_lock()
-    engine_refs = [name for name, e in lock.items() if e["path"].startswith("engine/data/")]
-    refs_lock.verify(engine_refs)
-    for name in engine_refs:
-        e = lock[name]
+    for name, e in check_pinned_tables().items():
         if e["source"] == refs_lock.INTERNAL_SOURCE:
             logger.info(f"Reference {name}: {e['path']}, edited in this repo, frozen from {e['frozen_from']}"
                         + (f", sha256 {e['sha256'][:12]}" if e["sha256"] else ""))
