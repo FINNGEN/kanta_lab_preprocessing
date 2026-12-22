@@ -72,7 +72,7 @@ pos_rate (an SP's % positive >= --pos-x off national in years with >= --min-cell
 SERVICE_PROVIDER is a pseudonym in R15: SPs are labelled by the organisation most of their rows' coding systems belong to
 (CODING_SYSTEM_MAP), plus the end of the pseudonym.
 
-Privacy (a hard condition): every published number covers >= --min-n (5) people, not just rows.
+Privacy (a hard condition): every published number covers >= 5 people (kanta.privacy.MIN_N, fixed), not just rows.
   - Each cached aggregate row carries a people sketch: the 5 smallest distinct person hashes of its rows. Sketches of
     months, years, periods or labs merge exactly for the ">= 5 people" test, so no gate goes back to the rows.
   - A lab-year is shown when its rows with a value cover >= 5 people; otherwise BELOW_THRESHOLD, and it is left out of
@@ -99,7 +99,6 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pandas as pd
-from kanta import privacy
 from kanta.privacy import (
     BELOW, MIN_N, SKETCH, _explode, cross_suppress, has_ids, merge_sketch, pset, pub, publish_tsv, share_cells, share_ok, sig_round, sketch_sql, suppress_group,
 )
@@ -1447,9 +1446,6 @@ def build_parser():
     p.add_argument("--outcome-rate", type=float, default=0.1, help="Outcome: share of rows disagreeing with own range")
     p.add_argument("--min-cell", type=int, default=100, help="Rows an SP x year (or SP range) needs to be judged")
     p.add_argument("--min-month", type=int, default=30, help="Rows an SP x month needs in the monthly series")
-    p.add_argument("--min-n", type=int, default=5, choices=range(1, SKETCH + 1), metavar=f"1..{SKETCH}",
-                   help="Every published number (count, share, statistic, limit, flag) covers at least this many "
-                        "people; below: BELOW_THRESHOLD or not shown")
     p.add_argument("--print-rows", type=int, default=15, help="Flags printed per OMOP in the terminal")
     p.add_argument("--extract-batch", type=int, default=40,
                    help="OMOPs extracted per pass over the input (more: fewer passes, more open files)")
@@ -1479,8 +1475,6 @@ def main():
     args = build_parser().parse_args()
     run = resolve_run_dir(args, {"out": "sp", "cache": "cache"})
     prof = start_profile(args)
-    global MIN_N
-    MIN_N = privacy.MIN_N = args.min_n  # this module's copy and the gating's (kanta.privacy reads its own)
     args.out.mkdir(parents=True, exist_ok=True)
     con = duckdb_connect(args.memory_limit, args.threads, spill_dir(args.cache, "sp_qc"))
     try:  # a timestamp with a time zone prints in Finnish time (a plain string is read as it is)

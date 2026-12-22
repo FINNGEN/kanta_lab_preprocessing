@@ -5,7 +5,7 @@ which merge exactly for the ">= MIN_N people" test (merge_sketch). Secondary sup
 cross_suppress), shares that can't be differenced (share_ok, share_cells), pooled bins (pool_adjacent, safe_bins), and
 the last check before a TSV is written (publish_tsv, small_counts). Below the threshold: BELOW.
 
-MIN_N is read at call time: a script's --min-n sets kanta.privacy.MIN_N (never lower than 5 for anything published).
+MIN_N (5) is fixed for everything published; only the privacy scan's --min-n can raise it, for a stricter scan.
 """
 import os
 import re
@@ -140,7 +140,7 @@ def suppress_group(cells, ok):
         ok[nxt] = False
 
 
-MIN_N = 5  # every published number covers >= MIN_N people; set from --min-n in main()
+MIN_N = 5  # every published number covers >= MIN_N people
 
 
 def safe_bins(d):

@@ -267,7 +267,7 @@ SOURCES = {
              "register, org_codes.tsv.gz and the lock"),
     "municipality_history": Source(
         "municipality_history", "every municipality code since 1990 -> maakunta (Statistics Finland)",
-        lambda e, o: municipality.history_tsv(), diff_municipality, municipality.API,
+        lambda e, o: municipality.history_tsv(_url(e, o)), diff_municipality, municipality.API,
         then="org_codes.tsv.gz was rebuilt from it: run pytest, then commit both files and the lock"),
     "unit_mapping": Source(
         "unit_mapping", "unit spelling -> clean unit, edited by hand (reviewed on a dry run: kanta.report.unit_review)",

@@ -10,7 +10,8 @@ when it was merged (Statistics Finland's own assignment, not its successor's; th
 municipality it was merged into).
 
 The maakunta of every register unit's municipality, current or merged away (kanta.refs.orgs). Source: the Statistics
-Finland classification service (API below; the old host data.stat.fi no longer resolves, seen 2026-12-18), the yearly
+Finland classification service (API below, the default; the old host data.stat.fi no longer resolves, seen 2026-12-18:
+a lock row that still names it needs `fetch municipality_history --url <API>` once), the yearly
 municipality -> maakunta correspondence tables (kunta_1_<year>#maakunta_1_<year>) and the municipality classifications
 (kunta_1_<year>) for the names. Standard library only.
 """
@@ -21,8 +22,8 @@ API = "https://api.stat.fi/classificationservice/open/api/classifications/v2"
 OLD_MAAKUNTA = {"20": "01"}  # Itä-Uusimaa, merged into Uusimaa on 1.1.2011
 
 
-def get(path):
-    req = urllib.request.Request(f"{API}/{path}", headers={"User-Agent": "kanta-lab-preprocessing/refs"})
+def get(api, path):
+    req = urllib.request.Request(f"{api.rstrip('/')}/{path}", headers={"User-Agent": "kanta-lab-preprocessing/refs"})
     with urllib.request.urlopen(req, timeout=300) as r:
         return json.loads(r.read().decode("utf-8"))
 
@@ -31,15 +32,15 @@ def code_of(local_id):
     return local_id.split("/")[1]
 
 
-def item_names(classification):
+def item_names(api, classification):
     """code -> Finnish name of a classification's items."""
-    items = get(f"classifications/{classification}/classificationItems?content=data&meta=max&lang=fi")
+    items = get(api, f"classifications/{classification}/classificationItems?content=data&meta=max&lang=fi")
     return {i["code"]: i["classificationItemNames"][0]["name"] for i in items}
 
 
-def history_tsv() -> bytes:
-    """The table, as the TSV bytes to store."""
-    tables = [t["localId"] for t in get("correspondenceTables?content=data&meta=max&lang=fi&pageSize=2000")]
+def history_tsv(api: str = API) -> bytes:
+    """The table, as the TSV bytes to store, from the classification service at api (the lock's source, recorded)."""
+    tables = [t["localId"] for t in get(api, "correspondenceTables?content=data&meta=max&lang=fi&pageSize=2000")]
     # one municipality -> maakunta table per municipality year, preferring the maakunta classification of the same year
     by_year = {}
     for t in sorted(tables):
@@ -52,18 +53,18 @@ def history_tsv() -> bytes:
 
     last = {}  # municipality code -> (year, maakunta code)
     for year, table in sorted(by_year.items()):
-        for x in get(f"correspondenceTables/{table.replace('#', '%23')}/maps?content=data&meta=max&lang=fi"):
+        for x in get(api, f"correspondenceTables/{table.replace('#', '%23')}/maps?content=data&meta=max&lang=fi"):
             last[code_of(x["sourceLocalId"])] = (year, code_of(x["targetLocalId"]))
         time.sleep(0.1)
 
     # municipality names in each code's last year; current maakunta names from the newest maakunta classification
     names = {}
     for year in sorted({y for y, _ in last.values()}):
-        year_names = item_names(f"kunta_1_{year}0101")
+        year_names = item_names(api, f"kunta_1_{year}0101")
         names.update({c: year_names[c] for c, (y, _) in last.items() if y == year and c in year_names})
         time.sleep(0.1)
     newest_maakunta = by_year[max(by_year)].split("#")[1]
-    maakunnat = item_names(newest_maakunta)
+    maakunnat = item_names(api, newest_maakunta)
 
     rows, unknown = [], set()
     for code, (year, mk) in sorted(last.items()):

@@ -26,13 +26,6 @@ def latest_engine_output(engine_dir: Path | None = None, suffix: str = "") -> Pa
     return max(runs)[2] if runs else None
 
 
-def run_file(engine_output: Path, name: str) -> Path | None:
-    """A file the pipeline wrote for this engine run: next to its parquet, or in the run folder's lookups/ (where
-    scripts/release/copy_outputs.py puts the WDL's lookup tables); None if neither has it."""
-    d = Path(engine_output).resolve().parent
-    return next((f for f in (d / name, d / "lookups" / name) if f.is_file()), None)
-
-
 def input_column(names, engine_col: str) -> str | None:
     """The column of an engine output or release file (whose column names are `names`) holding engine_col: engine_col
     itself, else its release name (config.OUTPUT_COLUMNS), else None."""

@@ -61,12 +61,12 @@ Usage
 --input defaults to the most recent engine run in $KANTA_DATA_ROOT/engine (latest date in the folder name;
 KANTA_DATA_ROOT: see kanta.config).
 """
-import argparse, itertools, json, os, re
+import argparse, json, os
 from pathlib import Path
-from kanta import config, log_utils
+from kanta import config
 from kanta.refs import lock as refs_lock
 from kanta.report import summaries_check
-from kanta.runs import RAM_GB, add_duckdb_args, duckdb_connect, elapsed_log, input_column, latest_engine_output, run_file
+from kanta.runs import RAM_GB, add_duckdb_args, duckdb_connect, elapsed_log, input_column, latest_engine_output
 
 # short name -> engine output column (a release file's spelling: kanta.runs.input_column)
 COLUMNS = {
@@ -360,47 +360,11 @@ def yaml_value(v):
         return json.dumps(str(v), ensure_ascii=False)
 
 
-def injection_in_run(sha):
-    """True / False: the engine run's log (<run>.log next to the input) names the same injection results (by the sha256
-    prefix it logs); None when there is no log to check (e.g. in the WDL, where only the parquet is localized)."""
-    log_file = run_file(args.input, f"{args.input.stem}.log")
-    if log_file is None:
-        return None
-    with open(log_file, errors='replace') as fh:
-        for line in fh:
-            m = re.search(r"Reference injection: pinned snapshot .*?sha256 ([0-9a-f]+)", line)
-            if m:
-                return bool(sha) and sha.startswith(m.group(1))
-    return None
-
-
-def table_in_run(path):
-    """True / False: the engine run's log (its META table lines, kanta.log_utils) lists this engine/data table with the
-    same sha256; None when there is no log, or it doesn't list the table."""
-    log_file = run_file(args.input, f"{args.input.stem}.log")
-    if log_file is None:
-        return None
-    name = Path(path).relative_to(Path(config.__file__).parent).as_posix()
-    with open(log_file, errors='replace') as fh:
-        head = ''.join(itertools.islice(fh, 1000))   # the META lines are at the top
-    for key, value in log_utils.parse_header(head):
-        table, _, sha = value.partition(' sha256 ')
-        if key == 'table' and table == name:
-            return sha.strip() == refs_lock.sha256(path)
-    return None
-
-
+# The summaries are frozen for the OMOP mapping, so they need not match a later engine run's tables: the yaml records
+# which pos/neg table and injection results these were built with.
 pn_sha = refs_lock.sha256(config.POS_TEXT_MAP_FILE)
-pn_match = table_in_run(config.POS_TEXT_MAP_FILE)
-if pn_match is False:
-    print(f"WARNING: {config.POS_TEXT_MAP_FILE.name} (sha256 {pn_sha[:12]}) is not the one the engine run read: "
-          f"summaryPosNeg's pos/neg texts may differ from the run's")
 inj = refs_lock.read_lock().get('injection', {})
 inj_settings = refs_lock.parse_settings(inj.get('settings', ''))
-inj_match = injection_in_run(inj.get('sha256', ''))
-if inj_match is False:
-    print(f"WARNING: the refs lock's injection results (sha256 {inj.get('sha256', '')[:12]}) are not the ones the engine "
-          f"run logged: the injection settings in upstreamSettings{sfx}.yaml may not be this run's")
 m = args.min_subjects
 lines = [
     "# Written by kanta.report.summaries (kanta_lab_preprocessing): the settings behind the summary tables of this folder.",
@@ -416,8 +380,6 @@ lines = [
     "from summaryTest (summaryReference: each side on its own)",
     "pos_neg_table:  # summaryPosNeg: the reviewed pos/neg texts it read (engine/data/pos_text_mapping.tsv)",
     f"  sha256: {yaml_value(pn_sha)}",
-    f"  matches_engine_run_log: {yaml_value(pn_match)}  # null: no engine log next to the input, or it lists no tables "
-    "(runs before the engine logged them, 2026-12-17)",
     *(f"  {k}: {n}" for k, n in pn_counts.items()),
     f"n_records_unit_injection_threshold: {yaml_value(inj_settings.get('min_count'))}  # unit injection: no-unit records "
     "a TEST_NAME needs to enter it (kanta_lab_injection --min-count)",
@@ -426,14 +388,13 @@ lines = [
     f"  commit: {yaml_value(inj.get('commit'))}",
     f"  results_sha256: {yaml_value(inj.get('sha256'))}",
     f"  fetched: {yaml_value(inj.get('fetched'))}",
-    f"  matches_engine_run_log: {yaml_value(inj_match)}  # null: no engine log next to the input to check against",
     "  settings:" + ("" if inj_settings else " {}"),
     *(f"    {k}: {yaml_value(v)}" for k, v in inj_settings.items()),
 ]
 settings_file = args.out / f"upstreamSettings{sfx}.yaml"
 settings_file.write_text("\n".join(lines) + "\n")
 print(f"  {settings_file.name:30s} injection commit {inj.get('commit', '')[:12] or '-'}, "
-      f"min_count {inj_settings.get('min_count', '-')}, matches the run's log: {inj_match}")
+      f"min_count {inj_settings.get('min_count', '-')}")
 
 # --- Privacy check, independent of the masking above (kanta.report.summaries_check): fail rather than leave tables
 # that break the rules
