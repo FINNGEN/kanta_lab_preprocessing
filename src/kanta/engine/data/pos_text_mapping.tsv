@@ -554,7 +554,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 3014051	3+*	1	1	Protein [Presence] in Urine by Test strip	127	90	NA
 3035350	++++	1	1	Ketones [Presence] in Urine by Test strip	127	116	NA
 *	Virtsanäytetyyppi: PLV:aamu/&gt;4hBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	*	126	106	NA
-3045683	02+.05+	0	1	HLA typing for celiac disease panel - Blood or Tissue	126	125	NA
+3045683	02+.05+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	126	125	HLA genotype
 *	Ottotapa: KS^KeskisuihkuRakkoaika: 2Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	124	115	NA
 3009261	Provresultat: 1+	1	1	Glucose [Presence] in Urine by Test strip	124	97	NA
 3011397	++++	1	1	Hemoglobin [Presence] in Urine by Test strip	124	112	NA
@@ -605,7 +605,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 *	Tehty LÖYDÖS: (Värjäys) Negatiivinen	0	1	*	105	80	NA
 *	posit**	1	1	*	105	82	NA
 3007853	tehty; Staphylococcus aureus +++	1	1	Bacteria identified in Skin by Aerobe culture	105	94	NA
-3045683	02+,05+	0	1	HLA typing for celiac disease panel - Blood or Tissue	105	102	NA
+3045683	02+,05+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	105	102	HLA genotype
 *	Tutkimuksen tulos: Negat. indeksi	0	1	*	104	103	NA
 3011397	+/-INTACT	NA	1	Hemoglobin [Presence] in Urine by Test strip	104	80	NA
 *	POSIT kopiota/ml	1	1	*	103	22	NA
@@ -620,30 +620,30 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 *	<10 ug/g Negatiivinen eli normaalitulos. Ulosteessa ei NNNNN.	0	1	*	100	41	NA
 *	U-Stixit kaikki Negat.	0	1	*	100	79	NA
 *	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.Näytteenoton syy: kirvely/tihent.tarveNäytteen ottotapa: keskivirtsa	0	1	*	97	85	NA
-*	Nukleiinihaponosoitukset negatiiviset.F -GiarNhO: NEGF -CrypNhO: NEGF -EhisNhO: NEGF -DienNhO: NEG	NA	0	*	97	90	!! WARNING: NEW ENTRY !!
+*	Nukleiinihaponosoitukset negatiiviset.F -GiarNhO: NEGF -CrypNhO: NEGF -EhisNhO: NEGF -DienNhO: NEG	NA	0	*	97	90	NA
 *	Provresultat: negat Lomake	0	1	*	97	36	NA
 *	Tutkimuksen tulos: negat Lomake	0	1	*	97	44	NA
 *	Tutkimuksen tulos: NEGAT.	0	1	*	96	35	NA
 *	Tutkimuksen tulos: positiivinen	1	1	*	96	95	NA
 *	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV: alle 4 hMIKSI NÄYTE ON OTETTU?: kontrolli	NA	0	*	95	91	NA
-*	NEG index	NA	0	*	95	95	!! WARNING: NEW ENTRY !!
+*	NEG index	NA	0	*	95	95	NA
 40763086	h+	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	95	74	NA
-*	<0.3 Miehet ja ei-raskaana olevat naiset      alle 5 IU/lPostmenopausaaliset naiset               alle 14 IU/l	NA	0	*	94	72	!! WARNING: NEW ENTRY !!
+*	<0.3 Miehet ja ei-raskaana olevat naiset      alle 5 IU/lPostmenopausaaliset naiset               alle 14 IU/l	NA	0	*	94	72	NA
 3009261	++++*	1	1	Glucose [Presence] in Urine by Test strip	94	60	NA
 3035350	Resultat: 1+ l	1	1	Ketones [Presence] in Urine by Test strip	94	78	NA
-*	Virtsanäytetyyppi: PLV: alle 4 hBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	NA	0	*	93	89	!! WARNING: NEW ENTRY !!
-*	LÖYDÖS: (Värjäys) Negatiivinen	NA	0	*	92	76	!! WARNING: NEW ENTRY !!
+*	Virtsanäytetyyppi: PLV: alle 4 hBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	NA	0	*	93	89	NA
+*	LÖYDÖS: (Värjäys) Negatiivinen	NA	0	*	92	76	NA
 *	Tutkimuksen tulos: neg Lomake	0	1	*	92	43	NA
 *	Tutkimuksen tulos: Lopullinen vastaus1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	*	90	69	NA
 3009261	Provresultat: 2+	1	1	Glucose [Presence] in Urine by Test strip	90	71	NA
 3045424	1+*	1	1	Erythrocytes [Presence] in Urine	89	72	NA
 36304419	Resultat: +	1	1	Bacteria [Presence] in Urine	89	55	NA
-*	POS Lausunto	NA	0	*	88	59	!! WARNING: NEW ENTRY !!
+*	POS Lausunto	NA	0	*	88	59	NA
 3014051	1+ *	1	1	Protein [Presence] in Urine by Test strip	88	86	NA
 3027456	++	1	1	Digoxin [Moles/volume] in Serum or Plasma	88	57	NA
 3041096	++*	1	1	Erythrocytes [Presence] in Urine by Automated	88	76	NA
 *	NEGAT EIU	0	1	*	87	71	NA
-*	POSIT kopio/ml	NA	0	*	87	24	!! WARNING: NEW ENTRY !!
+*	POSIT kopio/ml	NA	0	*	87	24	NA
 *	Vastaus: negat Lomake	0	1	*	87	31	NA
 3029937	Provresultat: 1+	1	1	Albumin [Presence] in Urine by Test strip	87	72	NA
 3041096	+/-INTACT	NA	0	Erythrocytes [Presence] in Urine by Automated	87	51	NA
@@ -651,22 +651,22 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 *	<2 S-hCG viitearvot:fert.ikäiset alle 5 IU/lraskaus/raskauden jälkitila yli 25 IU/lpostmenopaussi alle 14 IU/lS-hCG viitearvot:fert.ikäiset alle 5 IU/lraskaus/raskauden jälkitila yli 25 IU/lpostmenopaussi alle 14 IU/l	NA	0	*	85	73	false "positive" (pun intended) from Post string
 *	Tutkimuksen tulos: NEGAT bakt/ml	0	1	*	85	54	NA
 3011397	Provresultat: 2+	1	1	Hemoglobin [Presence] in Urine by Test strip	85	63	NA
-*	Negatiivinen.	NA	0	*	84	75	!! WARNING: NEW ENTRY !!
+*	Negatiivinen.	NA	0	*	84	75	NA
 *	Tehty NegatiivinenAkkreditoitu tutkimus.	0	1	*	84	84	NA
-*	Viljely Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:  Oireet:  Muuta huomioitavaa:Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	NA	0	*	84	82	!! WARNING: NEW ENTRY !!
+*	Viljely Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:  Oireet:  Muuta huomioitavaa:Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	NA	0	*	84	82	NA
 3014051	Tutkimuksen tulos: 1+	NA	0	Protein [Presence] in Urine by Test strip	84	67	NA
 3041096	+h	1	1	Erythrocytes [Presence] in Urine by Automated	84	62	NA
-3045683	02-.0302+	NA	0	HLA typing for celiac disease panel - Blood or Tissue	84	82	NA
+3045683	02-.0302+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	84	82	HLA genotype
 4211845	+	1	1	Urine protein measurement	84	75	NA
-*	Posit HPV 16 - NegatHPV 18/45 - NegatPotilaalla on yhden tai useamman papilloomaviruksen aiheuttama infektio. Näytteessä ei havaita genotyyppejä 16, 18 tai 45, joten virus tai virukset ovat genotyypiltään 31, 33, 35, 39, 51, 52, 56, 58, 59, 66 tai 68.	NA	0	*	83	82	!! WARNING: NEW ENTRY !!
+*	Posit HPV 16 - NegatHPV 18/45 - NegatPotilaalla on yhden tai useamman papilloomaviruksen aiheuttama infektio. Näytteessä ei havaita genotyyppejä 16, 18 tai 45, joten virus tai virukset ovat genotyypiltään 31, 33, 35, 39, 51, 52, 56, 58, 59, 66 tai 68.	NA	0	*	83	82	NA
 *	Resultat: negativ Lomake	0	1	*	83	60	NA
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta: ei1. LÖYDÖS: Negatiivinen	NA	0	*	83	83	!! WARNING: NEW ENTRY !!
+*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta: ei1. LÖYDÖS: Negatiivinen	NA	0	*	83	83	NA
 3005570	3+	1	1	Glucose [Moles/volume] in Urine	83	59	NA
 3009261	Tutkimuksen tulos: 3+	1	1	Glucose [Presence] in Urine by Test strip	83	61	NA
 3014051	+*	1	1	Protein [Presence] in Urine by Test strip	83	69	NA
 3045414	Tutkimuksen tulos: +	1	1	Leukocytes [Presence] in Urine	83	73	NA
-*	<3 Viitearvot S -hCG:Fertiili-ikäiset alle  5 IU/lPostmenopaussi alle 14 IU/lRaskaus tai raskauden jälkitila yli  25 IU/l	NA	0	*	82	51	!! WARNING: NEW ENTRY !!
-*	NEGAT Lopullinen vastaus Näytteen NNNNN5:PUUTTUU	NA	0	*	82	79	!! WARNING: NEW ENTRY !!
+*	<3 Viitearvot S -hCG:Fertiili-ikäiset alle  5 IU/lPostmenopaussi alle 14 IU/lRaskaus tai raskauden jälkitila yli  25 IU/l	NA	0	*	82	51	NA
+*	NEGAT Lopullinen vastaus Näytteen NNNNN5:PUUTTUU	NA	0	*	82	79	NA
 *	NEGATNäytteen laatu:NENÄNIELU	0	1	*	82	78	NA
 *	Tutkimuksen tulos: NEGAT U/ml	0	1	*	82	74	NA
 3029937	Tutkimuksen tulos: 1+	1	1	Albumin [Presence] in Urine by Test strip	82	69	NA
@@ -682,7 +682,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 3041096	+-	NA	0	Erythrocytes [Presence] in Urine by Automated	79	53	NA
 *	Resultat: O Rh(D)pos	NA	0	*	78	18	Blood type
 *	ULTRAMAXTUTKIMUS VASTAANOTOLLA  Negatiivinen.	0	1	*	78	68	NA
-*	VILJELY:: NEGATIIVINEN; .:	NA	0	*	78	47	!! WARNING: NEW ENTRY !!
+*	VILJELY:: NEGATIIVINEN; .:	NA	0	*	78	47	NA
 40763086	Vastaus: 1+	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	78	49	NA
 *	PAKETTI| NEGAT	0	1	*	77	70	NA
 *	Tutkimuksen tulos: Ei tehty, koska S-ENA negat. U ml	NA	0	*	77	63	False negative
@@ -691,105 +691,105 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 3037467	+++	1	1	Urinalysis macro (dipstick) panel - Urine	77	57	NA
 *	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLVMIKSI NÄYTE ON OTETTU?: inf?	0	1	*	76	76	NA
 *	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinennäytteenlaatu Eriteanatomia Nieluottotapa Pumpulitikku	0	1	*	76	68	NA
-*	Tehty 1. LÖYDÖS: Sekaflooraa Määrä: E3-4Grampositiivista kokkisekakasvua.	NA	0	*	76	74	!! WARNING: NEW ENTRY !!
+*	Tehty 1. LÖYDÖS: Sekaflooraa Määrä: E3-4Grampositiivista kokkisekakasvua.	NA	0	*	76	74	NA
 *	Tehty----- LOPULLINEN VASTAUS -----1. LÖYDÖS: (Viljely) NEGATIIVINENPyyntötarrat puuttuivat.----- LOPULLINEN VASTAUS -----	0	1	*	76	68	NA
 3003191	+(pos)	1	1	Choriogonadotropin [Presence] in Serum or Plasma	76	76	NA
-*	Heikko pos	NA	0	*	75	58	!! WARNING: NEW ENTRY !!
-*	tehty S -MypnAb: IgG-luokan vasta-aineet negatiiviset,matala (eidiagnostinen) IgM-titteri. Tuoretta infektiotaepäiltäessä suositellaan bakteerin osoittamistanenänielunäytteestä nukleiinihappomonistusmenetelmällä (NhO) ja/tai IgG-serokonversion tutkimistakontrollinäyttellä 2 viikon kuluttua.	NA	0	*	75	75	!! WARNING: NEW ENTRY !!
+*	Heikko pos	NA	0	*	75	58	NA
+*	tehty S -MypnAb: IgG-luokan vasta-aineet negatiiviset,matala (eidiagnostinen) IgM-titteri. Tuoretta infektiotaepäiltäessä suositellaan bakteerin osoittamistanenänielunäytteestä nukleiinihappomonistusmenetelmällä (NhO) ja/tai IgG-serokonversion tutkimistakontrollinäyttellä 2 viikon kuluttua.	NA	0	*	75	75	NA
 *	<25 (neg)	0	1	*	74	62	NA
 3029937	h+	NA	0	Albumin [Presence] in Urine by Test strip	74	65	NA
 *	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4h	0	1	*	73	70	NA
 *	Näytteestä ei ole osoitettavissa Cl. difficile -bakteerinB-toksiinigeeniä.Nukleiinihaponosoitukset negatiiviset.	0	1	*	73	68	NA
-*	Ottotapa: KeskisuihkuRakkoaika: 5Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	73	70	!! WARNING: NEW ENTRY !!
+*	Ottotapa: KeskisuihkuRakkoaika: 5Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	73	70	NA
 *	POSIT Potilaalla on yhden tai useammanpapilloomaviruksen aiheuttama infektio.Näytteessä ei havaita genotyyppejä 16, 18 tai 45,joten virus tai virukset ovat genotyypiltään 31,33, 35, 39, 51, 52, 56, 58, 59, 66 tai 68.	1	1	*	73	69	NA
 *	Provresultat: negativ	0	1	*	73	43	NA
 *	negat.-	0	1	*	73	70	NA
 3029937	Tutkimuksen tulos: +/-	NA	0	Albumin [Presence] in Urine by Test strip	73	70	NA
 3035350	Tutkimuksen tulos: +	1	1	Ketones [Presence] in Urine by Test strip	73	72	NA
-*	Negat. Kliiniset tiedot: 1155 U-Baktvi on virtsan bakteeriviljely koneellisella partikkeliseulonnalla.Kliiniset tiedot: Lisätiedot:_Kliiniset tiedot: Antibioottihoito/estolääkitys viimeisen 7 vrk:n aikana:_Kliiniset tiedot: Onko kontrollikäynti?:_Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	NA	0	*	72	71	!! WARNING: NEW ENTRY !!
+*	Negat. Kliiniset tiedot: 1155 U-Baktvi on virtsan bakteeriviljely koneellisella partikkeliseulonnalla.Kliiniset tiedot: Lisätiedot:_Kliiniset tiedot: Antibioottihoito/estolääkitys viimeisen 7 vrk:n aikana:_Kliiniset tiedot: Onko kontrollikäynti?:_Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	NA	0	*	72	71	NA
 *	Y1000.00S-HBsAb positiivinen.Tulos voi liittyä aikaisemmin sairastettuuninfektioon tai potilas on rokotettu.	1	1	*	72	68	NA
 3014051	Resultat: 1+ Lomake	1	1	Protein [Presence] in Urine by Test strip	72	63	NA
 36304419	Resultat: 3+	1	1	Bacteria [Presence] in Urine	72	43	NA
 42868544	+/-	NA	0	Hantavirus puumala IgM Ab [Presence] in Serum or Plasma by Immunofluorescence	72	61	NA
 *	Tutkimuksen tulos: +(pos)	1	1	*	71	45	NA
-*	Tutkimuksen tulos: Ei tehty,koska S-ENA negat. U ml	NA	0	*	71	69	!! WARNING: NEW ENTRY !!
+*	Tutkimuksen tulos: Ei tehty,koska S-ENA negat. U ml	NA	0	*	71	69	NA
 3027456	(+)	1	1	Digoxin [Moles/volume] in Serum or Plasma	71	67	NA
-*	Tutkimuksen tulos: pos NNNNN	NA	0	*	70	39	!! WARNING: NEW ENTRY !!
+*	Tutkimuksen tulos: pos NNNNN	NA	0	*	70	39	NA
 *	Vastaus: NEG	0	1	*	70	62	NA
 36032419	+(pos)	1	1	SARS-CoV-2 (COVID-19) Ag [Presence] in Upper respiratory specimen by Immunoassay	70	68	NA
 40763086	Provresultat: 4+	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	70	44	NA
-*	<25(neg)	NA	0	*	69	54	!! WARNING: NEW ENTRY !!
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.Näytteenoton syy: kirvely,tihent.tarveNäytteen ottotapa: keskivirtsa	NA	0	*	69	62	!! WARNING: NEW ENTRY !!
-*	Näytteenoton syy: VTI epäilyOttotapa: keskisuihkuRakkoaika: &gt; 4 hNEGAT	NA	0	*	69	69	!! WARNING: NEW ENTRY !!
+*	<25(neg)	NA	0	*	69	54	NA
+*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.Näytteenoton syy: kirvely,tihent.tarveNäytteen ottotapa: keskivirtsa	NA	0	*	69	62	NA
+*	Näytteenoton syy: VTI epäilyOttotapa: keskisuihkuRakkoaika: &gt; 4 hNEGAT	NA	0	*	69	69	NA
 3014051	Vastaus: 1+	1	1	Protein [Presence] in Urine by Test strip	69	38	NA
 3037467	++	1	1	Urinalysis macro (dipstick) panel - Urine	69	52	NA
-*	Tutkimuksen tulos: NEGATPotilas ei ole sairastanut hepatiitti B-virus-infektiota(NNNNN NNNNN)	NA	0	*	68	66	!! WARNING: NEW ENTRY !!
+*	Tutkimuksen tulos: NEGATPotilas ei ole sairastanut hepatiitti B-virus-infektiota(NNNNN NNNNN)	NA	0	*	68	66	NA
 3024135	Tehty STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / +++Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	68	67	NA
-*	E-ABORh: B Rh(D) pos P-VRAb-O: Negat	NA	0	*	67	64	!! WARNING: NEW ENTRY !!
-*	Näytteenottotapa: AlusastiaBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	67	63	!! WARNING: NEW ENTRY !!
-*	U-Prot: negU-Gluk: neg	NA	0	*	67	66	!! WARNING: NEW ENTRY !!
+*	E-ABORh: B Rh(D) pos P-VRAb-O: Negat	NA	0	*	67	64	NA
+*	Näytteenottotapa: AlusastiaBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	67	63	NA
+*	U-Prot: negU-Gluk: neg	NA	0	*	67	66	NA
 3011397	4+	1	1	Hemoglobin [Presence] in Urine by Test strip	67	59	NA
 3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	67	67	NA
-*	Positiv	NA	0	*	66	63	!! WARNING: NEW ENTRY !!
-*	Tutkimuksen tulos: NEGATNäytelaatu:NenänielueriteMistä otettu: nn	NA	0	*	66	64	!! WARNING: NEW ENTRY !!
+*	Positiv	NA	0	*	66	63	NA
+*	Tutkimuksen tulos: NEGATNäytelaatu:NenänielueriteMistä otettu: nn	NA	0	*	66	64	NA
 3000764	+,ei varm.	NA	0	Benzodiazepines [Presence] in Urine	66	38	NA
-3035350	h+	NA	0	Ketones [Presence] in Urine by Test strip	66	59	!! WARNING: NEW ENTRY !!
+3035350	h+	NA	0	Ketones [Presence] in Urine by Test strip	66	59	NA
 4211845	3+	1	1	Urine protein measurement	66	45	NA
-*	Fl-Vi neg	NA	0	*	65	61	!! WARNING: NEW ENTRY !!
-*	Ottotapa: KS^KeskisuihkuRakkoaika: 5Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	65	63	!! WARNING: NEW ENTRY !!
-*	Viljely Kliiniset tiedot: Infektion työdiagnoosi:Kliiniset tiedot: Näytteenottoaika:Kliiniset tiedot: Virtsa rakossa yli 4 tuntia:Kliiniset tiedot: Antimikrobilääkitys:Kliiniset tiedot: Lisätietoja:Kliiniset tiedot: Virtsanäytetyyppi:Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	NA	0	*	65	60	!! WARNING: NEW ENTRY !!
+*	Fl-Vi neg	NA	0	*	65	61	NA
+*	Ottotapa: KS^KeskisuihkuRakkoaika: 5Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	65	63	NA
+*	Viljely Kliiniset tiedot: Infektion työdiagnoosi:Kliiniset tiedot: Näytteenottoaika:Kliiniset tiedot: Virtsa rakossa yli 4 tuntia:Kliiniset tiedot: Antimikrobilääkitys:Kliiniset tiedot: Lisätietoja:Kliiniset tiedot: Virtsanäytetyyppi:Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	NA	0	*	65	60	NA
 3009261	Tutkimuksen tulos: +++	1	1	Glucose [Presence] in Urine by Test strip	65	49	NA
 3024135	mahd A++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	65	64	NA
-*	A+(pos)	NA	0	*	64	63	!! WARNING: NEW ENTRY !!
-*	MIKSI NÄYTE ON OTETTU?: kurkkukipuNEGATIIVINEN	NA	0	*	64	60	!! WARNING: NEW ENTRY !!
-*	Vastaus: Neg	NA	0	*	64	14	!! WARNING: NEW ENTRY !!
+*	A+(pos)	NA	0	*	64	63	NA
+*	MIKSI NÄYTE ON OTETTU?: kurkkukipuNEGATIIVINEN	NA	0	*	64	60	NA
+*	Vastaus: Neg	NA	0	*	64	14	NA
 3003694	A+(pos)	NA	0	ABO and Rh group [Type] in Blood	64	63	NA
 3044938	+(pos)*	1	1	Influenza virus A RNA [Presence] in Specimen by NAA with probe detection	64	63	NA
-*	Raskausviikko: 36NEGAT	NA	0	*	63	63	!! WARNING: NEW ENTRY !!
+*	Raskausviikko: 36NEGAT	NA	0	*	63	63	NA
 40763086	Resultat: 3+ Lomake	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	63	53	NA
-*	NEGAT.Vastaus perustuu bakteeri-ja leukosyyttilaskentaan.	NA	0	*	62	57	!! WARNING: NEW ENTRY !!
-*	Ottotapa: KS KeskisuihkuRakkoaika: 4Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	62	60	!! WARNING: NEW ENTRY !!
-*	Tutkimuksen tulos: I:negat II:negat III:negat	NA	0	*	62	61	!! WARNING: NEW ENTRY !!
+*	NEGAT.Vastaus perustuu bakteeri-ja leukosyyttilaskentaan.	NA	0	*	62	57	NA
+*	Ottotapa: KS KeskisuihkuRakkoaika: 4Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	62	60	NA
+*	Tutkimuksen tulos: I:negat II:negat III:negat	NA	0	*	62	61	NA
 3014051	Resultat: + Lomake	1	1	Protein [Presence] in Urine by Test strip	62	40	NA
 3045414	Tutkimuksen tulos: +++	1	1	Leukocytes [Presence] in Urine	62	45	NA
-*	HPV-16:: NEGATIIVINEN; HPV-18/45:: NEGATIIVINEN; Muut hrHPV:: NEGATIIVINEN	NA	0	*	61	55	!! WARNING: NEW ENTRY !!
-*	Ps-StrViNegatiivinen	NA	0	*	61	59	!! WARNING: NEW ENTRY !!
-*	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.015 veri neg ph 5 prot neg nitr neg leuk neg	NA	0	*	61	58	!! WARNING: NEW ENTRY !!
-*	U-Prot: negat; U-Gluk: negat	NA	0	*	61	55	!! WARNING: NEW ENTRY !!
+*	HPV-16:: NEGATIIVINEN; HPV-18/45:: NEGATIIVINEN; Muut hrHPV:: NEGATIIVINEN	NA	0	*	61	55	NA
+*	Ps-StrViNegatiivinen	NA	0	*	61	59	NA
+*	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.015 veri neg ph 5 prot neg nitr neg leuk neg	NA	0	*	61	58	NA
+*	U-Prot: negat; U-Gluk: negat	NA	0	*	61	55	NA
 3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	61	59	NA
-*	Negat. Näytteessä ei todeta HSV-1:n tai HSV-2:n DNA:ta. Ei merkkejä herpes simplex virus -infektiosta.	NA	0	*	60	60	!! WARNING: NEW ENTRY !!
-*	Tutkimuksen tulos: negatNäytelaatu:NenänielueriteMistä otettu: nn	NA	0	*	60	59	!! WARNING: NEW ENTRY !!
+*	Negat. Näytteessä ei todeta HSV-1:n tai HSV-2:n DNA:ta. Ei merkkejä herpes simplex virus -infektiosta.	NA	0	*	60	60	NA
+*	Tutkimuksen tulos: negatNäytelaatu:NenänielueriteMistä otettu: nn	NA	0	*	60	59	NA
 3040363	+/-	NA	0	Hepatitis A virus IgG Ab [Presence] in Serum by Immunoassay	60	58	NA
-*	1:1 posit	NA	0	*	59	55	!! WARNING: NEW ENTRY !!
-*	Lausunto1. LÖYDÖS: (Viljely) NEGATIIVINEN	NA	0	*	59	25	!! WARNING: NEW ENTRY !!
-*	Ottokohta: cervixHPV 16 - NegatHPV 18/45 - NegatMuut korkean riskin HPV-tyypit (31,33,35,39,45,51,52,56,58,59,66,68) - Negat	NA	0	*	59	58	!! WARNING: NEW ENTRY !!
-*	Resultat: O Rh(D)pos lomake	NA	0	*	59	24	!! WARNING: NEW ENTRY !!
-*	Tehty Kliiniset tiedot: Matkustusanamneesi:Kliiniset tiedot: Matkustusanamneesi:Kliiniset tiedot: Oireet:1. LÖYDÖS: Negat.ulosteviljelyTutkimus sisältää salmonella-, shigella-, yersinia- ja kampylobakteeriviljelyt.	NA	0	*	59	58	!! WARNING: NEW ENTRY !!
-*	Tutkimuksen tulos: leuk 0-1eryt 0-1epit 0-1bakt negat	NA	0	*	59	58	!! WARNING: NEW ENTRY !!
+*	1:1 posit	NA	0	*	59	55	NA
+*	Lausunto1. LÖYDÖS: (Viljely) NEGATIIVINEN	NA	0	*	59	25	NA
+*	Ottokohta: cervixHPV 16 - NegatHPV 18/45 - NegatMuut korkean riskin HPV-tyypit (31,33,35,39,45,51,52,56,58,59,66,68) - Negat	NA	0	*	59	58	NA
+*	Resultat: O Rh(D)pos lomake	NA	0	*	59	24	NA
+*	Tehty Kliiniset tiedot: Matkustusanamneesi:Kliiniset tiedot: Matkustusanamneesi:Kliiniset tiedot: Oireet:1. LÖYDÖS: Negat.ulosteviljelyTutkimus sisältää salmonella-, shigella-, yersinia- ja kampylobakteeriviljelyt.	NA	0	*	59	58	NA
+*	Tutkimuksen tulos: leuk 0-1eryt 0-1epit 0-1bakt negat	NA	0	*	59	58	NA
 3009261	Vastaus: 4+	1	1	Glucose [Presence] in Urine by Test strip	59	33	NA
 3044889	am+jivex	NA	0	12 lead EKG panel	59	59	NA
 3045414	Tutkimuksen tulos: ++	1	1	Leukocytes [Presence] in Urine	59	51	NA
 40758897	++++	1	1	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	59	29	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: Munuaissiirtopotilas, kontrolli	NA	0	*	58	12	!! WARNING: NEW ENTRY !!
-*	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinennäytteenlaatu Limakalvoanatomia Vaginaottotapa Pumpulitikku	NA	0	*	58	48	!! WARNING: NEW ENTRY !!
-*	Pos.	NA	0	*	58	56	!! WARNING: NEW ENTRY !!
-*	Resultat: Negativt	NA	0	*	58	13	!! WARNING: NEW ENTRY !!
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:-1. LÖYDÖS: Negatiivinen	NA	0	*	58	57	!! WARNING: NEW ENTRY !!
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:ei1. LÖYDÖS: Negatiivinen	NA	0	*	58	58	!! WARNING: NEW ENTRY !!
-*	negat AU/ml	NA	0	*	58	48	!! WARNING: NEW ENTRY !!
+*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: Munuaissiirtopotilas, kontrolli	NA	0	*	58	12	NA
+*	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinennäytteenlaatu Limakalvoanatomia Vaginaottotapa Pumpulitikku	NA	0	*	58	48	NA
+*	Pos.	NA	0	*	58	56	NA
+*	Resultat: Negativt	NA	0	*	58	13	NA
+*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:-1. LÖYDÖS: Negatiivinen	NA	0	*	58	57	NA
+*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:ei1. LÖYDÖS: Negatiivinen	NA	0	*	58	58	NA
+*	negat AU/ml	NA	0	*	58	48	NA
 3005570	4+	1	1	Glucose [Moles/volume] in Urine	58	49	NA
 3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	58	56	NA
 40763086	Vastaus: 3+	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	58	37	NA
-*	HIVAgAb:: NEGATIIVINEN; HIVAg:: ; HIVAb::	NA	0	*	57	50	!! WARNING: NEW ENTRY !!
-*	Posit Löydös voi aiheuttaa ripulia, joka perusterveellä paranee itsestään.	NA	0	*	57	47	!! WARNING: NEW ENTRY !!
-*	Provresultat: A RhD pos	NA	0	*	57	14	!! WARNING: NEW ENTRY !!
-*	Resultat: Pos	NA	0	*	57	45	!! WARNING: NEW ENTRY !!
-*	Resultat: neg -	NA	0	*	57	48	!! WARNING: NEW ENTRY !!
-*	Tulos negatiivinen. Ei interferoni-gamma tuotantoa. Einäyttöä M.tuberculosis  -kontaktista. Mikäli potilas onvahvassa immunosupressiossa tai sairastaa vaikeaaM.tuberculosis -infektiota, negatiivinen tulos ei sulje poisinfektion mahdollisuutta.	NA	0	*	57	51	!! WARNING: NEW ENTRY !!
+*	HIVAgAb:: NEGATIIVINEN; HIVAg:: ; HIVAb::	NA	0	*	57	50	NA
+*	Posit Löydös voi aiheuttaa ripulia, joka perusterveellä paranee itsestään.	NA	0	*	57	47	NA
+*	Provresultat: A RhD pos	NA	0	*	57	14	NA
+*	Resultat: Pos	NA	0	*	57	45	NA
+*	Resultat: neg -	NA	0	*	57	48	NA
+*	Tulos negatiivinen. Ei interferoni-gamma tuotantoa. Einäyttöä M.tuberculosis  -kontaktista. Mikäli potilas onvahvassa immunosupressiossa tai sairastaa vaikeaaM.tuberculosis -infektiota, negatiivinen tulos ei sulje poisinfektion mahdollisuutta.	NA	0	*	57	51	NA
 3035350	Provresultat: 1+	1	1	Ketones [Presence] in Urine by Test strip	57	52	NA
-*	Näytteenottotapa: KertakatetriBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	56	49	!! WARNING: NEW ENTRY !!
-*	O+(pos)	NA	0	*	56	56	!! WARNING: NEW ENTRY !!
-*	Resultat: neg /l	NA	0	*	56	46	!! WARNING: NEW ENTRY !!
+*	Näytteenottotapa: KertakatetriBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	56	49	NA
+*	O+(pos)	NA	0	*	56	56	NA
+*	Resultat: neg /l	NA	0	*	56	46	NA
 3003694	O+(pos)	NA	0	ABO and Rh group [Type] in Blood	56	56	NA
 3016251	Tutkimuksen tulos: +(pos)	1	1	Hemoglobin.gastrointestinal [Presence] in Stool	56	30	NA
 40763086	Provresultat: 1+ Lomake	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	56	48	NA
@@ -802,8 +802,8 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 3045414	1+*	1	1	Leukocytes [Presence] in Urine	53	43	NA
 3014051	Resultat: 3+	1	1	Protein [Presence] in Urine by Test strip	52	40	NA
 3024403	1+	1	1	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	52	43	NA
-3035350	+/-	NA	0	Ketones [Presence] in Urine by Test strip	52	49	!! WARNING: NEW ENTRY !!
-3045683	02-,0302+	NA	0	HLA typing for celiac disease panel - Blood or Tissue	52	52	NA
+3035350	+/-	NA	0	Ketones [Presence] in Urine by Test strip	52	49	NA
+3045683	02-,0302+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	52	52	HLA genotype
 40763086	Tutkimuksen tulos: 4+	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	52	50	NA
 3014051	Provresultat: 3+	1	1	Protein [Presence] in Urine by Test strip	51	32	NA
 3024135	Tehty 1. LÖYDÖS: (Viljely) Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	51	49	NA
@@ -813,471 +813,471 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 3041096	Tutkimuksen tulos: ++	1	1	Erythrocytes [Presence] in Urine by Automated	50	48	NA
 3050238	Uraatti+	1	1	Crystals [Presence] in Synovial fluid by Light microscopy	50	44	NA
 40763086	Provresultat: 3+ Lomake	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	50	39	NA
-3014051	+/- hieman	NA	0	Protein [Presence] in Urine by Test strip	49	36	!! WARNING: NEW ENTRY !!
+3014051	+/- hieman	NA	0	Protein [Presence] in Urine by Test strip	49	36	NA
 3029937	Provresultat: 2+	1	1	Albumin [Presence] in Urine by Test strip	49	40	NA
 3033319	+++(pos) Vahva positiivinen, vastaa viljelypositiivista löydöstä.	1	1	Streptococcus pyogenes Ag [Presence] in Throat	49	48	NA
 40763086	Resultat: 2+ Lomake	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	49	44	NA
 3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / ++Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	48	48	NA
 3009261	Tutkimuksen tulos: 4+	1	1	Glucose [Presence] in Urine by Test strip	47	30	NA
-3014051	+h	NA	0	Protein [Presence] in Urine by Test strip	47	43	!! WARNING: NEW ENTRY !!
+3014051	+h	NA	0	Protein [Presence] in Urine by Test strip	47	43	NA
 36304419	Resultat: 2+	1	1	Bacteria [Presence] in Urine	47	29	NA
-3014051	Resultat: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	46	38	!! WARNING: NEW ENTRY !!
+3014051	Resultat: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	46	38	NA
 3026389	Resultat: +++ Lomake	1	1	Candida sp identified in Specimen by Organism specific culture	46	35	NA
 3029937	Tutkimuksen tulos: ++	1	1	Albumin [Presence] in Urine by Test strip	46	43	NA
 3033319	+	1	1	Streptococcus pyogenes Ag [Presence] in Throat	45	39	NA
 3041096	Provresultat: 1+ Lomake	1	1	Erythrocytes [Presence] in Urine by Automated	45	39	NA
-3012447	+/-	NA	0	Hantavirus puumala IgG Ab [Titer] in Serum	44	43	!! WARNING: NEW ENTRY !!
+3012447	+/-	NA	0	Hantavirus puumala IgG Ab [Titer] in Serum	44	43	NA
 3014051	Tutkimuksen tulos: 2+	1	1	Protein [Presence] in Urine by Test strip	43	30	NA
 3021601	Provresultat: + Lomake	1	1	Nitrite [Presence] in Urine by Test strip	43	26	NA
-40763086	(+)	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	42	33	!! WARNING: NEW ENTRY !!
+40763086	(+)	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	42	33	NA
 3045414	2+*	1	1	Leukocytes [Presence] in Urine	41	34	NA
 40763086	Resultat: 1+ Lomake	1	1	Leukocyte esterase [Presence] in Urine by Automated test strip	41	39	NA
 3005570	++	1	1	Glucose [Moles/volume] in Urine	40	38	NA
 3005570	+++	1	1	Glucose [Moles/volume] in Urine	40	39	NA
-3022907	+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	40	34	!! WARNING: NEW ENTRY !!
+3022907	+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	40	34	NA
 3029937	Tutkimuksen tulos: 2+	1	1	Albumin [Presence] in Urine by Test strip	40	35	NA
-3014051	Resultat: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	39	37	!! WARNING: NEW ENTRY !!
-3029937	(+)	NA	0	Albumin [Presence] in Urine by Test strip	39	33	!! WARNING: NEW ENTRY !!
-3005570	+	NA	0	Glucose [Moles/volume] in Urine	38	38	!! WARNING: NEW ENTRY !!
-3014051	Resultat: ++ Lomake	NA	0	Protein [Presence] in Urine by Test strip	38	24	!! WARNING: NEW ENTRY !!
-3014051	Vastaus: 2+	NA	0	Protein [Presence] in Urine by Test strip	38	23	!! WARNING: NEW ENTRY !!
-3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / +Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	38	38	!! WARNING: NEW ENTRY !!
-3007853	tehty; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++	NA	0	Bacteria identified in Skin by Aerobe culture	37	34	!! WARNING: NEW ENTRY !!
-3035350	Provresultat: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	37	32	!! WARNING: NEW ENTRY !!
-3041096	Vastaus: 2+	NA	0	Erythrocytes [Presence] in Urine by Automated	37	21	!! WARNING: NEW ENTRY !!
-3042936	Tehty; LEUKOSYYTTEJÄ +; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	37	33	!! WARNING: NEW ENTRY !!
-3014051	3+ *	NA	0	Protein [Presence] in Urine by Test strip	36	32	!! WARNING: NEW ENTRY !!
-3024135	Tehty Streptococcus pyogenes / ++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	36	35	!! WARNING: NEW ENTRY !!
-3041096	Tutkimuksen tulos: +++	NA	0	Erythrocytes [Presence] in Urine by Automated	36	34	!! WARNING: NEW ENTRY !!
-40763086	Tutkimuksen tulos: ++++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	36	35	!! WARNING: NEW ENTRY !!
+3014051	Resultat: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	39	37	NA
+3029937	(+)	NA	0	Albumin [Presence] in Urine by Test strip	39	33	NA
+3005570	+	NA	0	Glucose [Moles/volume] in Urine	38	38	NA
+3014051	Resultat: ++ Lomake	NA	0	Protein [Presence] in Urine by Test strip	38	24	NA
+3014051	Vastaus: 2+	NA	0	Protein [Presence] in Urine by Test strip	38	23	NA
+3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / +Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	38	38	NA
+3007853	tehty; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++	NA	0	Bacteria identified in Skin by Aerobe culture	37	34	NA
+3035350	Provresultat: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	37	32	NA
+3041096	Vastaus: 2+	NA	0	Erythrocytes [Presence] in Urine by Automated	37	21	NA
+3042936	Tehty; LEUKOSYYTTEJÄ +; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	37	33	NA
+3014051	3+ *	NA	0	Protein [Presence] in Urine by Test strip	36	32	NA
+3024135	Tehty Streptococcus pyogenes / ++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	36	35	NA
+3041096	Tutkimuksen tulos: +++	NA	0	Erythrocytes [Presence] in Urine by Automated	36	34	NA
+40763086	Tutkimuksen tulos: ++++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	36	35	NA
 3001684	+(pos)	1	1	Respiratory syncytial virus Ag [Presence] in Specimen	34	34	NA
-3010380	+++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	34	31	!! WARNING: NEW ENTRY !!
-3014051	Provresultat: +/-	NA	0	Protein [Presence] in Urine by Test strip	34	28	!! WARNING: NEW ENTRY !!
-3035350	Resultat: 2+	NA	0	Ketones [Presence] in Urine by Test strip	34	31	!! WARNING: NEW ENTRY !!
-40763086	Provresultat: 2+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	34	33	!! WARNING: NEW ENTRY !!
-3021601	+++	NA	0	Nitrite [Presence] in Urine by Test strip	33	32	!! WARNING: NEW ENTRY !!
-3024135	Tehty STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / +Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	33	33	!! WARNING: NEW ENTRY !!
-3050238	pyrof+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	33	28	!! WARNING: NEW ENTRY !!
-3002582	4+	NA	0	Erythrocytes [#/volume] in Urine	32	30	!! WARNING: NEW ENTRY !!
-3011397	Vastaus: 3+	NA	0	Hemoglobin [Presence] in Urine by Test strip	32	20	!! WARNING: NEW ENTRY !!
-3017895	+/-	NA	0	Helicobacter pylori Ab [Units/volume] in Serum	32	32	!! WARNING: NEW ENTRY !!
-3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	32	31	!! WARNING: NEW ENTRY !!
-3024135	tehty; Streptococcus pyogenes A-ryhmän beetahemolyyttinen streptokokki   +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	32	30	!! WARNING: NEW ENTRY !!
-3029937	4+	NA	0	Albumin [Presence] in Urine by Test strip	32	25	!! WARNING: NEW ENTRY !!
-3037467	+1	NA	0	Urinalysis macro (dipstick) panel - Urine	32	30	!! WARNING: NEW ENTRY !!
-4211845	+/-	NA	0	Urine protein measurement	32	29	!! WARNING: NEW ENTRY !!
-3009261	yli3+	NA	0	Glucose [Presence] in Urine by Test strip	31	24	!! WARNING: NEW ENTRY !!
-3014051	+-	NA	0	Protein [Presence] in Urine by Test strip	31	26	!! WARNING: NEW ENTRY !!
-3033319	++(pos)	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	31	30	!! WARNING: NEW ENTRY !!
-3041096	+/- intact	NA	0	Erythrocytes [Presence] in Urine by Automated	31	31	!! WARNING: NEW ENTRY !!
-3003694	B+(pos)	NA	0	ABO and Rh group [Type] in Blood	30	29	!! WARNING: NEW ENTRY !!
-3005570	1+	NA	0	Glucose [Moles/volume] in Urine	30	27	!! WARNING: NEW ENTRY !!
-3007853	Tehty; Staphylococcus aureus +++	NA	0	Bacteria identified in Skin by Aerobe culture	30	26	!! WARNING: NEW ENTRY !!
+3010380	+++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	34	31	NA
+3014051	Provresultat: +/-	NA	0	Protein [Presence] in Urine by Test strip	34	28	NA
+3035350	Resultat: 2+	NA	0	Ketones [Presence] in Urine by Test strip	34	31	NA
+40763086	Provresultat: 2+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	34	33	NA
+3021601	+++	NA	0	Nitrite [Presence] in Urine by Test strip	33	32	NA
+3024135	Tehty STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / +Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	33	33	NA
+3050238	pyrof+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	33	28	NA
+3002582	4+	NA	0	Erythrocytes [#/volume] in Urine	32	30	NA
+3011397	Vastaus: 3+	NA	0	Hemoglobin [Presence] in Urine by Test strip	32	20	NA
+3017895	+/-	NA	0	Helicobacter pylori Ab [Units/volume] in Serum	32	32	NA
+3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	32	31	NA
+3024135	tehty; Streptococcus pyogenes A-ryhmän beetahemolyyttinen streptokokki   +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	32	30	NA
+3029937	4+	NA	0	Albumin [Presence] in Urine by Test strip	32	25	NA
+3037467	+1	NA	0	Urinalysis macro (dipstick) panel - Urine	32	30	NA
+4211845	+/-	NA	0	Urine protein measurement	32	29	NA
+3009261	yli3+	NA	0	Glucose [Presence] in Urine by Test strip	31	24	NA
+3014051	+-	NA	0	Protein [Presence] in Urine by Test strip	31	26	NA
+3033319	++(pos)	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	31	30	NA
+3041096	+/- intact	NA	0	Erythrocytes [Presence] in Urine by Automated	31	31	NA
+3003694	B+(pos)	NA	0	ABO and Rh group [Type] in Blood	30	29	NA
+3005570	1+	NA	0	Glucose [Moles/volume] in Urine	30	27	NA
+3007853	Tehty; Staphylococcus aureus +++	NA	0	Bacteria identified in Skin by Aerobe culture	30	26	NA
 3011363	+(pos)	1	1	Streptococcus pneumoniae Ag [Presence] in Urine	30	29	NA
-3014051	++++	NA	0	Protein [Presence] in Urine by Test strip	30	30	!! WARNING: NEW ENTRY !!
-3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	30	30	!! WARNING: NEW ENTRY !!
-3024403	+++	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	30	9	!! WARNING: NEW ENTRY !!
-3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: ++	NA	0	Candida sp identified in Specimen by Organism specific culture	30	29	!! WARNING: NEW ENTRY !!
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	30	27	!! WARNING: NEW ENTRY !!
-40758895	(+)	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	30	26	!! WARNING: NEW ENTRY !!
-40763086	Vastaus: 4+	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	30	18	!! WARNING: NEW ENTRY !!
-3007853	tehty; IHON NNNNNALIA SEKAFLOORAA +	NA	0	Bacteria identified in Skin by Aerobe culture	29	26	!! WARNING: NEW ENTRY !!
-3007853	tehty; Staphylococcus aureus ++	NA	0	Bacteria identified in Skin by Aerobe culture	29	28	!! WARNING: NEW ENTRY !!
-3010380	++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	29	27	!! WARNING: NEW ENTRY !!
-3018095	+/-	NA	0	Leukocytes [#/volume] in Urine	29	27	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	29	29	!! WARNING: NEW ENTRY !!
-3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: +	NA	0	Candida sp identified in Specimen by Organism specific culture	29	29	!! WARNING: NEW ENTRY !!
-3035350	2+*	NA	0	Ketones [Presence] in Urine by Test strip	29	28	!! WARNING: NEW ENTRY !!
-3042975	Tutkimuksen tulos: Ps-StrJVi Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) +++Herkkyysmääritys 1.Penisilliini S Kefuroksiimi S Erytromysiini S Klindamysiini S 1. Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) (Nieluerite)	NA	0	Streptococcus sp identified in Isolate by Organism specific culture	29	27	!! WARNING: NEW ENTRY !!
-3024135	mahd A+	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	28	27	!! WARNING: NEW ENTRY !!
-3014051	2+ *	NA	0	Protein [Presence] in Urine by Test strip	27	27	!! WARNING: NEW ENTRY !!
-3015736	+	NA	0	pH of Urine	27	24	!! WARNING: NEW ENTRY !!
-3024135	Tehty STREPTOCOCCUS PYOGENES(A)  / ++Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	27	27	!! WARNING: NEW ENTRY !!
-3024403	++	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	27	10	!! WARNING: NEW ENTRY !!
-3041096	Vastaus: 3+	NA	0	Erythrocytes [Presence] in Urine by Automated	27	17	!! WARNING: NEW ENTRY !!
-706163	+(posit)	NA	0	SARS-CoV-2 (COVID-19) RNA [Presence] in Respiratory system specimen by NAA with probe detection	27	27	!! WARNING: NEW ENTRY !!
-3014051	(+)	NA	0	Protein [Presence] in Urine by Test strip	26	26	!! WARNING: NEW ENTRY !!
-3017143	+/-	NA	0	Hepatitis C virus Ab [Presence] in Serum	26	16	!! WARNING: NEW ENTRY !!
-3035350	+++++	NA	0	Ketones [Presence] in Urine by Test strip	26	25	!! WARNING: NEW ENTRY !!
-3037467	++++	NA	0	Urinalysis macro (dipstick) panel - Urine	26	20	!! WARNING: NEW ENTRY !!
-3037467	+/-	NA	0	Urinalysis macro (dipstick) panel - Urine	26	22	!! WARNING: NEW ENTRY !!
-3041096	Provresultat: +/-	NA	0	Erythrocytes [Presence] in Urine by Automated	26	24	!! WARNING: NEW ENTRY !!
-3045683	02+,05-	NA	0	HLA typing for celiac disease panel - Blood or Tissue	26	26	!! WARNING: NEW ENTRY !!
-36304419	Provresultat: +	NA	0	Bacteria [Presence] in Urine	26	20	!! WARNING: NEW ENTRY !!
-3011397	+heikko	NA	0	Hemoglobin [Presence] in Urine by Test strip	25	22	!! WARNING: NEW ENTRY !!
-3019150	+	NA	0	Specific gravity of Urine by Refractometry	25	22	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	25	24	!! WARNING: NEW ENTRY !!
-3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: +++	NA	0	Candida sp identified in Specimen by Organism specific culture	25	25	!! WARNING: NEW ENTRY !!
-3029287	+	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	25	22	!! WARNING: NEW ENTRY !!
-3029937	++++	NA	0	Albumin [Presence] in Urine by Test strip	25	19	!! WARNING: NEW ENTRY !!
-3035350	Resultat: 1+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	25	25	!! WARNING: NEW ENTRY !!
-40763086	+/-	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	25	25	!! WARNING: NEW ENTRY !!
-3002582	+/- intact	NA	0	Erythrocytes [#/volume] in Urine	24	24	!! WARNING: NEW ENTRY !!
-3007853	tehty; Staphylococcus aureus +++; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++	NA	0	Bacteria identified in Skin by Aerobe culture	24	21	!! WARNING: NEW ENTRY !!
-3041096	Resultat: 2+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	24	22	!! WARNING: NEW ENTRY !!
-3041096	Resultat: 3+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	24	24	!! WARNING: NEW ENTRY !!
-3042936	tehty; NEGATIIVINEN; Staphylococcus aureus +; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	24	15	!! WARNING: NEW ENTRY !!
-3045424	2+*	NA	0	Erythrocytes [Presence] in Urine	24	21	!! WARNING: NEW ENTRY !!
-3045424	3+*	NA	0	Erythrocytes [Presence] in Urine	24	23	!! WARNING: NEW ENTRY !!
-40763086	+3	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	24	24	!! WARNING: NEW ENTRY !!
-3003694	A Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	23	23	!! WARNING: NEW ENTRY !!
-3009261	Vastaus: 3+	NA	0	Glucose [Presence] in Urine by Test strip	23	17	!! WARNING: NEW ENTRY !!
-3011397	Tutkimuksen tulos: +++	NA	0	Hemoglobin [Presence] in Urine by Test strip	23	21	!! WARNING: NEW ENTRY !!
-3035350	Tutkimuksen tulos: 2+	NA	0	Ketones [Presence] in Urine by Test strip	23	21	!! WARNING: NEW ENTRY !!
-3037121	+1	NA	0	Protein [Mass/volume] in Urine	23	22	!! WARNING: NEW ENTRY !!
-3041096	+1	NA	0	Erythrocytes [Presence] in Urine by Automated	23	23	!! WARNING: NEW ENTRY !!
+3014051	++++	NA	0	Protein [Presence] in Urine by Test strip	30	30	NA
+3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	30	30	NA
+3024403	+++	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	30	9	NA
+3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: ++	NA	0	Candida sp identified in Specimen by Organism specific culture	30	29	NA
+3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	30	27	NA
+40758895	(+)	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	30	26	NA
+40763086	Vastaus: 4+	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	30	18	NA
+3007853	tehty; IHON NNNNNALIA SEKAFLOORAA +	NA	0	Bacteria identified in Skin by Aerobe culture	29	26	NA
+3007853	tehty; Staphylococcus aureus ++	NA	0	Bacteria identified in Skin by Aerobe culture	29	28	NA
+3010380	++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	29	27	NA
+3018095	+/-	NA	0	Leukocytes [#/volume] in Urine	29	27	NA
+3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	29	29	NA
+3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: +	NA	0	Candida sp identified in Specimen by Organism specific culture	29	29	NA
+3035350	2+*	NA	0	Ketones [Presence] in Urine by Test strip	29	28	NA
+3042975	Tutkimuksen tulos: Ps-StrJVi Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) +++Herkkyysmääritys 1.Penisilliini S Kefuroksiimi S Erytromysiini S Klindamysiini S 1. Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) (Nieluerite)	NA	0	Streptococcus sp identified in Isolate by Organism specific culture	29	27	NA
+3024135	mahd A+	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	28	27	NA
+3014051	2+ *	NA	0	Protein [Presence] in Urine by Test strip	27	27	NA
+3015736	+	NA	0	pH of Urine	27	24	NA
+3024135	Tehty STREPTOCOCCUS PYOGENES(A)  / ++Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	27	27	NA
+3024403	++	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	27	10	NA
+3041096	Vastaus: 3+	NA	0	Erythrocytes [Presence] in Urine by Automated	27	17	NA
+706163	+(posit)	NA	0	SARS-CoV-2 (COVID-19) RNA [Presence] in Respiratory system specimen by NAA with probe detection	27	27	NA
+3014051	(+)	NA	0	Protein [Presence] in Urine by Test strip	26	26	NA
+3017143	+/-	NA	0	Hepatitis C virus Ab [Presence] in Serum	26	16	NA
+3035350	+++++	NA	0	Ketones [Presence] in Urine by Test strip	26	25	NA
+3037467	++++	NA	0	Urinalysis macro (dipstick) panel - Urine	26	20	NA
+3037467	+/-	NA	0	Urinalysis macro (dipstick) panel - Urine	26	22	NA
+3041096	Provresultat: +/-	NA	0	Erythrocytes [Presence] in Urine by Automated	26	24	NA
+3045683	02+,05-	NA	1	HLA typing for celiac disease panel - Blood or Tissue	26	26	HLA genotype
+36304419	Provresultat: +	NA	0	Bacteria [Presence] in Urine	26	20	NA
+3011397	+heikko	NA	0	Hemoglobin [Presence] in Urine by Test strip	25	22	NA
+3019150	+	NA	0	Specific gravity of Urine by Refractometry	25	22	NA
+3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	25	24	NA
+3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: +++	NA	0	Candida sp identified in Specimen by Organism specific culture	25	25	NA
+3029287	+	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	25	22	NA
+3029937	++++	NA	0	Albumin [Presence] in Urine by Test strip	25	19	NA
+3035350	Resultat: 1+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	25	25	NA
+40763086	+/-	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	25	25	NA
+3002582	+/- intact	NA	0	Erythrocytes [#/volume] in Urine	24	24	NA
+3007853	tehty; Staphylococcus aureus +++; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++	NA	0	Bacteria identified in Skin by Aerobe culture	24	21	NA
+3041096	Resultat: 2+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	24	22	NA
+3041096	Resultat: 3+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	24	24	NA
+3042936	tehty; NEGATIIVINEN; Staphylococcus aureus +; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	24	15	NA
+3045424	2+*	NA	0	Erythrocytes [Presence] in Urine	24	21	NA
+3045424	3+*	NA	0	Erythrocytes [Presence] in Urine	24	23	NA
+40763086	+3	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	24	24	NA
+3003694	A Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	23	23	NA
+3009261	Vastaus: 3+	NA	0	Glucose [Presence] in Urine by Test strip	23	17	NA
+3011397	Tutkimuksen tulos: +++	NA	0	Hemoglobin [Presence] in Urine by Test strip	23	21	NA
+3035350	Tutkimuksen tulos: 2+	NA	0	Ketones [Presence] in Urine by Test strip	23	21	NA
+3037121	+1	NA	0	Protein [Mass/volume] in Urine	23	22	NA
+3041096	+1	NA	0	Erythrocytes [Presence] in Urine by Automated	23	23	NA
 3041184	+(pos)	1	1	Isoniazid [Presence] in Urine	23	10	NA
-3042975	Tehty1. LÖYDÖS: (Viljely) STREP.PYOGENES(A)  Määrä: +++    Kannasta ei tehdä herkkyysmääritystä. S.    pyogenes    on NNNNN herkkä penisilliinille ja    kefaleksiinille.    Penisilliiniallergisten hoidossa voidaan    käyttää    mm. makrolideja tai klindamysiiniä, joille 95 %    S. pyogeneksistä on herkkiä.	NA	0	Streptococcus sp identified in Isolate by Organism specific culture	23	23	!! WARNING: NEW ENTRY !!
-3014051	Vastaus: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	22	18	!! WARNING: NEW ENTRY !!
-3018095	+3	NA	0	Leukocytes [#/volume] in Urine	22	20	!! WARNING: NEW ENTRY !!
-3018095	3 +	NA	0	Leukocytes [#/volume] in Urine	22	22	!! WARNING: NEW ENTRY !!
-3021601	Resultat: + Lomake	NA	0	Nitrite [Presence] in Urine by Test strip	22	20	!! WARNING: NEW ENTRY !!
-3024135	StrA +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	22	22	!! WARNING: NEW ENTRY !!
-3024403	+	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	22	19	!! WARNING: NEW ENTRY !!
-3035350	5+	NA	0	Ketones [Presence] in Urine by Test strip	22	22	!! WARNING: NEW ENTRY !!
-3035350	Resultat: 2+ l	NA	0	Ketones [Presence] in Urine by Test strip	22	20	!! WARNING: NEW ENTRY !!
-3041096	Vastaus: 1+	NA	0	Erythrocytes [Presence] in Urine by Automated	22	14	!! WARNING: NEW ENTRY !!
-3041096	yli3+	NA	0	Erythrocytes [Presence] in Urine by Automated	22	18	!! WARNING: NEW ENTRY !!
-4211845	++	NA	0	Urine protein measurement	22	19	!! WARNING: NEW ENTRY !!
-3009261	Tutkimuksen tulos: 1+	NA	0	Glucose [Presence] in Urine by Test strip	21	21	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	21	20	!! WARNING: NEW ENTRY !!
-3002582	2 +	NA	0	Erythrocytes [#/volume] in Urine	20	19	!! WARNING: NEW ENTRY !!
-3007853	tehty; IHON NNNNNALIA SEKAFLOORAA +++	NA	0	Bacteria identified in Skin by Aerobe culture	20	18	!! WARNING: NEW ENTRY !!
-3010380	+/-	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	20	20	!! WARNING: NEW ENTRY !!
-3011397	Vastaus: 1+	NA	0	Hemoglobin [Presence] in Urine by Test strip	20	13	!! WARNING: NEW ENTRY !!
-3014051	Vastaus: +/-	NA	0	Protein [Presence] in Urine by Test strip	20	16	!! WARNING: NEW ENTRY !!
-3029937	+1	NA	0	Albumin [Presence] in Urine by Test strip	20	20	!! WARNING: NEW ENTRY !!
-3029937	Provresultat: 1+ Lomake	NA	0	Albumin [Presence] in Urine by Test strip	20	16	!! WARNING: NEW ENTRY !!
-3041096	Provresultat: 3+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	20	16	!! WARNING: NEW ENTRY !!
-40763086	+1	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	20	20	!! WARNING: NEW ENTRY !!
-40763086	Resultat: +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	20	14	!! WARNING: NEW ENTRY !!
-3014051	Provresultat: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	19	17	!! WARNING: NEW ENTRY !!
-3014051	Resultat: +	NA	0	Protein [Presence] in Urine by Test strip	19	11	!! WARNING: NEW ENTRY !!
-3014051	Vastaus: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	19	17	!! WARNING: NEW ENTRY !!
-3021879	+/-	NA	0	Hepatitis B virus core Ab [Presence] in Serum	19	17	!! WARNING: NEW ENTRY !!
-3025149	+	NA	0	Bordetella pertussis IgA Ab [Units/volume] in Serum	19	16	!! WARNING: NEW ENTRY !!
-3025941	norm.fl+++	NA	0	Bacteria identified in Stool by Culture	19	18	!! WARNING: NEW ENTRY !!
-3035350	Tutkimuksen tulos: ++	NA	0	Ketones [Presence] in Urine by Test strip	19	19	!! WARNING: NEW ENTRY !!
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.025 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	19	19	!! WARNING: NEW ENTRY !!
-3042936	Tehty; LEUKOSYYTTEJÄ ++; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	19	19	!! WARNING: NEW ENTRY !!
-3042975	Tutkimuksen tulos: Ps-StrJVi Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) +++Herkkyysmääritys 1.Penisilliini S Erytromysiini S Klindamysiini S 1. Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) (Nieluerite)	NA	0	Streptococcus sp identified in Isolate by Organism specific culture	19	17	!! WARNING: NEW ENTRY !!
-40763086	Resultat: 4+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	19	19	!! WARNING: NEW ENTRY !!
-40763086	yli3+	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	19	16	!! WARNING: NEW ENTRY !!
-3002582	3 +	NA	0	Erythrocytes [#/volume] in Urine	18	18	!! WARNING: NEW ENTRY !!
-3007853	Tehty; STAPHYLOCOCCUS NNNNNUS +++	NA	0	Bacteria identified in Skin by Aerobe culture	18	15	!! WARNING: NEW ENTRY !!
-3014051	+1	NA	0	Protein [Presence] in Urine by Test strip	18	16	!! WARNING: NEW ENTRY !!
-3014051	h+	NA	0	Protein [Presence] in Urine by Test strip	18	15	!! WARNING: NEW ENTRY !!
-3014973	+/-	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	18	18	!! WARNING: NEW ENTRY !!
-3024135	+++RYHMÄ A	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	18	14	!! WARNING: NEW ENTRY !!
-3024135	StrA ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	18	18	!! WARNING: NEW ENTRY !!
-3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / +++Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	18	18	!! WARNING: NEW ENTRY !!
-3026389	Resultat: ++ Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	18	16	!! WARNING: NEW ENTRY !!
+3042975	Tehty1. LÖYDÖS: (Viljely) STREP.PYOGENES(A)  Määrä: +++    Kannasta ei tehdä herkkyysmääritystä. S.    pyogenes    on NNNNN herkkä penisilliinille ja    kefaleksiinille.    Penisilliiniallergisten hoidossa voidaan    käyttää    mm. makrolideja tai klindamysiiniä, joille 95 %    S. pyogeneksistä on herkkiä.	NA	0	Streptococcus sp identified in Isolate by Organism specific culture	23	23	NA
+3014051	Vastaus: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	22	18	NA
+3018095	+3	NA	0	Leukocytes [#/volume] in Urine	22	20	NA
+3018095	3 +	NA	0	Leukocytes [#/volume] in Urine	22	22	NA
+3021601	Resultat: + Lomake	NA	0	Nitrite [Presence] in Urine by Test strip	22	20	NA
+3024135	StrA +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	22	22	NA
+3024403	+	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	22	19	NA
+3035350	5+	NA	0	Ketones [Presence] in Urine by Test strip	22	22	NA
+3035350	Resultat: 2+ l	NA	0	Ketones [Presence] in Urine by Test strip	22	20	NA
+3041096	Vastaus: 1+	NA	0	Erythrocytes [Presence] in Urine by Automated	22	14	NA
+3041096	yli3+	NA	0	Erythrocytes [Presence] in Urine by Automated	22	18	NA
+4211845	++	NA	0	Urine protein measurement	22	19	NA
+3009261	Tutkimuksen tulos: 1+	NA	0	Glucose [Presence] in Urine by Test strip	21	21	NA
+3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	21	20	NA
+3002582	2 +	NA	0	Erythrocytes [#/volume] in Urine	20	19	NA
+3007853	tehty; IHON NNNNNALIA SEKAFLOORAA +++	NA	0	Bacteria identified in Skin by Aerobe culture	20	18	NA
+3010380	+/-	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	20	20	NA
+3011397	Vastaus: 1+	NA	0	Hemoglobin [Presence] in Urine by Test strip	20	13	NA
+3014051	Vastaus: +/-	NA	0	Protein [Presence] in Urine by Test strip	20	16	NA
+3029937	+1	NA	0	Albumin [Presence] in Urine by Test strip	20	20	NA
+3029937	Provresultat: 1+ Lomake	NA	0	Albumin [Presence] in Urine by Test strip	20	16	NA
+3041096	Provresultat: 3+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	20	16	NA
+40763086	+1	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	20	20	NA
+40763086	Resultat: +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	20	14	NA
+3014051	Provresultat: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	19	17	NA
+3014051	Resultat: +	NA	0	Protein [Presence] in Urine by Test strip	19	11	NA
+3014051	Vastaus: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	19	17	NA
+3021879	+/-	NA	0	Hepatitis B virus core Ab [Presence] in Serum	19	17	NA
+3025149	+	NA	0	Bordetella pertussis IgA Ab [Units/volume] in Serum	19	16	NA
+3025941	norm.fl+++	NA	0	Bacteria identified in Stool by Culture	19	18	NA
+3035350	Tutkimuksen tulos: ++	NA	0	Ketones [Presence] in Urine by Test strip	19	19	NA
+3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.025 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	19	19	NA
+3042936	Tehty; LEUKOSYYTTEJÄ ++; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	19	19	NA
+3042975	Tutkimuksen tulos: Ps-StrJVi Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) +++Herkkyysmääritys 1.Penisilliini S Erytromysiini S Klindamysiini S 1. Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) (Nieluerite)	NA	0	Streptococcus sp identified in Isolate by Organism specific culture	19	17	NA
+40763086	Resultat: 4+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	19	19	NA
+40763086	yli3+	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	19	16	NA
+3002582	3 +	NA	0	Erythrocytes [#/volume] in Urine	18	18	NA
+3007853	Tehty; STAPHYLOCOCCUS NNNNNUS +++	NA	0	Bacteria identified in Skin by Aerobe culture	18	15	NA
+3014051	+1	NA	0	Protein [Presence] in Urine by Test strip	18	16	NA
+3014051	h+	NA	0	Protein [Presence] in Urine by Test strip	18	15	NA
+3014973	+/-	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	18	18	NA
+3024135	+++RYHMÄ A	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	18	14	NA
+3024135	StrA ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	18	18	NA
+3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / +++Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	18	18	NA
+3026389	Resultat: ++ Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	18	16	NA
 3029937	+(pos)	1	1	Albumin [Presence] in Urine by Test strip	18	18	NA
-3029937	Provresultat: 2+ Lomake	NA	0	Albumin [Presence] in Urine by Test strip	18	12	!! WARNING: NEW ENTRY !!
-3037467	4+	NA	0	Urinalysis macro (dipstick) panel - Urine	18	16	!! WARNING: NEW ENTRY !!
-3042936	tehty; Staphylococcus aureus ++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	18	18	!! WARNING: NEW ENTRY !!
-40763086	+2	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	18	18	!! WARNING: NEW ENTRY !!
-40763086	2++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	18	18	!! WARNING: NEW ENTRY !!
+3029937	Provresultat: 2+ Lomake	NA	0	Albumin [Presence] in Urine by Test strip	18	12	NA
+3037467	4+	NA	0	Urinalysis macro (dipstick) panel - Urine	18	16	NA
+3042936	tehty; Staphylococcus aureus ++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	18	18	NA
+40763086	+2	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	18	18	NA
+40763086	2++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	18	18	NA
 46235759	+(pos)*	1	1	Influenza virus B RNA [Presence] in Nasopharynx by NAA with probe detection	18	18	NA
-3009261	Resultat: +	NA	0	Glucose [Presence] in Urine by Test strip	17	13	!! WARNING: NEW ENTRY !!
-3011397	h+	NA	0	Hemoglobin [Presence] in Urine by Test strip	17	17	!! WARNING: NEW ENTRY !!
-3013512	Tehty+V4R	NA	0	EKG study	17	17	!! WARNING: NEW ENTRY !!
-3014051	Provresultat: 1+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	17	16	!! WARNING: NEW ENTRY !!
-3016251	Tutkimuksen tulos: +	NA	0	Hemoglobin.gastrointestinal [Presence] in Stool	17	11	!! WARNING: NEW ENTRY !!
-3018095	+2	NA	0	Leukocytes [#/volume] in Urine	17	17	!! WARNING: NEW ENTRY !!
-3018095	2 +	NA	0	Leukocytes [#/volume] in Urine	17	17	!! WARNING: NEW ENTRY !!
-3018095	4 +	NA	0	Leukocytes [#/volume] in Urine	17	15	!! WARNING: NEW ENTRY !!
-3024135	Tehty STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / ++Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	17	17	!! WARNING: NEW ENTRY !!
-3024135	Tehty STREPTOCOCCUS PYOGENES(A)  / +Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	17	17	!! WARNING: NEW ENTRY !!
-3035350	+1	NA	0	Ketones [Presence] in Urine by Test strip	17	17	!! WARNING: NEW ENTRY !!
-3035350	Provresultat: 2+	NA	0	Ketones [Presence] in Urine by Test strip	17	17	!! WARNING: NEW ENTRY !!
-3041096	Resultat: 1+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	17	15	!! WARNING: NEW ENTRY !!
-3042936	Tehty; LEUKOSYYTTEJÄ +++; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	17	16	!! WARNING: NEW ENTRY !!
-3044889	jivex+am	NA	0	12 lead EKG panel	17	17	!! WARNING: NEW ENTRY !!
-3045424	Tutkimuksen tulos: 2+	NA	0	Erythrocytes [Presence] in Urine	17	16	!! WARNING: NEW ENTRY !!
-40763086	Provresultat: +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	17	16	!! WARNING: NEW ENTRY !!
-3005570	2+	NA	0	Glucose [Moles/volume] in Urine	16	13	!! WARNING: NEW ENTRY !!
-3007853	tehty; IHON NNNNNALIA SEKAFLOORAA ++	NA	0	Bacteria identified in Skin by Aerobe culture	16	14	!! WARNING: NEW ENTRY !!
-3009261	Tutkimuksen tulos: +	NA	0	Glucose [Presence] in Urine by Test strip	16	15	!! WARNING: NEW ENTRY !!
-3014051	Vastaus: 1+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	16	14	!! WARNING: NEW ENTRY !!
-3018095	Tutkimuksen tulos: 2+	NA	0	Leukocytes [#/volume] in Urine	16	15	!! WARNING: NEW ENTRY !!
-3041096	Provresultat: 2+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	16	15	!! WARNING: NEW ENTRY !!
-3041096	Resultat: +/- Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	16	15	!! WARNING: NEW ENTRY !!
-3044889	ann.muk+jivex	NA	0	12 lead EKG panel	16	16	!! WARNING: NEW ENTRY !!
-3045424	Tutkimuksen tulos: 3+	NA	0	Erythrocytes [Presence] in Urine	16	15	!! WARNING: NEW ENTRY !!
-36304419	Provresultat: 3+	NA	0	Bacteria [Presence] in Urine	16	13	!! WARNING: NEW ENTRY !!
-3003694	O Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	15	15	!! WARNING: NEW ENTRY !!
-3007853	tehty; Staphylococcus aureus +	NA	0	Bacteria identified in Skin by Aerobe culture	15	13	!! WARNING: NEW ENTRY !!
-3014051	Provresultat: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	15	12	!! WARNING: NEW ENTRY !!
-3014051	Resultat: 3+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	15	14	!! WARNING: NEW ENTRY !!
-3019832	+/-	NA	0	Treponema pallidum Ab [Presence] in Serum	15	9	!! WARNING: NEW ENTRY !!
-3021601	Vastaus: +	NA	0	Nitrite [Presence] in Urine by Test strip	15	13	!! WARNING: NEW ENTRY !!
-3024135	StrC +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	15	15	!! WARNING: NEW ENTRY !!
-3024135	StrG/C+	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	15	14	!! WARNING: NEW ENTRY !!
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri 2+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	15	15	!! WARNING: NEW ENTRY !!
-3041096	2++	NA	0	Erythrocytes [Presence] in Urine by Automated	15	15	!! WARNING: NEW ENTRY !!
-3045414	4+	NA	0	Leukocytes [Presence] in Urine	15	12	!! WARNING: NEW ENTRY !!
-3045683	02+.05-	NA	0	HLA typing for celiac disease panel - Blood or Tissue	15	15	!! WARNING: NEW ENTRY !!
-40763086	3+++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	15	15	!! WARNING: NEW ENTRY !!
-3009261	1+ *	NA	0	Glucose [Presence] in Urine by Test strip	14	14	!! WARNING: NEW ENTRY !!
-3009261	Resultat: +++	NA	0	Glucose [Presence] in Urine by Test strip	14	8	!! WARNING: NEW ENTRY !!
-3009261	Tutkimuksen tulos: 2+	NA	0	Glucose [Presence] in Urine by Test strip	14	14	!! WARNING: NEW ENTRY !!
-3009261	Vastaus: +++	NA	0	Glucose [Presence] in Urine by Test strip	14	7	!! WARNING: NEW ENTRY !!
-3009261	Vastaus: 1+	NA	0	Glucose [Presence] in Urine by Test strip	14	14	!! WARNING: NEW ENTRY !!
-3009261	h+	NA	0	Glucose [Presence] in Urine by Test strip	14	13	!! WARNING: NEW ENTRY !!
-3011397	+H	NA	0	Hemoglobin [Presence] in Urine by Test strip	14	14	!! WARNING: NEW ENTRY !!
-3014051	Provresultat: +	NA	0	Protein [Presence] in Urine by Test strip	14	14	!! WARNING: NEW ENTRY !!
-3014051	Provresultat: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	14	12	!! WARNING: NEW ENTRY !!
-3024135	Tehty Streptococcus pyogenes / +++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	14	14	!! WARNING: NEW ENTRY !!
-3024135	Tehty Streptococcus pyogenes / +Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	14	13	!! WARNING: NEW ENTRY !!
-3026515	+/-	NA	0	Parvovirus B19 IgM Ab [Units/volume] in Serum	14	14	!! WARNING: NEW ENTRY !!
-3033319	+(Pos)	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	14	14	!! WARNING: NEW ENTRY !!
-3035350	Tutkimuksen tulos: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	14	12	!! WARNING: NEW ENTRY !!
-3035350	Vastaus: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	14	10	!! WARNING: NEW ENTRY !!
-3042936	Tehty; STAPHYLOCOCCUS NNNNNUS +++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	14	13	!! WARNING: NEW ENTRY !!
-3011397	Heikko+	NA	0	Hemoglobin [Presence] in Urine by Test strip	13	13	!! WARNING: NEW ENTRY !!
-3014051	+++*	NA	0	Protein [Presence] in Urine by Test strip	13	12	!! WARNING: NEW ENTRY !!
-3014051	Resultat: +-	NA	0	Protein [Presence] in Urine by Test strip	13	10	!! WARNING: NEW ENTRY !!
-3014051	Vastaus: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	13	12	!! WARNING: NEW ENTRY !!
-3020321	tehty; Streptococcus agalactiae +++	NA	0	Streptococcus agalactiae [Presence] in Vaginal fluid by Organism specific culture	13	12	!! WARNING: NEW ENTRY !!
-3037121	1 +	NA	0	Protein [Mass/volume] in Urine	13	13	!! WARNING: NEW ENTRY !!
-3042936	tehty; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	13	10	!! WARNING: NEW ENTRY !!
-40763086	Resultat: ++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	13	11	!! WARNING: NEW ENTRY !!
-3011397	Provresultat: +	NA	0	Hemoglobin [Presence] in Urine by Test strip	12	12	!! WARNING: NEW ENTRY !!
-3014051	Vastaus: 3+	NA	0	Protein [Presence] in Urine by Test strip	12	9	!! WARNING: NEW ENTRY !!
-3014973	+++	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	12	9	!! WARNING: NEW ENTRY !!
-3018095	1 +	NA	0	Leukocytes [#/volume] in Urine	12	12	!! WARNING: NEW ENTRY !!
-3024135	StrG +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	!! WARNING: NEW ENTRY !!
-3024135	TEHTY; STREPTOCOCCUS BETAHEMOLYTICUS (EI A,C,G) Epätodennäköinen patogeeni.     Osannolik pathogen.   ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	!! WARNING: NEW ENTRY !!
-3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	11	!! WARNING: NEW ENTRY !!
-3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	!! WARNING: NEW ENTRY !!
-3024403	2+	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	12	9	!! WARNING: NEW ENTRY !!
-3035350	2+ *	NA	0	Ketones [Presence] in Urine by Test strip	12	12	!! WARNING: NEW ENTRY !!
-3035350	Vastaus: 1+	NA	0	Ketones [Presence] in Urine by Test strip	12	12	!! WARNING: NEW ENTRY !!
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.025 veri 2+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	12	11	!! WARNING: NEW ENTRY !!
-3041096	+3	NA	0	Erythrocytes [Presence] in Urine by Automated	12	12	!! WARNING: NEW ENTRY !!
-3042936	Tehty; LEUKOSYYTTEJÄ +; EI BAKTEEREITA; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	12	11	!! WARNING: NEW ENTRY !!
-3042936	tehty; NEGATIIVINEN; Staphylococcus aureus ++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	12	8	!! WARNING: NEW ENTRY !!
-3042936	tehty; Staphylococcus aureus +++; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	12	12	!! WARNING: NEW ENTRY !!
-3044889	jivex + am	NA	0	12 lead EKG panel	12	12	!! WARNING: NEW ENTRY !!
-3045424	Tutkimuksen tulos: 1+	NA	0	Erythrocytes [Presence] in Urine	12	11	!! WARNING: NEW ENTRY !!
+3009261	Resultat: +	NA	0	Glucose [Presence] in Urine by Test strip	17	13	NA
+3011397	h+	NA	0	Hemoglobin [Presence] in Urine by Test strip	17	17	NA
+3013512	Tehty+V4R	NA	0	EKG study	17	17	NA
+3014051	Provresultat: 1+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	17	16	NA
+3016251	Tutkimuksen tulos: +	NA	0	Hemoglobin.gastrointestinal [Presence] in Stool	17	11	NA
+3018095	+2	NA	0	Leukocytes [#/volume] in Urine	17	17	NA
+3018095	2 +	NA	0	Leukocytes [#/volume] in Urine	17	17	NA
+3018095	4 +	NA	0	Leukocytes [#/volume] in Urine	17	15	NA
+3024135	Tehty STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / ++Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	17	17	NA
+3024135	Tehty STREPTOCOCCUS PYOGENES(A)  / +Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	17	17	NA
+3035350	+1	NA	0	Ketones [Presence] in Urine by Test strip	17	17	NA
+3035350	Provresultat: 2+	NA	0	Ketones [Presence] in Urine by Test strip	17	17	NA
+3041096	Resultat: 1+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	17	15	NA
+3042936	Tehty; LEUKOSYYTTEJÄ +++; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	17	16	NA
+3044889	jivex+am	NA	0	12 lead EKG panel	17	17	NA
+3045424	Tutkimuksen tulos: 2+	NA	0	Erythrocytes [Presence] in Urine	17	16	NA
+40763086	Provresultat: +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	17	16	NA
+3005570	2+	NA	0	Glucose [Moles/volume] in Urine	16	13	NA
+3007853	tehty; IHON NNNNNALIA SEKAFLOORAA ++	NA	0	Bacteria identified in Skin by Aerobe culture	16	14	NA
+3009261	Tutkimuksen tulos: +	NA	0	Glucose [Presence] in Urine by Test strip	16	15	NA
+3014051	Vastaus: 1+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	16	14	NA
+3018095	Tutkimuksen tulos: 2+	NA	0	Leukocytes [#/volume] in Urine	16	15	NA
+3041096	Provresultat: 2+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	16	15	NA
+3041096	Resultat: +/- Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	16	15	NA
+3044889	ann.muk+jivex	NA	0	12 lead EKG panel	16	16	NA
+3045424	Tutkimuksen tulos: 3+	NA	0	Erythrocytes [Presence] in Urine	16	15	NA
+36304419	Provresultat: 3+	NA	0	Bacteria [Presence] in Urine	16	13	NA
+3003694	O Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	15	15	NA
+3007853	tehty; Staphylococcus aureus +	NA	0	Bacteria identified in Skin by Aerobe culture	15	13	NA
+3014051	Provresultat: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	15	12	NA
+3014051	Resultat: 3+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	15	14	NA
+3019832	+/-	NA	0	Treponema pallidum Ab [Presence] in Serum	15	9	NA
+3021601	Vastaus: +	NA	0	Nitrite [Presence] in Urine by Test strip	15	13	NA
+3024135	StrC +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	15	15	NA
+3024135	StrG/C+	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	15	14	NA
+3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri 2+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	15	15	NA
+3041096	2++	NA	0	Erythrocytes [Presence] in Urine by Automated	15	15	NA
+3045414	4+	NA	0	Leukocytes [Presence] in Urine	15	12	NA
+3045683	02+.05-	NA	1	HLA typing for celiac disease panel - Blood or Tissue	15	15	HLA genotype
+40763086	3+++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	15	15	NA
+3009261	1+ *	NA	0	Glucose [Presence] in Urine by Test strip	14	14	NA
+3009261	Resultat: +++	NA	0	Glucose [Presence] in Urine by Test strip	14	8	NA
+3009261	Tutkimuksen tulos: 2+	NA	0	Glucose [Presence] in Urine by Test strip	14	14	NA
+3009261	Vastaus: +++	NA	0	Glucose [Presence] in Urine by Test strip	14	7	NA
+3009261	Vastaus: 1+	NA	0	Glucose [Presence] in Urine by Test strip	14	14	NA
+3009261	h+	NA	0	Glucose [Presence] in Urine by Test strip	14	13	NA
+3011397	+H	NA	0	Hemoglobin [Presence] in Urine by Test strip	14	14	NA
+3014051	Provresultat: +	NA	0	Protein [Presence] in Urine by Test strip	14	14	NA
+3014051	Provresultat: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	14	12	NA
+3024135	Tehty Streptococcus pyogenes / +++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	14	14	NA
+3024135	Tehty Streptococcus pyogenes / +Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	14	13	NA
+3026515	+/-	NA	0	Parvovirus B19 IgM Ab [Units/volume] in Serum	14	14	NA
+3033319	+(Pos)	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	14	14	NA
+3035350	Tutkimuksen tulos: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	14	12	NA
+3035350	Vastaus: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	14	10	NA
+3042936	Tehty; STAPHYLOCOCCUS NNNNNUS +++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	14	13	NA
+3011397	Heikko+	NA	0	Hemoglobin [Presence] in Urine by Test strip	13	13	NA
+3014051	+++*	NA	0	Protein [Presence] in Urine by Test strip	13	12	NA
+3014051	Resultat: +-	NA	0	Protein [Presence] in Urine by Test strip	13	10	NA
+3014051	Vastaus: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	13	12	NA
+3020321	tehty; Streptococcus agalactiae +++	NA	0	Streptococcus agalactiae [Presence] in Vaginal fluid by Organism specific culture	13	12	NA
+3037121	1 +	NA	0	Protein [Mass/volume] in Urine	13	13	NA
+3042936	tehty; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	13	10	NA
+40763086	Resultat: ++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	13	11	NA
+3011397	Provresultat: +	NA	0	Hemoglobin [Presence] in Urine by Test strip	12	12	NA
+3014051	Vastaus: 3+	NA	0	Protein [Presence] in Urine by Test strip	12	9	NA
+3014973	+++	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	12	9	NA
+3018095	1 +	NA	0	Leukocytes [#/volume] in Urine	12	12	NA
+3024135	StrG +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	NA
+3024135	TEHTY; STREPTOCOCCUS BETAHEMOLYTICUS (EI A,C,G) Epätodennäköinen patogeeni.     Osannolik pathogen.   ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	NA
+3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	11	NA
+3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	NA
+3024403	2+	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	12	9	NA
+3035350	2+ *	NA	0	Ketones [Presence] in Urine by Test strip	12	12	NA
+3035350	Vastaus: 1+	NA	0	Ketones [Presence] in Urine by Test strip	12	12	NA
+3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.025 veri 2+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	12	11	NA
+3041096	+3	NA	0	Erythrocytes [Presence] in Urine by Automated	12	12	NA
+3042936	Tehty; LEUKOSYYTTEJÄ +; EI BAKTEEREITA; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	12	11	NA
+3042936	tehty; NEGATIIVINEN; Staphylococcus aureus ++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	12	8	NA
+3042936	tehty; Staphylococcus aureus +++; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	12	12	NA
+3044889	jivex + am	NA	0	12 lead EKG panel	12	12	NA
+3045424	Tutkimuksen tulos: 1+	NA	0	Erythrocytes [Presence] in Urine	12	11	NA
 3051714	+(pos)	1	1	Fibrin D-dimer FEU [Mass/volume] in Platelet poor plasma	12	11	NA
-40758897	+*	NA	0	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	12	12	!! WARNING: NEW ENTRY !!
-40759836	+/-	NA	0	Histone Ab [Presence] in Serum by Immunoblot	12	12	!! WARNING: NEW ENTRY !!
-3007853	tehty; ALUEEN NNNNNALIA NNNNNA +	NA	0	Bacteria identified in Skin by Aerobe culture	11	11	!! WARNING: NEW ENTRY !!
-3007853	tehty; ALUEEN NNNNNALIA NNNNNA ++	NA	0	Bacteria identified in Skin by Aerobe culture	11	10	!! WARNING: NEW ENTRY !!
-3009261	Vastaus: 2+	NA	0	Glucose [Presence] in Urine by Test strip	11	7	!! WARNING: NEW ENTRY !!
-3010380	+	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	11	11	!! WARNING: NEW ENTRY !!
-3011397	Provresultat: +++	NA	0	Hemoglobin [Presence] in Urine by Test strip	11	11	!! WARNING: NEW ENTRY !!
-3014051	4+ *	NA	0	Protein [Presence] in Urine by Test strip	11	10	!! WARNING: NEW ENTRY !!
-3014051	Tutkimuksen tulos: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	11	11	!! WARNING: NEW ENTRY !!
-3016888	Tutkimuksen tulos: +/-	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	11	11	!! WARNING: NEW ENTRY !!
-3018095	+1	NA	0	Leukocytes [#/volume] in Urine	11	11	!! WARNING: NEW ENTRY !!
+40758897	+*	NA	0	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	12	12	NA
+40759836	+/-	NA	0	Histone Ab [Presence] in Serum by Immunoblot	12	12	NA
+3007853	tehty; ALUEEN NNNNNALIA NNNNNA +	NA	0	Bacteria identified in Skin by Aerobe culture	11	11	NA
+3007853	tehty; ALUEEN NNNNNALIA NNNNNA ++	NA	0	Bacteria identified in Skin by Aerobe culture	11	10	NA
+3009261	Vastaus: 2+	NA	0	Glucose [Presence] in Urine by Test strip	11	7	NA
+3010380	+	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	11	11	NA
+3011397	Provresultat: +++	NA	0	Hemoglobin [Presence] in Urine by Test strip	11	11	NA
+3014051	4+ *	NA	0	Protein [Presence] in Urine by Test strip	11	10	NA
+3014051	Tutkimuksen tulos: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	11	11	NA
+3016888	Tutkimuksen tulos: +/-	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	11	11	NA
+3018095	+1	NA	0	Leukocytes [#/volume] in Urine	11	11	NA
 3023511	+(pos)	1	1	Choriogonadotropin [Units/volume] in Urine	11	11	NA
-3024135	StrG/C++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	10	!! WARNING: NEW ENTRY !!
-3024135	StrG/C+++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	!! WARNING: NEW ENTRY !!
-3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	!! WARNING: NEW ENTRY !!
-3024135	Tutkimuksen tulos: Ps-StrVi Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) +++Herkkyysmääritys 1.Penisilliini S Kefuroksiimi S Erytromysiini S Klindamysiini S 1. Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) (Nieluerite)	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	!! WARNING: NEW ENTRY !!
-3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	!! WARNING: NEW ENTRY !!
-3029634	+/-	NA	0	Reagin Ab [Titer] in Serum by VDRL	11	7	!! WARNING: NEW ENTRY !!
-3029937	1 +	NA	0	Albumin [Presence] in Urine by Test strip	11	11	!! WARNING: NEW ENTRY !!
-3031040	Tutkimuksen tulos: +	NA	0	Bacteria [#/volume] in Urine by Automated count	11	11	!! WARNING: NEW ENTRY !!
-3037121	+2	NA	0	Protein [Mass/volume] in Urine	11	10	!! WARNING: NEW ENTRY !!
-3037467	TEHTY U-Omp: >1.030U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	11	11	!! WARNING: NEW ENTRY !!
-3041096	+4	NA	0	Erythrocytes [Presence] in Urine by Automated	11	11	!! WARNING: NEW ENTRY !!
-3042936	tehty; IHON NNNNNALIA SEKAFLOORAA +; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	11	11	!! WARNING: NEW ENTRY !!
-3042936	tehty; Staphylococcus aureus +; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	11	10	!! WARNING: NEW ENTRY !!
-3045414	Tutkimuksen tulos: 2+	NA	0	Leukocytes [Presence] in Urine	11	10	!! WARNING: NEW ENTRY !!
-3045414	Tutkimuksen tulos: 3+	NA	0	Leukocytes [Presence] in Urine	11	11	!! WARNING: NEW ENTRY !!
-3045424	+*	NA	0	Erythrocytes [Presence] in Urine	11	9	!! WARNING: NEW ENTRY !!
-3050238	URAAT+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	11	11	!! WARNING: NEW ENTRY !!
-36304419	++++	NA	0	Bacteria [Presence] in Urine	11	10	!! WARNING: NEW ENTRY !!
-40763086	2 +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	11	11	!! WARNING: NEW ENTRY !!
-40763086	3 +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	11	11	!! WARNING: NEW ENTRY !!
-3002582	1 +	NA	0	Erythrocytes [#/volume] in Urine	10	10	!! WARNING: NEW ENTRY !!
-3003694	AB+(pos)	NA	0	ABO and Rh group [Type] in Blood	10	10	!! WARNING: NEW ENTRY !!
-3008116	1+	NA	0	Ketones [Moles/volume] in Urine by Test strip	10	9	!! WARNING: NEW ENTRY !!
-3009261	Resultat: 4+ Lomake	NA	0	Glucose [Presence] in Urine by Test strip	10	5	!! WARNING: NEW ENTRY !!
-3009261	Tutkimuksen tulos: ++	NA	0	Glucose [Presence] in Urine by Test strip	10	8	!! WARNING: NEW ENTRY !!
-3015736	++	NA	0	pH of Urine	10	10	!! WARNING: NEW ENTRY !!
-3016251	h+	NA	0	Hemoglobin.gastrointestinal [Presence] in Stool	10	8	!! WARNING: NEW ENTRY !!
+3024135	StrG/C++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	10	NA
+3024135	StrG/C+++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
+3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
+3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
+3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
+3024135	Tutkimuksen tulos: Ps-StrVi Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) +++Herkkyysmääritys 1.Penisilliini S Kefuroksiimi S Erytromysiini S Klindamysiini S 1. Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) (Nieluerite)	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
+3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
+3029634	+/-	NA	0	Reagin Ab [Titer] in Serum by VDRL	11	7	NA
+3029937	1 +	NA	0	Albumin [Presence] in Urine by Test strip	11	11	NA
+3031040	Tutkimuksen tulos: +	NA	0	Bacteria [#/volume] in Urine by Automated count	11	11	NA
+3037121	+2	NA	0	Protein [Mass/volume] in Urine	11	10	NA
+3037467	TEHTY U-Omp: >1.030U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	11	11	NA
+3041096	+4	NA	0	Erythrocytes [Presence] in Urine by Automated	11	11	NA
+3042936	tehty; IHON NNNNNALIA SEKAFLOORAA +; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	11	11	NA
+3042936	tehty; Staphylococcus aureus +; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	11	10	NA
+3045414	Tutkimuksen tulos: 2+	NA	0	Leukocytes [Presence] in Urine	11	10	NA
+3045414	Tutkimuksen tulos: 3+	NA	0	Leukocytes [Presence] in Urine	11	11	NA
+3045424	+*	NA	0	Erythrocytes [Presence] in Urine	11	9	NA
+3050238	URAAT+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	11	11	NA
+36304419	++++	NA	0	Bacteria [Presence] in Urine	11	10	NA
+40763086	2 +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	11	11	NA
+40763086	3 +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	11	11	NA
+3002582	1 +	NA	0	Erythrocytes [#/volume] in Urine	10	10	NA
+3003694	AB+(pos)	NA	0	ABO and Rh group [Type] in Blood	10	10	NA
+3008116	1+	NA	0	Ketones [Moles/volume] in Urine by Test strip	10	9	NA
+3009261	Resultat: 4+ Lomake	NA	0	Glucose [Presence] in Urine by Test strip	10	5	NA
+3009261	Tutkimuksen tulos: ++	NA	0	Glucose [Presence] in Urine by Test strip	10	8	NA
+3015736	++	NA	0	pH of Urine	10	10	NA
+3016251	h+	NA	0	Hemoglobin.gastrointestinal [Presence] in Stool	10	8	NA
 3016879	+(pos)	1	1	Cocaine [Presence] in Urine	10	6	NA
-3018834	+	NA	0	Bilirubin.total [Presence] in Urine by Test strip	10	9	!! WARNING: NEW ENTRY !!
-3019150	++	NA	0	Specific gravity of Urine by Refractometry	10	10	!! WARNING: NEW ENTRY !!
-3019150	+++	NA	0	Specific gravity of Urine by Refractometry	10	10	!! WARNING: NEW ENTRY !!
-3021601	2+	NA	0	Nitrite [Presence] in Urine by Test strip	10	10	!! WARNING: NEW ENTRY !!
-3021601	Resultat: ++	NA	0	Nitrite [Presence] in Urine by Test strip	10	7	!! WARNING: NEW ENTRY !!
-3021601	Tutkimuksen tulos: 1+	NA	0	Nitrite [Presence] in Urine by Test strip	10	9	!! WARNING: NEW ENTRY !!
-3022907	+++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	!! WARNING: NEW ENTRY !!
-3022907	++++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	!! WARNING: NEW ENTRY !!
-3022907	2+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	10	!! WARNING: NEW ENTRY !!
-3022907	4+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	!! WARNING: NEW ENTRY !!
-3024135	StrA +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	10	10	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	10	10	!! WARNING: NEW ENTRY !!
-3024135	Tehty Viljely: STREPTOCOCCUS PYOGENES(A)  / +++Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	10	10	!! WARNING: NEW ENTRY !!
-3029287	++	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	10	10	!! WARNING: NEW ENTRY !!
-3031040	Resultat: >10*5+bl.fl.	NA	0	Bacteria [#/volume] in Urine by Automated count	10	10	!! WARNING: NEW ENTRY !!
-3033319	+(pos) Heikko positiivinen.	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	10	10	!! WARNING: NEW ENTRY !!
-3035350	Provresultat: +	NA	0	Ketones [Presence] in Urine by Test strip	10	9	!! WARNING: NEW ENTRY !!
-3037467	eryt+/-	NA	0	Urinalysis macro (dipstick) panel - Urine	10	10	!! WARNING: NEW ENTRY !!
-3041096	+/- Intact	NA	0	Erythrocytes [Presence] in Urine by Automated	10	10	!! WARNING: NEW ENTRY !!
-3041096	+2	NA	0	Erythrocytes [Presence] in Urine by Automated	10	10	!! WARNING: NEW ENTRY !!
-3041096	-/+	NA	0	Erythrocytes [Presence] in Urine by Automated	10	10	!! WARNING: NEW ENTRY !!
-3042936	Tehty; LEUKOSYYTTEJÄ ++; EI BAKTEEREITA; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	10	8	!! WARNING: NEW ENTRY !!
-36304419	Provresultat: 2+	NA	0	Bacteria [Presence] in Urine	10	7	!! WARNING: NEW ENTRY !!
-36304419	Vastaus: +	NA	0	Bacteria [Presence] in Urine	10	8	!! WARNING: NEW ENTRY !!
-40758895	++++	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	10	8	!! WARNING: NEW ENTRY !!
-40758897	++*	NA	0	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	10	9	!! WARNING: NEW ENTRY !!
-40763086	Provresultat: 2++ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	10	9	!! WARNING: NEW ENTRY !!
-42868415	+/-	NA	0	European tick borne encephalitis virus IgM Ab [Presence] in Cerebral spinal fluid by Immunoassay	10	10	!! WARNING: NEW ENTRY !!
-3002582	++++ 10E6/l	NA	0	Erythrocytes [#/volume] in Urine	9	9	!! WARNING: NEW ENTRY !!
-3002582	+2	NA	0	Erythrocytes [#/volume] in Urine	9	9	!! WARNING: NEW ENTRY !!
-3003694	B Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	9	9	!! WARNING: NEW ENTRY !!
-3007853	Tehty; Staphylococcus aureus ++	NA	0	Bacteria identified in Skin by Aerobe culture	9	9	!! WARNING: NEW ENTRY !!
-3007853	tehty; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   ++	NA	0	Bacteria identified in Skin by Aerobe culture	9	9	!! WARNING: NEW ENTRY !!
-3008230	Tutkimuksen tulos: +/- AU/ml	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	9	6	!! WARNING: NEW ENTRY !!
-3009261	2+ *	NA	0	Glucose [Presence] in Urine by Test strip	9	8	!! WARNING: NEW ENTRY !!
-3009261	Provresultat: +++	NA	0	Glucose [Presence] in Urine by Test strip	9	8	!! WARNING: NEW ENTRY !!
-3011397	Vastaus: 2+	NA	0	Hemoglobin [Presence] in Urine by Test strip	9	8	!! WARNING: NEW ENTRY !!
-3014051	Tutkimuksen tulos: +/-	NA	0	Protein [Presence] in Urine by Test strip	9	9	!! WARNING: NEW ENTRY !!
-3018095	Tutkimuksen tulos: 1+	NA	0	Leukocytes [#/volume] in Urine	9	9	!! WARNING: NEW ENTRY !!
-3018095	Tutkimuksen tulos: 4+	NA	0	Leukocytes [#/volume] in Urine	9	8	!! WARNING: NEW ENTRY !!
-3024135	Tehty 1. LÖYDÖS: (Viljely) Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	!! WARNING: NEW ENTRY !!
-3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	!! WARNING: NEW ENTRY !!
-3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta: ei1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	!! WARNING: NEW ENTRY !!
-3024135	Tehty Streptococcus pyogenes / ++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	!! WARNING: NEW ENTRY !!
-3027944	+,ei varm.	NA	0	Amphetamines [Presence] in Urine	9	9	!! WARNING: NEW ENTRY !!
-3029287	+++	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	9	9	!! WARNING: NEW ENTRY !!
-3029937	Heikko+	NA	0	Albumin [Presence] in Urine by Test strip	9	9	!! WARNING: NEW ENTRY !!
-3033319	Posit+	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	9	9	!! WARNING: NEW ENTRY !!
-3037121	4+	NA	0	Protein [Mass/volume] in Urine	9	9	!! WARNING: NEW ENTRY !!
-3041096	++++*	NA	0	Erythrocytes [Presence] in Urine by Automated	9	9	!! WARNING: NEW ENTRY !!
-3041096	+/ -	NA	0	Erythrocytes [Presence] in Urine by Automated	9	5	!! WARNING: NEW ENTRY !!
-3041096	1 +	NA	0	Erythrocytes [Presence] in Urine by Automated	9	9	!! WARNING: NEW ENTRY !!
-3041096	4++++	NA	0	Erythrocytes [Presence] in Urine by Automated	9	9	!! WARNING: NEW ENTRY !!
-3041096	Provresultat: 4+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	9	6	!! WARNING: NEW ENTRY !!
-3041096	Resultat: 4+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	9	8	!! WARNING: NEW ENTRY !!
-3041096	posit +	NA	0	Erythrocytes [Presence] in Urine by Automated	9	5	!! WARNING: NEW ENTRY !!
-3042975	Tutkimuksen tulos: Ps-StrJVi Beetahemol.streptokokki ryhmä G +++Herkkyysmääritys 1.Penisilliini S Erytromysiini S Klindamysiini S 1. Beetahemol.streptokokki ryhmä G (Nieluerite)	NA	0	Streptococcus sp identified in Isolate by Organism specific culture	9	9	!! WARNING: NEW ENTRY !!
-3044889	Am+jivex	NA	0	12 lead EKG panel	9	9	!! WARNING: NEW ENTRY !!
-3044889	Mukaan+jivex	NA	0	12 lead EKG panel	9	9	!! WARNING: NEW ENTRY !!
-3044889	jivex+am.	NA	0	12 lead EKG panel	9	9	!! WARNING: NEW ENTRY !!
-3045424	Tutkimuksen tulos: +	NA	0	Erythrocytes [Presence] in Urine	9	7	!! WARNING: NEW ENTRY !!
-3050238	Na-uraat+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	9	6	!! WARNING: NEW ENTRY !!
-36304419	Vastaus: 3+	NA	0	Bacteria [Presence] in Urine	9	5	!! WARNING: NEW ENTRY !!
-40763086	+/- hieman	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	9	9	!! WARNING: NEW ENTRY !!
-40763086	Resultat: + Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	9	9	!! WARNING: NEW ENTRY !!
+3018834	+	NA	0	Bilirubin.total [Presence] in Urine by Test strip	10	9	NA
+3019150	++	NA	0	Specific gravity of Urine by Refractometry	10	10	NA
+3019150	+++	NA	0	Specific gravity of Urine by Refractometry	10	10	NA
+3021601	2+	NA	0	Nitrite [Presence] in Urine by Test strip	10	10	NA
+3021601	Resultat: ++	NA	0	Nitrite [Presence] in Urine by Test strip	10	7	NA
+3021601	Tutkimuksen tulos: 1+	NA	0	Nitrite [Presence] in Urine by Test strip	10	9	NA
+3022907	+++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	NA
+3022907	++++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	NA
+3022907	2+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	10	NA
+3022907	4+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	NA
+3024135	StrA +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	10	10	NA
+3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	10	10	NA
+3024135	Tehty Viljely: STREPTOCOCCUS PYOGENES(A)  / +++Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	10	10	NA
+3029287	++	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	10	10	NA
+3031040	Resultat: >10*5+bl.fl.	NA	0	Bacteria [#/volume] in Urine by Automated count	10	10	NA
+3033319	+(pos) Heikko positiivinen.	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	10	10	NA
+3035350	Provresultat: +	NA	0	Ketones [Presence] in Urine by Test strip	10	9	NA
+3037467	eryt+/-	NA	0	Urinalysis macro (dipstick) panel - Urine	10	10	NA
+3041096	+/- Intact	NA	0	Erythrocytes [Presence] in Urine by Automated	10	10	NA
+3041096	+2	NA	0	Erythrocytes [Presence] in Urine by Automated	10	10	NA
+3041096	-/+	NA	0	Erythrocytes [Presence] in Urine by Automated	10	10	NA
+3042936	Tehty; LEUKOSYYTTEJÄ ++; EI BAKTEEREITA; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	10	8	NA
+36304419	Provresultat: 2+	NA	0	Bacteria [Presence] in Urine	10	7	NA
+36304419	Vastaus: +	NA	0	Bacteria [Presence] in Urine	10	8	NA
+40758895	++++	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	10	8	NA
+40758897	++*	NA	0	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	10	9	NA
+40763086	Provresultat: 2++ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	10	9	NA
+42868415	+/-	NA	0	European tick borne encephalitis virus IgM Ab [Presence] in Cerebral spinal fluid by Immunoassay	10	10	NA
+3002582	++++ 10E6/l	NA	0	Erythrocytes [#/volume] in Urine	9	9	NA
+3002582	+2	NA	0	Erythrocytes [#/volume] in Urine	9	9	NA
+3003694	B Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	9	9	NA
+3007853	Tehty; Staphylococcus aureus ++	NA	0	Bacteria identified in Skin by Aerobe culture	9	9	NA
+3007853	tehty; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   ++	NA	0	Bacteria identified in Skin by Aerobe culture	9	9	NA
+3008230	Tutkimuksen tulos: +/- AU/ml	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	9	6	NA
+3009261	2+ *	NA	0	Glucose [Presence] in Urine by Test strip	9	8	NA
+3009261	Provresultat: +++	NA	0	Glucose [Presence] in Urine by Test strip	9	8	NA
+3011397	Vastaus: 2+	NA	0	Hemoglobin [Presence] in Urine by Test strip	9	8	NA
+3014051	Tutkimuksen tulos: +/-	NA	0	Protein [Presence] in Urine by Test strip	9	9	NA
+3018095	Tutkimuksen tulos: 1+	NA	0	Leukocytes [#/volume] in Urine	9	9	NA
+3018095	Tutkimuksen tulos: 4+	NA	0	Leukocytes [#/volume] in Urine	9	8	NA
+3024135	Tehty 1. LÖYDÖS: (Viljely) Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
+3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
+3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
+3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta: ei1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
+3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
+3024135	Tehty Streptococcus pyogenes / ++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
+3027944	+,ei varm.	NA	0	Amphetamines [Presence] in Urine	9	9	NA
+3029287	+++	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	9	9	NA
+3029937	Heikko+	NA	0	Albumin [Presence] in Urine by Test strip	9	9	NA
+3033319	Posit+	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	9	9	NA
+3037121	4+	NA	0	Protein [Mass/volume] in Urine	9	9	NA
+3041096	++++*	NA	0	Erythrocytes [Presence] in Urine by Automated	9	9	NA
+3041096	+/ -	NA	0	Erythrocytes [Presence] in Urine by Automated	9	5	NA
+3041096	1 +	NA	0	Erythrocytes [Presence] in Urine by Automated	9	9	NA
+3041096	4++++	NA	0	Erythrocytes [Presence] in Urine by Automated	9	9	NA
+3041096	Provresultat: 4+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	9	6	NA
+3041096	Resultat: 4+ Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	9	8	NA
+3041096	posit +	NA	0	Erythrocytes [Presence] in Urine by Automated	9	5	NA
+3042975	Tutkimuksen tulos: Ps-StrJVi Beetahemol.streptokokki ryhmä G +++Herkkyysmääritys 1.Penisilliini S Erytromysiini S Klindamysiini S 1. Beetahemol.streptokokki ryhmä G (Nieluerite)	NA	0	Streptococcus sp identified in Isolate by Organism specific culture	9	9	NA
+3044889	Am+jivex	NA	0	12 lead EKG panel	9	9	NA
+3044889	Mukaan+jivex	NA	0	12 lead EKG panel	9	9	NA
+3044889	jivex+am.	NA	0	12 lead EKG panel	9	9	NA
+3045424	Tutkimuksen tulos: +	NA	0	Erythrocytes [Presence] in Urine	9	7	NA
+3050238	Na-uraat+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	9	6	NA
+36304419	Vastaus: 3+	NA	0	Bacteria [Presence] in Urine	9	5	NA
+40763086	+/- hieman	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	9	9	NA
+40763086	Resultat: + Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	9	9	NA
 706163	+(pos)	1	1	SARS-CoV-2 (COVID-19) RNA [Presence] in Respiratory system specimen by NAA with probe detection	9	9	NA
-3007853	tehty; ALUEEN NNNNNALIA NNNNNA +++	NA	0	Bacteria identified in Skin by Aerobe culture	8	8	!! WARNING: NEW ENTRY !!
-3007853	tehty; Staphylococcus aureus +++; IHON NNNNNALIA SEKAFLOORAA +++	NA	0	Bacteria identified in Skin by Aerobe culture	8	7	!! WARNING: NEW ENTRY !!
-3009261	Över 3+	NA	0	Glucose [Presence] in Urine by Test strip	8	7	!! WARNING: NEW ENTRY !!
-3010521	+/-*	NA	0	Mycoplasma pneumoniae IgM Ab [Presence] in Serum by Immunoassay	8	8	!! WARNING: NEW ENTRY !!
-3011397	+1	NA	0	Hemoglobin [Presence] in Urine by Test strip	8	8	!! WARNING: NEW ENTRY !!
-3011397	Tutkimuksen tulos: 3+	NA	0	Hemoglobin [Presence] in Urine by Test strip	8	8	!! WARNING: NEW ENTRY !!
-3013139	+/-	NA	0	Helicobacter pylori Ag [Presence] in Stool	8	8	!! WARNING: NEW ENTRY !!
-3014051	1 +	NA	0	Protein [Presence] in Urine by Test strip	8	8	!! WARNING: NEW ENTRY !!
-3015736	+++	NA	0	pH of Urine	8	8	!! WARNING: NEW ENTRY !!
+3007853	tehty; ALUEEN NNNNNALIA NNNNNA +++	NA	0	Bacteria identified in Skin by Aerobe culture	8	8	NA
+3007853	tehty; Staphylococcus aureus +++; IHON NNNNNALIA SEKAFLOORAA +++	NA	0	Bacteria identified in Skin by Aerobe culture	8	7	NA
+3009261	Över 3+	NA	0	Glucose [Presence] in Urine by Test strip	8	7	NA
+3010521	+/-*	NA	0	Mycoplasma pneumoniae IgM Ab [Presence] in Serum by Immunoassay	8	8	NA
+3011397	+1	NA	0	Hemoglobin [Presence] in Urine by Test strip	8	8	NA
+3011397	Tutkimuksen tulos: 3+	NA	0	Hemoglobin [Presence] in Urine by Test strip	8	8	NA
+3013139	+/-	NA	0	Helicobacter pylori Ag [Presence] in Stool	8	8	NA
+3014051	1 +	NA	0	Protein [Presence] in Urine by Test strip	8	8	NA
+3015736	+++	NA	0	pH of Urine	8	8	NA
 3018834	+(pos)	1	1	Bilirubin.total [Presence] in Urine by Test strip	8	7	NA
-3024135	StrG +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	6	!! WARNING: NEW ENTRY !!
-3024135	StrG++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	7	!! WARNING: NEW ENTRY !!
-3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinilleja kefalosporiineille sekä yleensä herkkiä klindamysiinille.Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	!! WARNING: NEW ENTRY !!
-3024135	Tehty Viljely: STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / +++Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	!! WARNING: NEW ENTRY !!
-3024403	4+	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	8	5	!! WARNING: NEW ENTRY !!
-3025149	++	NA	0	Bordetella pertussis IgA Ab [Units/volume] in Serum	8	8	!! WARNING: NEW ENTRY !!
-3025941	norm.fl +++	NA	0	Bacteria identified in Stool by Culture	8	8	!! WARNING: NEW ENTRY !!
-3026389	Vastaus: +++ Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	8	7	!! WARNING: NEW ENTRY !!
-3031040	+	NA	0	Bacteria [#/volume] in Urine by Automated count	8	7	!! WARNING: NEW ENTRY !!
-3035350	2++	NA	0	Ketones [Presence] in Urine by Test strip	8	8	!! WARNING: NEW ENTRY !!
-3035350	H+	NA	0	Ketones [Presence] in Urine by Test strip	8	7	!! WARNING: NEW ENTRY !!
-3042936	Tehty; LEUKOSYYTTEJÄ +++; EI BAKTEEREITA; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	8	7	!! WARNING: NEW ENTRY !!
-3045414	Tutkimuksen tulos: 4+	NA	0	Leukocytes [Presence] in Urine	8	7	!! WARNING: NEW ENTRY !!
-3045424	Tutkimuksen tulos: +/-	NA	0	Erythrocytes [Presence] in Urine	8	8	!! WARNING: NEW ENTRY !!
-3050238	Muu kide+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	8	8	!! WARNING: NEW ENTRY !!
-3050238	Uraat+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	8	8	!! WARNING: NEW ENTRY !!
-36304419	Tutkimuksen tulos: +	NA	0	Bacteria [Presence] in Urine	8	6	!! WARNING: NEW ENTRY !!
-40763086	1 +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	8	8	!! WARNING: NEW ENTRY !!
-40763086	Provresultat: ++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	8	8	!! WARNING: NEW ENTRY !!
-40763086	Provresultat: +/-	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	8	7	!! WARNING: NEW ENTRY !!
-40763086	Provresultat: 3+++ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	8	7	!! WARNING: NEW ENTRY !!
-4211845	+++	NA	0	Urine protein measurement	8	7	!! WARNING: NEW ENTRY !!
-42868414	+/-	NA	0	European tick borne encephalitis virus IgM Ab [Presence] in Serum by Immunoassay	8	8	!! WARNING: NEW ENTRY !!
-1002224	Kts. Liite {Liite:unikysely+ess}	NA	0	Polysomnography panel	7	7	!! WARNING: NEW ENTRY !!
-3002582	+1	NA	0	Erythrocytes [#/volume] in Urine	7	7	!! WARNING: NEW ENTRY !!
-3002582	+3	NA	0	Erythrocytes [#/volume] in Urine	7	6	!! WARNING: NEW ENTRY !!
+3024135	StrG +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	6	NA
+3024135	StrG++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	7	NA
+3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinilleja kefalosporiineille sekä yleensä herkkiä klindamysiinille.Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	NA
+3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	NA
+3024135	Tehty Viljely: STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / +++Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	NA
+3024403	4+	NA	0	Complement+Immunoglobulin [Units/volume] in Red Blood Cells	8	5	NA
+3025149	++	NA	0	Bordetella pertussis IgA Ab [Units/volume] in Serum	8	8	NA
+3025941	norm.fl +++	NA	0	Bacteria identified in Stool by Culture	8	8	NA
+3026389	Vastaus: +++ Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	8	7	NA
+3031040	+	NA	0	Bacteria [#/volume] in Urine by Automated count	8	7	NA
+3035350	2++	NA	0	Ketones [Presence] in Urine by Test strip	8	8	NA
+3035350	H+	NA	0	Ketones [Presence] in Urine by Test strip	8	7	NA
+3042936	Tehty; LEUKOSYYTTEJÄ +++; EI BAKTEEREITA; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	8	7	NA
+3045414	Tutkimuksen tulos: 4+	NA	0	Leukocytes [Presence] in Urine	8	7	NA
+3045424	Tutkimuksen tulos: +/-	NA	0	Erythrocytes [Presence] in Urine	8	8	NA
+3050238	Muu kide+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	8	8	NA
+3050238	Uraat+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	8	8	NA
+36304419	Tutkimuksen tulos: +	NA	0	Bacteria [Presence] in Urine	8	6	NA
+40763086	1 +	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	8	8	NA
+40763086	Provresultat: ++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	8	8	NA
+40763086	Provresultat: +/-	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	8	7	NA
+40763086	Provresultat: 3+++ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	8	7	NA
+4211845	+++	NA	0	Urine protein measurement	8	7	NA
+42868414	+/-	NA	0	European tick borne encephalitis virus IgM Ab [Presence] in Serum by Immunoassay	8	8	NA
+1002224	Kts. Liite {Liite:unikysely+ess}	NA	0	Polysomnography panel	7	7	NA
+3002582	+1	NA	0	Erythrocytes [#/volume] in Urine	7	7	NA
+3002582	+3	NA	0	Erythrocytes [#/volume] in Urine	7	6	NA
 3005880	+(pos)	1	1	Parainfluenza virus 3 Ag [Presence] in Specimen	7	7	NA
-3007853	tehty; NNNNNKÄYTÄVÄN NNNNNALIFLOORAA +++	NA	0	Bacteria identified in Skin by Aerobe culture	7	7	!! WARNING: NEW ENTRY !!
-3007853	tehty; Staphylococcus aureus +++; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   ++	NA	0	Bacteria identified in Skin by Aerobe culture	7	7	!! WARNING: NEW ENTRY !!
-3008230	+/- AU/ml	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	7	5	!! WARNING: NEW ENTRY !!
-3009261	+/-	NA	0	Glucose [Presence] in Urine by Test strip	7	7	!! WARNING: NEW ENTRY !!
-3009261	Provresultat: +	NA	0	Glucose [Presence] in Urine by Test strip	7	7	!! WARNING: NEW ENTRY !!
-3011397	+/- Intact	NA	0	Hemoglobin [Presence] in Urine by Test strip	7	7	!! WARNING: NEW ENTRY !!
-3011397	Provresultat: +/-	NA	0	Hemoglobin [Presence] in Urine by Test strip	7	7	!! WARNING: NEW ENTRY !!
-3011397	Resultat: +	NA	0	Hemoglobin [Presence] in Urine by Test strip	7	6	!! WARNING: NEW ENTRY !!
-3014051	Provresultat: +-	NA	0	Protein [Presence] in Urine by Test strip	7	6	!! WARNING: NEW ENTRY !!
-3014051	Tutkimuksen tulos: 3+	NA	0	Protein [Presence] in Urine by Test strip	7	5	!! WARNING: NEW ENTRY !!
-3014973	+	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	7	7	!! WARNING: NEW ENTRY !!
-3016251	+/pos	NA	0	Hemoglobin.gastrointestinal [Presence] in Stool	7	5	!! WARNING: NEW ENTRY !!
-3016888	+/- AU/ml	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	7	5	!! WARNING: NEW ENTRY !!
-3022907	++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	7	6	!! WARNING: NEW ENTRY !!
-3024135	+++RYHMÄ G	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	6	!! WARNING: NEW ENTRY !!
-3024135	Tehty 1. LÖYDÖS: Strep.betahemol. (G) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	!! WARNING: NEW ENTRY !!
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	!! WARNING: NEW ENTRY !!
-3024135	Tehty----- LOPULLINEN VASTAUS -----1. LÖYDÖS: (Viljely) STREP.BETA-HAEM.G/C  Määrä: +++   Beta-hemol. streptokokit ovat yl. herkkiä    penisill., kefalospor. ja klindamys.      Erytromysiiniresistenssiä esiintyy.   Herkkyysmääritys pyydettävä tarvittaessa   erikseen.   Bakteerikantaa säilytetään 7 vuorokautta.----- LOPULLINEN VASTAUS -----	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	!! WARNING: NEW ENTRY !!
-3025941	Tehty Campylobacter jejuni / +++Oireetonta tai lieväoireista potilasta ei tarvitse hoitaa antibiootein.En asymtomatisk patient eller en patient med lätt symtom behöver inte behandlas med antibiotika.CIPROFLOXACIN (R)ATSITROMYCIN (S)DOXICYCLINE (R)ERYTROMYCIN (S)Tutkimus sisältää osatutkimukset F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.Analysen innehåller delanalyserna F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.	NA	0	Bacteria identified in Stool by Culture	7	7	!! WARNING: NEW ENTRY !!
-3025941	Tehty Campylobacter jejuni / ++Oireetonta tai lieväoireista potilasta ei tarvitse hoitaa antibiootein.En asymtomatisk patient eller en patient med lätt symtom behöver inte behandlas med antibiotika.CIPROFLOXACIN (R)ATSITROMYCIN (S)DOXICYCLINE (R)ERYTROMYCIN (S)Tutkimus sisältää osatutkimukset F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.Analysen innehåller delanalyserna F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.	NA	0	Bacteria identified in Stool by Culture	7	7	!! WARNING: NEW ENTRY !!
-3026389	Resultat: + Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	7	7	!! WARNING: NEW ENTRY !!
-3029937	+ NNNNN	NA	0	Albumin [Presence] in Urine by Test strip	7	6	!! WARNING: NEW ENTRY !!
-3033319	+ (Pos)	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	7	7	!! WARNING: NEW ENTRY !!
-3035350	Provresultat: 1+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	7	7	!! WARNING: NEW ENTRY !!
-3035350	Tutkimuksen tulos: +++	NA	0	Ketones [Presence] in Urine by Test strip	7	6	!! WARNING: NEW ENTRY !!
-3037121	2 +	NA	0	Protein [Mass/volume] in Urine	7	7	!! WARNING: NEW ENTRY !!
-3037467	TEHTY U-Omp: 1.020U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	!! WARNING: NEW ENTRY !!
-3037467	TEHTY U-Omp: 1.020U-pH-O: 7.0U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	!! WARNING: NEW ENTRY !!
-3037467	TEHTY U-Omp: 1.025U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	!! WARNING: NEW ENTRY !!
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.015 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	!! WARNING: NEW ENTRY !!
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri neg ph 5 prot neg nitr neg leuk 1+	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	!! WARNING: NEW ENTRY !!
-3037467	leuk 2+	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	!! WARNING: NEW ENTRY !!
+3007853	tehty; NNNNNKÄYTÄVÄN NNNNNALIFLOORAA +++	NA	0	Bacteria identified in Skin by Aerobe culture	7	7	NA
+3007853	tehty; Staphylococcus aureus +++; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   ++	NA	0	Bacteria identified in Skin by Aerobe culture	7	7	NA
+3008230	+/- AU/ml	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	7	5	NA
+3009261	+/-	NA	0	Glucose [Presence] in Urine by Test strip	7	7	NA
+3009261	Provresultat: +	NA	0	Glucose [Presence] in Urine by Test strip	7	7	NA
+3011397	+/- Intact	NA	0	Hemoglobin [Presence] in Urine by Test strip	7	7	NA
+3011397	Provresultat: +/-	NA	0	Hemoglobin [Presence] in Urine by Test strip	7	7	NA
+3011397	Resultat: +	NA	0	Hemoglobin [Presence] in Urine by Test strip	7	6	NA
+3014051	Provresultat: +-	NA	0	Protein [Presence] in Urine by Test strip	7	6	NA
+3014051	Tutkimuksen tulos: 3+	NA	0	Protein [Presence] in Urine by Test strip	7	5	NA
+3014973	+	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	7	7	NA
+3016251	+/pos	NA	0	Hemoglobin.gastrointestinal [Presence] in Stool	7	5	NA
+3016888	+/- AU/ml	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	7	5	NA
+3022907	++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	7	6	NA
+3024135	+++RYHMÄ G	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	6	NA
+3024135	Tehty 1. LÖYDÖS: Strep.betahemol. (G) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	NA
+3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	NA
+3024135	Tehty----- LOPULLINEN VASTAUS -----1. LÖYDÖS: (Viljely) STREP.BETA-HAEM.G/C  Määrä: +++   Beta-hemol. streptokokit ovat yl. herkkiä    penisill., kefalospor. ja klindamys.      Erytromysiiniresistenssiä esiintyy.   Herkkyysmääritys pyydettävä tarvittaessa   erikseen.   Bakteerikantaa säilytetään 7 vuorokautta.----- LOPULLINEN VASTAUS -----	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	NA
+3025941	Tehty Campylobacter jejuni / +++Oireetonta tai lieväoireista potilasta ei tarvitse hoitaa antibiootein.En asymtomatisk patient eller en patient med lätt symtom behöver inte behandlas med antibiotika.CIPROFLOXACIN (R)ATSITROMYCIN (S)DOXICYCLINE (R)ERYTROMYCIN (S)Tutkimus sisältää osatutkimukset F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.Analysen innehåller delanalyserna F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.	NA	0	Bacteria identified in Stool by Culture	7	7	NA
+3025941	Tehty Campylobacter jejuni / ++Oireetonta tai lieväoireista potilasta ei tarvitse hoitaa antibiootein.En asymtomatisk patient eller en patient med lätt symtom behöver inte behandlas med antibiotika.CIPROFLOXACIN (R)ATSITROMYCIN (S)DOXICYCLINE (R)ERYTROMYCIN (S)Tutkimus sisältää osatutkimukset F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.Analysen innehåller delanalyserna F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.	NA	0	Bacteria identified in Stool by Culture	7	7	NA
+3026389	Resultat: + Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	7	7	NA
+3029937	+ NNNNN	NA	0	Albumin [Presence] in Urine by Test strip	7	6	NA
+3033319	+ (Pos)	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	7	7	NA
+3035350	Provresultat: 1+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	7	7	NA
+3035350	Tutkimuksen tulos: +++	NA	0	Ketones [Presence] in Urine by Test strip	7	6	NA
+3037121	2 +	NA	0	Protein [Mass/volume] in Urine	7	7	NA
+3037467	TEHTY U-Omp: 1.020U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
+3037467	TEHTY U-Omp: 1.020U-pH-O: 7.0U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
+3037467	TEHTY U-Omp: 1.025U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
+3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.015 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
+3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri neg ph 5 prot neg nitr neg leuk 1+	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
+3037467	leuk 2+	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
 3041096	+(pos)	1	1	Erythrocytes [Presence] in Urine by Automated	7	5	NA
-3041096	3+++	NA	0	Erythrocytes [Presence] in Urine by Automated	7	7	!! WARNING: NEW ENTRY !!
-3042936	Tehty; IHON NNNNNALIA SEKAFLOORAA +; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	7	7	!! WARNING: NEW ENTRY !!
+3041096	3+++	NA	0	Erythrocytes [Presence] in Urine by Automated	7	7	NA
+3042936	Tehty; IHON NNNNNALIA SEKAFLOORAA +; EI ANAEROBIKASVUA	NA	0	Bacteria identified in Isolate by Culture	7	7	NA
 3043649	+(pos)	1	1	Fibrin monomer [Presence] in Platelet poor plasma by Hemagglutination	7	6	NA
-40758895	++*	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	7	7	!! WARNING: NEW ENTRY !!
-40759843	+/-	NA	0	Sjogrens syndrome-A extractable nuclear Ab [Presence] in Serum by Immunoblot	7	7	!! WARNING: NEW ENTRY !!
-40763086	Provresultat: +++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	7	7	!! WARNING: NEW ENTRY !!
-40763086	Resultat: ++ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	7	7	!! WARNING: NEW ENTRY !!
-3005570	+1	NA	0	Glucose [Moles/volume] in Urine	6	6	!! WARNING: NEW ENTRY !!
-3005570	1 +	NA	0	Glucose [Moles/volume] in Urine	6	6	!! WARNING: NEW ENTRY !!
-3007853	Tehty; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++	NA	0	Bacteria identified in Skin by Aerobe culture	6	6	!! WARNING: NEW ENTRY !!
-3007853	tehty; NNNNNKÄYTÄVÄN NNNNNALIFLOORAA +	NA	0	Bacteria identified in Skin by Aerobe culture	6	6	!! WARNING: NEW ENTRY !!
-3007853	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) +++; Staphylococcus aureus +++	NA	0	Bacteria identified in Skin by Aerobe culture	6	6	!! WARNING: NEW ENTRY !!
-3008230	Tutkimuksen tulos: +/-	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	6	6	!! WARNING: NEW ENTRY !!
-3009261	Resultat: 1+ Lomake	NA	0	Glucose [Presence] in Urine by Test strip	6	6	!! WARNING: NEW ENTRY !!
-3011397	+/- intact	NA	0	Hemoglobin [Presence] in Urine by Test strip	6	6	!! WARNING: NEW ENTRY !!
-3011397	Provresultat: ++	NA	0	Hemoglobin [Presence] in Urine by Test strip	6	6	!! WARNING: NEW ENTRY !!
-3014051	+heikko	NA	0	Protein [Presence] in Urine by Test strip	6	6	!! WARNING: NEW ENTRY !!
-3014051	Resultat: +- Lomake	NA	0	Protein [Presence] in Urine by Test strip	6	5	!! WARNING: NEW ENTRY !!
-3016888	Tutkimuksen tulos: ++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	6	5	!! WARNING: NEW ENTRY !!
-3016888	Tutkimuksen tulos: +/- AU/ml	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	6	5	!! WARNING: NEW ENTRY !!
-3020229	+/-	NA	0	Cytomegalovirus DNA [Presence] in Specimen by NAA with probe detection	6	6	!! WARNING: NEW ENTRY !!
-3024135	TEHTY; STREPTOCOCCUS PYOGENES(A)  A,C ja G-ryhmän streptokokit ovat NNNNN herkkiä  penisilliinille ja kefalosporiineille.  A-ryhmän streptokokeista (S.pyogenes) 4% ja C/G-ryhmän  streptokokeista (S.dysgalactiae)10% on resistenttejä  makrolideille ja klindamysiinille.     Streptokocker som hör NNNNN A-, C- eller G-grupper är alltid  känsliga för penicillin och cefalosporiner. 4% av  streptokocker i grupp A och 10% av streptokocker i grupper C  eller G (S.dysgalactiae) är resistenta mot makrolider och  klindamycin.   +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	6	5	!! WARNING: NEW ENTRY !!
-3029937	+2	NA	0	Albumin [Presence] in Urine by Test strip	6	6	!! WARNING: NEW ENTRY !!
-3033319	Posit +	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	6	6	!! WARNING: NEW ENTRY !!
-3035350	1 +	NA	0	Ketones [Presence] in Urine by Test strip	6	6	!! WARNING: NEW ENTRY !!
-3035350	Provresultat: 2+ l	NA	0	Ketones [Presence] in Urine by Test strip	6	6	!! WARNING: NEW ENTRY !!
-3035350	Resultat: 2+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	6	6	!! WARNING: NEW ENTRY !!
-3037467	+2	NA	0	Urinalysis macro (dipstick) panel - Urine	6	6	!! WARNING: NEW ENTRY !!
-3041096	Resultat: + Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	6	5	!! WARNING: NEW ENTRY !!
-3044212	+/-	NA	0	Herpes simplex virus 1+2 IgM Ab [Presence] in Cerebral spinal fluid	6	6	!! WARNING: NEW ENTRY !!
+40758895	++*	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	7	7	NA
+40759843	+/-	NA	0	Sjogrens syndrome-A extractable nuclear Ab [Presence] in Serum by Immunoblot	7	7	NA
+40763086	Provresultat: +++	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	7	7	NA
+40763086	Resultat: ++ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	7	7	NA
+3005570	+1	NA	0	Glucose [Moles/volume] in Urine	6	6	NA
+3005570	1 +	NA	0	Glucose [Moles/volume] in Urine	6	6	NA
+3007853	Tehty; AEROBISTA SEKAFLOORAA Sopii alueen kolonisoivaksi flooraksi.   +++	NA	0	Bacteria identified in Skin by Aerobe culture	6	6	NA
+3007853	tehty; NNNNNKÄYTÄVÄN NNNNNALIFLOORAA +	NA	0	Bacteria identified in Skin by Aerobe culture	6	6	NA
+3007853	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) +++; Staphylococcus aureus +++	NA	0	Bacteria identified in Skin by Aerobe culture	6	6	NA
+3008230	Tutkimuksen tulos: +/-	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	6	6	NA
+3009261	Resultat: 1+ Lomake	NA	0	Glucose [Presence] in Urine by Test strip	6	6	NA
+3011397	+/- intact	NA	0	Hemoglobin [Presence] in Urine by Test strip	6	6	NA
+3011397	Provresultat: ++	NA	0	Hemoglobin [Presence] in Urine by Test strip	6	6	NA
+3014051	+heikko	NA	0	Protein [Presence] in Urine by Test strip	6	6	NA
+3014051	Resultat: +- Lomake	NA	0	Protein [Presence] in Urine by Test strip	6	5	NA
+3016888	Tutkimuksen tulos: ++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	6	5	NA
+3016888	Tutkimuksen tulos: +/- AU/ml	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	6	5	NA
+3020229	+/-	NA	0	Cytomegalovirus DNA [Presence] in Specimen by NAA with probe detection	6	6	NA
+3024135	TEHTY; STREPTOCOCCUS PYOGENES(A)  A,C ja G-ryhmän streptokokit ovat NNNNN herkkiä  penisilliinille ja kefalosporiineille.  A-ryhmän streptokokeista (S.pyogenes) 4% ja C/G-ryhmän  streptokokeista (S.dysgalactiae)10% on resistenttejä  makrolideille ja klindamysiinille.     Streptokocker som hör NNNNN A-, C- eller G-grupper är alltid  känsliga för penicillin och cefalosporiner. 4% av  streptokocker i grupp A och 10% av streptokocker i grupper C  eller G (S.dysgalactiae) är resistenta mot makrolider och  klindamycin.   +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	6	5	NA
+3029937	+2	NA	0	Albumin [Presence] in Urine by Test strip	6	6	NA
+3033319	Posit +	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	6	6	NA
+3035350	1 +	NA	0	Ketones [Presence] in Urine by Test strip	6	6	NA
+3035350	Provresultat: 2+ l	NA	0	Ketones [Presence] in Urine by Test strip	6	6	NA
+3035350	Resultat: 2+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	6	6	NA
+3037467	+2	NA	0	Urinalysis macro (dipstick) panel - Urine	6	6	NA
+3041096	Resultat: + Lomake	NA	0	Erythrocytes [Presence] in Urine by Automated	6	5	NA
+3044212	+/-	NA	0	Herpes simplex virus 1+2 IgM Ab [Presence] in Cerebral spinal fluid	6	6	NA
 3044254	+(pos)*	1	1	Respiratory syncytial virus RNA [Presence] in Specimen by NAA with probe detection	6	6	NA
-3045414	Tutkimuksen tulos: 1+	NA	0	Leukocytes [Presence] in Urine	6	6	!! WARNING: NEW ENTRY !!
-3045424	++*	NA	0	Erythrocytes [Presence] in Urine	6	6	!! WARNING: NEW ENTRY !!
-3050238	Ca-pyrof+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	6	5	!! WARNING: NEW ENTRY !!
-40763086	Vastaus: 1+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	!! WARNING: NEW ENTRY !!
-40763086	Vastaus: 2+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	!! WARNING: NEW ENTRY !!
-40763086	Vastaus: 3+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	!! WARNING: NEW ENTRY !!
+3045414	Tutkimuksen tulos: 1+	NA	0	Leukocytes [Presence] in Urine	6	6	NA
+3045424	++*	NA	0	Erythrocytes [Presence] in Urine	6	6	NA
+3050238	Ca-pyrof+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	6	5	NA
+40763086	Vastaus: 1+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	NA
+40763086	Vastaus: 2+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	NA
+40763086	Vastaus: 3+ Lomake	NA	0	Leukocyte esterase [Presence] in Urine by Automated test strip	6	6	NA
 3044938	Tutkimuksen tulos: +(pos)	1	1	Influenza virus A RNA [Presence] in Specimen by NAA with probe detection	5	5	NA
