@@ -62,18 +62,13 @@ COLS = ["REFERENCE_RANGE_LOW_MEDIAN", "n_records_low", "n_subjects_low",
 
 
 def run_summaries(tmp_path, df):
-    """Write df (with the other input columns filled in) as an engine run, with its log, and run the summaries on it."""
+    """Write df (with the other input columns filled in) as an engine run, and run the summaries on it."""
     for c, v in {"cleaned-post-inj::MEASUREMENT_UNIT": "u", "cleaned-pre-inj::MEASUREMENT_UNIT": "u", "SEX": "female",
                  "EVENT_AGE": "50", "REFERENCE_RANGE_LOWER_VALUE": "NA", "REFERENCE_RANGE_UPPER_VALUE": "NA",
                  "TEST_OUTCOME": "N", "IS_UNIT_EXTRACTED": "0", "IS_VALUE_EXTRACTED": "0", "QC_PASS": "1"}.items():
         if c not in df:
             df[c] = v
     df.to_parquet(tmp_path / "run.parquet", index=False)
-    # the engine's log next to its output, naming the injection results and the tables it used (as kanta.engine logs them)
-    sha = lock.read_lock()["injection"]["sha256"]
-    (tmp_path / "run.log").write_text(
-        f"... INFO - META table  engine/data/pos_text_mapping.tsv sha256 {lock.sha256(config.POS_TEXT_MAP_FILE)}\n"
-        f"... Reference injection: pinned snapshot engine/data/injection_results.tsv, sha256 {sha[:12]} (no download; ...)\n")
 
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "KANTA_DATA_ROOT": str(tmp_path)}
     r = subprocess.run([sys.executable, "-m", "kanta.report.summaries", "--input", str(tmp_path / "run.parquet"),
@@ -115,7 +110,7 @@ def test_reference_medians(tmp_path):
     inj = lock.read_lock()["injection"]
     for line in ("source_run: \"run_2026_01_01\"", "n_subjects_summary_threshold: 5", "n_subjects_values_threshold: 60",
                  "reference_min_limit_share: 0.1", "reference_adult_age: 18", "reference_statistic: median",
-                 f"results_sha256: \"{inj['sha256']}\"", "matches_engine_run_log: true"):
+                 f"results_sha256: \"{inj['sha256']}\""):
         assert line in settings, (line, settings)
     min_count = lock.parse_settings(inj["settings"]).get("min_count")
     assert f"n_records_unit_injection_threshold: {min_count or 'null'}" in settings
@@ -173,7 +168,7 @@ def test_posneg(tmp_path):
     settings = (tmp_path / "out" / "upstreamSettings.yaml").read_text()
     for line in (f"  sha256: \"{lock.sha256(config.POS_TEXT_MAP_FILE)}\"", "summaryPosNeg, summaryReference]"):
         assert line in settings, (line, settings)
-    assert settings.split("pos_neg_table:")[1].split("\n")[2].strip().startswith("matches_engine_run_log: true")
+    assert "matches_engine_run_log" not in settings  # frozen summaries: no comparison with an engine run
 
     # the check fails on the unmasked table: r-trap's NEG and s-trap's NEG leave 3 and 2 people
     bad = tmp_path / "unmasked"

@@ -4100,7 +4100,7 @@ def _concept_job(d):
     labs' shares (for the lab pages) and its release name."""
     ctx = _SITE
     args, part, built, paged = ctx["args"], ctx["part"], ctx["built"], ctx["paged"]
-    ids_by_label, lab_region, ids_priv = ctx["ids_by_label"], ctx["lab_region"], ctx["ids_priv"]
+    ids_by_label, lab_region = ctx["ids_by_label"], ctx["lab_region"]
     meta = json.loads((d / "meta.json").read_text())
     s = read_tsv(d / "summary.tsv").iloc[0].to_dict()
     s["omop"] = str(int(s["omop"]))
@@ -4130,8 +4130,6 @@ def _concept_job(d):
         if bad := P.small_counts(rep[p.name], COUNTS):
             raise SystemExit(f"{p}: counts under {MIN_N}: {'; '.join(bad[:5])}")
     clabs = read_tsv(d / "labs.tsv") if (d / "labs.tsv").exists() else pd.DataFrame()
-    if len(clabs) and "rows" not in clabs.columns and ids_priv is not None:  # tables from before the rows column
-        clabs = concept_labs(o, files, ids_priv)
     if len(clabs):
         clabs["lab_id"], clabs["label"] = clabs["lab_id"].astype(str), clabs["label"].astype(str)
         conc = [(r.lab_id, (o, s["name"], float(r.pct_concept), float(r.ratio), getattr(r, "rows", None)))
@@ -4193,9 +4191,6 @@ def stage_site(args, omops):
         labs["label"] = labs["label"].astype(str)
     lab_conc = {}  # lab_id -> [(omop, name, % of the concept, ratio, rows)]
     regions = read_tsv(ldir / "regions.tsv") if (ldir / "regions.tsv").exists() else None
-    ids_priv = pd.read_parquet(ldir / "ids.parquet") if (ldir / "ids.parquet").exists() else None  # private: joins only
-    if ids_priv is not None:
-        ids_priv["lab_id"] = ids_priv["lab_id"].astype(str)
     ids_by_label = dict(zip(labs["label"], labs["lab_id"])) if len(labs) else {}
     lab_region = ({lid: r for lid, r in zip(labs["lab_id"], labs["region"]) if isinstance(r, str) and r}
                   if len(labs) and "region" in labs.columns else {})
@@ -4218,7 +4213,7 @@ def stage_site(args, omops):
     # the concept pages, --workers at a time (forked processes: each reads its own tables and writes its own files;
     # the shared totals come back with the results)
     _SITE.update(args=args, part=part, built=built, release=release, paged=paged, ids_by_label=ids_by_label,
-                 lab_region=lab_region, ids_priv=ids_priv, groups_of=groups_of)
+                 lab_region=lab_region, groups_of=groups_of)
     bar = Progress("Site: concept pages", len(tdirs))
     for ci, res in enumerate(pool_map(_concept_job, tdirs, args.workers), 1):
         bar.update(ci, f"OMOP {res['omop']}" if res else "")

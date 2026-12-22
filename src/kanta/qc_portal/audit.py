@@ -86,7 +86,7 @@ input cached as rows_<input>/outcomes.parquet): each row's location pattern comb
 A concept with no numeric rows to check (too few people, or no canonical range, e.g. a pos / neg test) gets this part
 only. --all counts every row, so such concepts are included.
 
-Privacy (as sp_qc.py; a hard condition): every published number covers >= --min-n (5) people, not just rows.
+Privacy (as sp_qc.py; a hard condition): every published number covers >= 5 people (kanta.privacy.MIN_N, fixed), not just rows.
   - A group is shown when its rows cover >= 5 people (merged sketches), else BELOW_THRESHOLD with no statistics. Within
     each test x unit x harmonized unit (the composition the QC portal shows), the hidden groups together are none or
     >= 5 people (secondary suppression), so no shown total minus the shown groups gives a small one away.
@@ -810,8 +810,6 @@ def build_parser():
                         "also the tolerance when matching a factor to a unit of the conversion table")
     p.add_argument("--min-stratum-rows", type=int, default=100,
                    help="Rows a sex x age stratum needs for its own canonical range")
-    p.add_argument("--min-n", type=int, default=5, choices=range(1, P.SKETCH + 1), metavar=f"1..{P.SKETCH}",
-                   help="People every published number must cover")
     p.add_argument("--top-n-tests", type=int, default=6, help="Tests listed by name (the rest pooled as 'other')")
     p.add_argument("--table-rows", type=int, default=15, help="Flagged groups listed in the flagged table")
     p.add_argument("--ks-d", type=float, default=0.3,
@@ -878,7 +876,6 @@ def main():
     args = build_parser().parse_args()
     C.resolve_run_dir(args, {"out_dir": "audit", "cache": "cache"})
     prof = C.start_profile(args)
-    P.MIN_N = args.min_n
     omops = ([args.omop_id] if args.omop_id else []) + [x for o in args.omop for x in o.split(",") if x.strip()]
     omops = list(dict.fromkeys(o.strip() for o in omops))
     if not omops and not args.all:
