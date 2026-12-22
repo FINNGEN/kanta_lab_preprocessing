@@ -758,7 +758,7 @@ def build_parser():
     p.add_argument("--omop", nargs="+", default=[], help="OMOP_IDs to audit (space- or comma-separated)")
     p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows (all rows, "
                    "with a number or not)")
-    p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
+    p.add_argument("--min-rows", type=int, default=0, help="With --all: OMOPs with at least this many rows (default: every OMOP)")
     p.add_argument("--input", type=Path, default=None,
                    help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(C.ENGINE_DIR) + (f" (now {C.latest_engine_output()})" if C.latest_engine_output() else ""))
     C.add_run_dir_arg(p)

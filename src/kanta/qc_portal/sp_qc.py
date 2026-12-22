@@ -1387,7 +1387,7 @@ def build_parser():
     p.add_argument("--omop", nargs="+", default=THREAD,
                    help="OMOP ids, space- or comma-separated (default: the QC-thread concepts)")
     p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows")
-    p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
+    p.add_argument("--min-rows", type=int, default=0, help="With --all: OMOPs with at least this many rows (default: every OMOP)")
     p.add_argument("--input", type=Path, default=None,
                    help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(ENGINE_DIR) + (f" (now {latest_engine_output()})" if latest_engine_output() else ""))
     p.add_argument("--org-map", type=Path, default=ORG_MAP,

@@ -19,14 +19,15 @@
 # how long it has run so far), not by rows or jobs.
 #
 # Usage
-#   python -m kanta.qc_portal run [--input FILE] [--only sp_qc|audit] [--skip-done | --resume RUN_DIR] [--jobs N] [MIN_ROWS] [LOG_DIR]
+#   python -m kanta.qc_portal run [--input FILE] [--only sp_qc|audit] [--skip-done | --resume RUN_DIR] [--jobs N] [--test] [MIN_ROWS] [LOG_DIR]
 #     --only S     run one script's jobs only (sp_qc or audit), e.g. to redo every audit after a change to
 #                  audit.py without the (much longer) sp_qc jobs; without --skip-done they all run again
 #     --input FILE engine output (or release) parquet; default: the latest run in $KANTA_DATA_ROOT/engine, resolved
 #                  once here. This one file is passed to prepare and to every job (--input), with prepare's run folder
 #                  (--run-dir, $KANTA_DATA_ROOT/qc/<input name>/): every output of the run goes there. Don't put
 #                  --input in SP_QC_ARGS / AUDIT_ARGS (the run stops)
-#     MIN_ROWS     default 12000000
+#     MIN_ROWS     default 0: every OMOP
+#     --test       only the OMOPs with >= 10000000 rows (a quick run; MIN_ROWS, if given, wins)
 #     LOG_DIR      default $KANTA_DATA_ROOT/tmp; this run's logs in LOG_DIR/qc_all_<date>_<time>/
 #     --skip-done  skip the OMOPs whose reports are already there (newer than their cached rows), as the scripts'
 #                  own --skip-done: e.g. lower MIN_ROWS and only the new OMOPs run (after code or parameter changes,
@@ -55,6 +56,7 @@ set -uo pipefail
 
 JOBS=${JOBS:-$(nproc)}
 SKIP_DONE=""
+TEST=""
 RESUME=""
 INPUT=""
 ONLY=""
@@ -62,6 +64,7 @@ POS=()
 while (($#)); do
   case "$1" in
     --skip-done) SKIP_DONE=1 ;;
+    --test) TEST=1 ;;
     --jobs) JOBS=${2:?--jobs needs a number}; shift ;;
     --resume) RESUME=${2:?--resume needs the folder of the stopped run}; shift ;;
     --resume=*) RESUME=${1#*=} ;;
@@ -80,7 +83,7 @@ done
 [[ -z $ONLY || $ONLY == sp_qc || $ONLY == audit ]] || { echo "--only: sp_qc or audit, not $ONLY" >&2; exit 2; }
 [[ -z $RESUME || -d $RESUME ]] || { echo "--resume: no such folder: $RESUME" >&2; exit 2; }
 [[ -n $RESUME && -n $SKIP_DONE ]] && { echo "--resume and --skip-done: pick one" >&2; exit 2; }
-N_ROWS=${POS[0]:-12000000}
+N_ROWS=${POS[0]:-$([[ -n $TEST ]] && echo 10000000 || echo 0)}
 PY=${PYTHON:-python3}
 # the steps it runs: python -m kanta.qc_portal.sp_qc / .audit, from the kanta package PY sees
 "$PY" -B -c "import kanta.qc_portal.sp_qc, kanta.qc_portal.audit" 2>/dev/null ||
