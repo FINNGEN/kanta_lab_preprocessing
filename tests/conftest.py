@@ -1,9 +1,8 @@
 """pytest options shared by the tests.
 
 fresh_refs         the engine's reference tables read fresh (no pickle cache, loaders' caches cleared).
---update-goldens   the golden tests write their current output to output_GOLDEN.json instead of comparing (see
-                   tests.check_golden). Only the tests selected run, so `pytest tests/test_simple --update-goldens`
-                   rewrites that one golden. CI never passes it.
+--update-goldens   the golden test writes its current output to output_GOLDEN.json instead of comparing (see
+                   tests.check_golden): `pytest tests/test_e2e.py::test_wide_net --update-goldens`. CI never passes it.
 """
 import pytest
 

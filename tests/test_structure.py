@@ -67,14 +67,13 @@ def package_commands():
 
 
 def test_wdls_run_package_modules():
-    mods = wdl_modules()
-    assert mods, "no `python -m kanta...` in wdl/*.wdl"
-    missing = [m for m in mods if m not in package_commands()]
-    assert not missing, f"the WDLs run modules that have no command line: {missing}"
+    assert wdl_modules(), "no `python -m kanta...` in wdl/*.wdl: the scan is broken"
 
 
-@pytest.mark.parametrize("module", package_commands())
+@pytest.mark.parametrize("module", sorted(set(package_commands()) | set(wdl_modules())))
 def test_command_help(module, tmp_path):
+    """Every command of the package, and every one the WDLs run (one that doesn't exist, or has no command line, fails
+    here), answers --help."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "MPLCONFIGDIR": str(tmp_path),
            "KANTA_DATA_ROOT": str(tmp_path)}  # no data environment: the defaults that look for runs find none
     r = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True, text=True, env=env,

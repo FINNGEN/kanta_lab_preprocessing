@@ -207,7 +207,7 @@ def process_chunk(
 
 
 def add_args(parser) -> None:
-    """The engine's run options (its CLI, and the whole pipeline's: python -m kanta)."""
+    """The engine's run options (its CLI: python -m kanta.engine)."""
     parser.add_argument("--test", action="store_true",
                         help="Process only the first chunk (useful for debugging). This overwrites --n-workers to 1.")
     parser.add_argument("--n-workers", type=int, default=os.process_cpu_count() or 1,
@@ -231,7 +231,7 @@ def output_files(output_prefix: Path) -> dict:
             "log_file": output.check_safe_write(output_prefix.parent / f"{output_prefix.name}.log")}
 
 
-def run(args, input_file: Path, output_prefix: Path, files: dict | None = None) -> None:
+def run(args, input_file: Path, output_prefix: Path) -> None:
     """Run the engine with add_args()'s options: check them, log the header, process, clean up."""
     if args.n_workers < 1:
         raise ValueError("--n-workers must be 1 or more")
@@ -239,7 +239,7 @@ def run(args, input_file: Path, output_prefix: Path, files: dict | None = None) 
         raise ValueError("--chunk-size must be 1 or more")
     if args.test:
         args.n_workers = 1
-    files = files or output_files(output_prefix)
+    files = output_files(output_prefix)
     log_utils.configure_logging(files["log_file"])
     # what made this output, at the top of the log: a hash of the code, the tables' sha256, the refs lock
     log_utils.log_header(input_file=input_file, output_prefix=output_prefix, chunk_size=args.chunk_size,

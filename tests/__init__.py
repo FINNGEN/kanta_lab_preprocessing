@@ -133,44 +133,42 @@ def gzip_file(existing_file: Path, output_dir: Path) -> Path:
     return output_file
 
 
-def generate_source_list(
-    main_file: Path, freetext_file: Path, output_dir: Path
-) -> Path:
-    source_list_file = Path(output_dir) / "source_list.tsv"
-
-    with open(source_list_file, "x") as ff:
-        ff.write(f"{main_file}\t{freetext_file}\n")
-
-    return source_list_file
-
-
-def run_pipeline(main_gz: Path, freetext_gz: Path, pheno: Path, out_dir: Path) -> Path:
-    """The whole pipeline (python -m kanta: intake + engine, with this interpreter) on the inputs into out_dir. Checks it
-    wrote the three parquets and the log, and returns the release file as JSON (parquet_to_ppjson)."""
-    source_list = generate_source_list(main_gz, freetext_gz, out_dir)
-    command = [sys.executable, "-m", "kanta", "--source-list-file", str(source_list), "--phenotype-file", str(pheno),
-               "--output-dir", str(out_dir)]
+def run_module(module: str, *args, out_dir: Path) -> None:
+    """python -m <module> <args> with this interpreter; fails the test with its output if it exits non-zero."""
+    command = [sys.executable, "-m", module, *map(str, args)]
     result = subprocess.run(command, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, (f"{' '.join(command)}\nfailed with exit code {result.returncode} (outputs kept in "
                                     f"{out_dir})\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}")
-    outputs = list(out_dir.glob("finngen_R*_kanta_laboratory_responses_1.0_*.parquet"))
-    assert len(outputs) == 3, f"expected the main, _errors and _RELEASE parquets, got {[f.name for f in outputs]}"
-    assert any(out_dir.glob("finngen_R*_kanta_laboratory_responses_1.0_*.log")), "no log file written"
+
+
+def run_pipeline(main_gz: Path, freetext_gz: Path, pheno: Path, out_dir: Path) -> Path:
+    """python -m kanta.intake, then python -m kanta.engine (the commands the data environment runs; the engine's as the
+    WDL runs it) on the inputs into out_dir. Checks the engine wrote every output the WDL takes, and returns the release
+    file as JSON (parquet_to_ppjson)."""
+    source_list = out_dir / "source_list.tsv"
+    source_list.write_text(f"{main_gz}\t{freetext_gz}\n")
+    run_module("kanta.intake", "--source-list-file", source_list, "--phenotype-file", pheno, "--output-dir", out_dir,
+               "--prefix", "t", out_dir=out_dir)
+    run_module("kanta.engine", "--input-file", out_dir / "t.parquet", "--output-prefix", out_dir / "t_engine",
+               out_dir=out_dir)
+    missing = [f.name for f in (out_dir / f"t_engine{s}" for s in (".parquet", "_errors.parquet", "_RELEASE.parquet",
+                                                                     "_unit_lookup.tsv", ".log")) if not f.exists()]
+    assert not missing, f"the engine did not write {missing}"
     # NOTE(Vincent 2026-08-26) The golden is JSON and the output parquet, which aren't directly compatible (JSON has
     # no datetime type), so the release is converted to JSON first and the two compared as JSON: a compromise.
-    return parquet_to_ppjson(next(f for f in outputs if "RELEASE" in f.name))
+    return parquet_to_ppjson(out_dir / "t_engine_RELEASE.parquet")
 
 
-def run_mocks(mock_main: list[dict], mock_freetext: list[dict], mock_pheno_sex: list[dict], out_dir: Path) -> Path:
-    """run_pipeline on mock rows (fill_templates_with_mocks)."""
+def run_mocks(mock_main: list[dict], mock_freetext: list[dict], mock_pheno_sex: list[dict], out_dir: Path) -> list[dict]:
+    """run_pipeline on mock rows (fill_templates_with_mocks); returns the release rows."""
     main_gz, freetext_gz, pheno_gz = fill_templates_with_mocks(mock_main, mock_freetext, mock_pheno_sex, out_dir)
-    return run_pipeline(main_gz, freetext_gz, pheno_gz, out_dir)
+    return json.loads(run_pipeline(main_gz, freetext_gz, pheno_gz, out_dir).read_text(encoding="utf-8"))
 
 
 def parquet_to_ppjson(file: Path) -> Path:
     output_ppjson = file.with_suffix(".json")
 
-    rows = read_parquet(file)
+    rows = pl.read_parquet(file).to_dicts()
     with open(output_ppjson, "x") as ff:
         json.dump(
             rows,
@@ -189,13 +187,9 @@ def to_json_compatible(val) -> str:
     return str(val)
 
 
-def read_parquet(file: Path) -> list[dict]:
-    return pl.read_parquet(file).to_dicts()
-
-
 # --- Golden files ------------------------------------------------------------------------------------------------
-# A golden test compares the engine's release output (as JSON, see parquet_to_ppjson) with output_GOLDEN.json next to
-# the test. The only way to write a golden is `pytest --update-goldens` (tests/conftest.py); goldens are never edited
+# A golden test compares the engine's release output (as JSON, see parquet_to_ppjson) with an output_GOLDEN.json next to
+# its inputs. The only way to write a golden is `pytest --update-goldens` (tests/conftest.py); goldens are never edited
 # by hand, and an update is a commit of its own (`goldens: <reason>`, the diff below in its body).
 
 def _short(val, width: int = 60) -> str:
@@ -246,7 +240,7 @@ def check_golden(actual_file: Path, golden_file: Path, update: bool, max_lines: 
             pytest.skip(f"{golden_file}: rewritten, {len(diffs)} row(s) changed:\n" + "\n".join(diffs[:max_lines]))
         return
     if not golden_file.exists():
-        raise AssertionError(f"{golden_file} not found: write it with `pytest {golden_file.parent} --update-goldens`")
+        raise AssertionError(f"{golden_file} not found: write it with `pytest <this test> --update-goldens`")
     if diffs:
         more = f"\n… and {len(diffs) - max_lines} more row(s)" if len(diffs) > max_lines else ""
         raise AssertionError(

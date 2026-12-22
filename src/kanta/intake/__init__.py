@@ -1,5 +1,5 @@
 """The intake: assemble (merge each main + free-text file pair, stack the pairs), then tidyup (deduplicate, add SEX
-and ROWID). add_args() and run() serve both its CLI (python -m kanta.intake) and the whole pipeline's (python -m kanta)."""
+and ROWID). add_args() and run() serve its CLI (python -m kanta.intake)."""
 import shutil
 from pathlib import Path
 

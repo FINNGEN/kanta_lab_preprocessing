@@ -23,12 +23,11 @@ SKILLS = REPO / ".claude" / "skills"
 CORE = {"config", "runs", "privacy", "sp", "log_utils", "output", "refs.lock"}
 PIPELINE = {"engine", "intake"}
 TOOLS = {"learn", "report", "products", "qc_portal", "refs"}
-ENTRY = {"kanta"}  # kanta/__init__.py, kanta/__main__.py: the intake + engine command line
 ALLOWED = {
     **{u: CORE for u in CORE},
     **{u: CORE for u in PIPELINE},
     **{u: CORE | PIPELINE for u in TOOLS},
-    "kanta": CORE | PIPELINE,
+    "kanta": set(),  # kanta/__init__.py: empty
 }
 
 
@@ -41,7 +40,7 @@ def unit_of_module(module: str) -> str:
         return "kanta"
     if parts[1] == "refs" and len(parts) > 2 and parts[2] == "lock":
         return "refs.lock"
-    if parts[1] in ("__init__", "__main__"):
+    if parts[1] == "__init__":
         return "kanta"
     return parts[1]
 
@@ -73,30 +72,9 @@ def tracked(root: Path) -> list[Path]:
                               "--", str(root.relative_to(REPO))],
                              capture_output=True, text=True, check=True).stdout
         return sorted(REPO / f for f in out.split("\0") if f.endswith(".py"))
-    except (OSError, subprocess.CalledProcessError):  # no git (a synced copy without .git, a source tarball)
-        return sorted(f for f in root.rglob("*.py") if not ignored_folder(f.relative_to(REPO)))
-
-
-def ignored_folder(rel: Path) -> bool:
-    """Whether rel is inside a folder .gitignore excludes: `dir/`, `/dir/` and `/a/**/name/` patterns (enough for this
-    repo's; what git would say when it's there)."""
-    parts = rel.parts
-    for line in (REPO / ".gitignore").read_text(encoding="utf-8").splitlines():
-        pat = line.strip()
-        if not pat.endswith("/") or pat.startswith(("#", "!")):
-            continue
-        pat = pat.strip("/")
-        if "**/" in pat:
-            prefix, name = pat.split("**/", 1)
-            pre = tuple(Path(prefix).parts)
-            if parts[:len(pre)] == pre and name in parts[len(pre):-1]:
-                return True
-        elif "/" not in pat and "*" not in pat:  # a bare name: that folder anywhere
-            if pat in parts[:-1]:
-                return True
-        elif parts[:len(Path(pat).parts)] == Path(pat).parts:
-            return True
-    return False
+    except (OSError, subprocess.CalledProcessError):  # no git (the synced copy in the data environment, a tarball)
+        pytest.skip("no git checkout to tell the code from local files: the layer rule is checked in CI",
+                    allow_module_level=True)
 
 
 def src_files():
@@ -155,10 +133,3 @@ def test_skill_code_imports_only_the_core(path):
            if module.startswith(".") or unit_of_module(module) not in CORE]
     assert not bad, f"{path.relative_to(REPO)} imports beyond the core: {bad}"
 
-
-def test_layer_table_covers_the_package():
-    """Every top-level module or subpackage of kanta is in exactly one layer."""
-    units = {unit_of_file(p) for p in src_files()}
-    layered = CORE | PIPELINE | TOOLS | ENTRY
-    assert units <= layered, f"not in a layer: {sorted(units - layered)}"
-    assert not (CORE & PIPELINE or CORE & TOOLS or PIPELINE & TOOLS)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a synthetic Kanta lab dataset (raw intake format) from the published aggregate summaries.
 
-Two sizes, for two uses (with the golden tests in tests/ for the basic behaviour):
+Two sizes, for two uses (with pytest tests/ for the basic behaviour):
   --sizing log (default)  the small set, for quick validation of an engine change: --rows-min..--rows-max rows per pair
                           on a log scale, ~400k rows, in /mnt/disks/data/kanta/synthetic
   --sizing scaled         the full set, for big changes: rows scaled from each pair's real record count, the first

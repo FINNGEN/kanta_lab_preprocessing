@@ -248,27 +248,27 @@ SOURCES = {
         "injection", "unit-injection results of FINNGEN/kanta_lab_injection (data/injection_results.tsv)",
         lambda e, o: download(_url(e, o)), diff_injection,
         config.INJECTION_REPO_URL_TEMPLATE.format(branch=config.DEFAULT_INJECTION_BRANCH),
-        then="run the golden tests and a synthetic engine run, then commit the file and the lock",
+        then="run pytest and a synthetic engine run, then commit the file and the lock",
         extra=github_extra("data/injection_results.tsv", INJECTION_METADATA)),
     "harmonisation": Source(
         "harmonisation", "harmonisation table of FINNGEN/kanta_lab_harmonisation_public",
         lambda e, o: download(_url(e, o)), diff_harmonisation,
         config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch=config.DEFAULT_HARMONIZATION_BRANCH),
-        then="run the golden tests and a synthetic engine run, then commit the file and the lock",
+        then="run pytest and a synthetic engine run, then commit the file and the lock",
         extra=github_extra("DATA/4_BuildHarmonisationTable/harmonisationTable.tsv")),
     "thl": Source(
         "thl", "THL's national lab code list (Laboratoriotutkimusnimikkeistö, test names of national codes)",
         lambda e, o: download(_url(e, o)), diff_thl, config.THL_LAB_ID_ABBREVIATION_URL,
-        then="test names can change: run the golden tests and a synthetic engine run, then commit"),
+        then="test names can change: run pytest and a synthetic engine run, then commit"),
     "sote": Source(
         "sote", "THL's sote organisation register (OID 1.2.246.537.6.202), stored gzipped",
         lambda e, o: gzip_bytes(download(_url(e, o))), diff_sote, "https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=sote.txt&pKey=pubfiles0",
-        then="org_codes.tsv.gz was rebuilt from it: run the golden tests and a synthetic engine run, then commit the "
+        then="org_codes.tsv.gz was rebuilt from it: run pytest and a synthetic engine run, then commit the "
              "register, org_codes.tsv.gz and the lock"),
     "municipality_history": Source(
         "municipality_history", "every municipality code since 1990 -> maakunta (Statistics Finland)",
         lambda e, o: municipality.history_tsv(), diff_municipality, municipality.API,
-        then="org_codes.tsv.gz was rebuilt from it: run the golden tests, then commit both files and the lock"),
+        then="org_codes.tsv.gz was rebuilt from it: run pytest, then commit both files and the lock"),
     "unit_mapping": Source(
         "unit_mapping", "unit spelling -> clean unit, edited by hand (reviewed on a dry run: kanta.report.unit_review)",
         lambda e, o: config.UNIT_MAP_FILE.read_bytes(), diff_unit_mapping, INTERNAL_SOURCE, internal=True,
@@ -278,7 +278,7 @@ SOURCES = {
         "org_codes", "organisation code -> name and maakunta, built from sote and municipality_history (no download)",
         lambda e, o: orgs.build(), diff_org_codes,
         "kanta.refs.orgs", built_from=("sote", "municipality_history"),
-        then="run the golden tests and a synthetic engine run, then commit the file and the lock"),
+        then="run pytest and a synthetic engine run, then commit the file and the lock"),
 }
 
 # Release freezes (python -m kanta.refs freeze; the lock's frozen_from column). The chain freezes step by step, in this
