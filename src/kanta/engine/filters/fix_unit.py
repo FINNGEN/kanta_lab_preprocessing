@@ -74,9 +74,5 @@ def fix_test_outcome(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def run(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    before = df["MEASUREMENT_UNIT"].copy() if verbose else None
-    df = df.pipe(clean_unit_column).pipe(fix_test_outcome)
-    if verbose:
-        print(f"[fix_unit] {int((before != df['MEASUREMENT_UNIT']).sum())} units changed (strip + dictionary + regex)")
-    return df
+def run(df: pd.DataFrame) -> pd.DataFrame:
+    return df.pipe(clean_unit_column).pipe(fix_test_outcome)

@@ -14,14 +14,6 @@ from kanta.log_utils import format_duration
 logger = logging.getLogger(__name__)
 
 N_LINES_PER_CHUNK = 200_000
-CHUNKS_FILE_TEMPLATE = "chunk_{index:06d}.parquet"
-CHUNKS_FILE_GLOB = "chunk_*.parquet"
-
-
-def count_rows(input_file: Path) -> int:
-    """Total row count for input_file, read straight from the Parquet footer metadata — no row
-    data is scanned, so this is instant regardless of file size."""
-    return pq.ParquetFile(input_file).metadata.num_rows
 
 
 def chunk_iterator(
@@ -52,7 +44,7 @@ def write_chunk(dataframe: pd.DataFrame, chunks_dir: Path, chunk_index: int) -> 
 
     Use `chunk_index` to keep track of order for later in-order concatenation.
     """
-    chunk_path = chunks_dir / CHUNKS_FILE_TEMPLATE.format(index=chunk_index)
+    chunk_path = chunks_dir / f"chunk_{chunk_index:06d}.parquet"
     dataframe.to_parquet(chunk_path, engine="pyarrow", compression="zstd", index=False)
     return chunk_path
 
@@ -62,13 +54,12 @@ def concatenate_chunks(
     output_file: Path,
     *,
     empty_schema: pa.Schema | None = None,
-    cleanup: bool = True,
 ):
-    """Concatenate chunks in filename order into output_file.
+    """Concatenate chunks in filename order (zero-padded, so chunk order) into output_file, then delete chunks_dir.
 
     Pass `empty_schema` to still write an empty `output_file` when no chunks exist.
     """
-    chunks = sorted(chunks_dir.glob(CHUNKS_FILE_GLOB), key=get_chunk_index)
+    chunks = sorted(chunks_dir.glob("chunk_*.parquet"), key=lambda p: int(p.stem.split("_")[1]))  # by number
 
     start_time = time.perf_counter()
     writer = None
@@ -94,11 +85,4 @@ def concatenate_chunks(
         f"Concatenated {len(chunks):,} chunks into {output_file.name} in "
         f"{format_duration(time.perf_counter() - start_time)}"
     )
-
-    if cleanup:
-        shutil.rmtree(chunks_dir)
-
-
-def get_chunk_index(chunk_path: Path) -> int:
-    """Extract the integer chunk index from a chunk file name (e.g. chunk_000007 -> 7)."""
-    return int(chunk_path.stem.split("_")[-1])
+    shutil.rmtree(chunks_dir)

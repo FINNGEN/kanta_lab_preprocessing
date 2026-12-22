@@ -5,19 +5,15 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
-from kanta.engine.filters import clean_free_text, to_float
+from kanta.engine.filters import add_qc_note, clean_free_text, to_float
 from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
-def check_unit_convertible(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def check_unit_convertible(df: pd.DataFrame) -> pd.DataFrame:
     """Populate harmonization_omop::IS_UNIT_VALID: whether MEASUREMENT_UNIT is a unit the harmonisation table can
     convert (reference_data.get_convertible_units())."""
     is_valid = df["MEASUREMENT_UNIT"].isin(reference_data.get_convertible_units())
     df["harmonization_omop::IS_UNIT_VALID"] = np.where(is_valid, "1", "0")
-    if verbose:
-        counts = df["harmonization_omop::IS_UNIT_VALID"].value_counts().to_dict()
-        print(f"[harmonization] IS_UNIT_VALID counts: {counts}")
-
     return df
 
 
@@ -33,7 +29,7 @@ def _time_point_minutes(token: pd.Series) -> pd.Series:
     return pd.Series(minutes, index=token.index).round().astype("int64").astype(str)
 
 
-def extract_measurement(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def extract_measurement(df: pd.DataFrame) -> pd.DataFrame:
     """Populate MEASUREMENT_VALUE from MEASUREMENT_FREE_TEXT where it's currently missing.
 
     MEASUREMENT_FREE_TEXT   -> MEASUREMENT_VALUE  MEASUREMENT_UNIT  IS_VALUE_EXTRACTED  IS_UNIT_EXTRACTED
@@ -91,32 +87,10 @@ def extract_measurement(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame
     inject_idx = is_extracted & is_number_plus_unit & (df[unit_col] == "NA")
     df["IS_UNIT_EXTRACTED"] = np.where(inject_idx, "1", "0")
     df.loc[inject_idx, unit_col] = trailing_candidate.loc[inject_idx]
-
-    if verbose:
-        print(f"[harmonization] {is_extracted.sum()}/{len(df)} MEASUREMENT_VALUE extracted from free text")
-        print(f"[harmonization] {inject_idx.sum()} with MEASUREMENT_UNIT recovered from free text")
-
     return df
 
 
-def add_qc_note(df: pd.DataFrame, idx: pd.Index, notes: pd.Series) -> None:
-    """Append notes to QC_NOTES at idx, creating the column (as "NA") if it doesn't exist yet.
-
-    Concatenates with ";" when a row already has a note there, so filters running at different
-    stages can each layer their own note onto the same row without clobbering earlier ones.
-    """
-    if "QC_NOTES" not in df.columns:
-        df["QC_NOTES"] = "NA"
-
-    if idx.empty:
-        return
-
-    existing = df.loc[idx, "QC_NOTES"]
-    is_first_note = existing == "NA"
-    df.loc[idx, "QC_NOTES"] = np.where(is_first_note, notes, existing + ";" + notes)
-
-
-def inject_missing_unit(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def inject_missing_unit(df: pd.DataFrame) -> pd.DataFrame:
     """Assign MEASUREMENT_UNIT to rows with a value but no unit.
 
     The unit is guessed by comparing a test's no-unit values against the value distributions
@@ -154,28 +128,10 @@ def inject_missing_unit(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame
         index=note_idx,
     )
     add_qc_note(df, note_idx, notes)
-
-    if verbose:
-        print(f"[harmonization] unit injected: {int(has_unit.sum())} ({int(needs_note.sum())} with overlap noted)")
     return df
 
 
-def snapshot_post_inj_unit(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    """Snapshot MEASUREMENT_UNIT into cleaned-post-inj::MEASUREMENT_UNIT, right after primary
-    (TEST_NAME-level statistical) injection but before the secondary abbreviation-based fix.
-
-    Counterpart to cleaned-pre-inj::MEASUREMENT_UNIT (snapshotted at the top of
-    inject_missing_unit, i.e. before primary injection): together the two columns isolate
-    exactly what primary injection changed, independent of whatever the secondary fix
-    (harmonise()'s unit fix) does to the same column right after this. This is the
-    state secondary injection's own statistical re-validation needs to bootstrap from — the
-    unit each row had *before* any secondary-fix rule was ever applied to it.
-    """
-    df["cleaned-post-inj::MEASUREMENT_UNIT"] = df["MEASUREMENT_UNIT"]
-    return df
-
-
-def harmonise(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def harmonise(df: pd.DataFrame) -> pd.DataFrame:
     """Look up each row's (TEST_NAME_ABBREVIATION, MEASUREMENT_UNIT) in the harmonisation table
     (reference_data.get_harmonisation_lookup(); the unit is the one after primary injection) and apply it:
 
@@ -194,6 +150,9 @@ def harmonise(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     b-hb    e9/l     140    ->  e9/l    0         NA      NA        (NOT-APPROVED)
     xx-new  g/l      5      ->  g/l     NA        NA      NA        (no row)
     """
+    # the unit after primary injection, before secondary injection (the unit fix below); with
+    # cleaned-pre-inj::MEASUREMENT_UNIT it shows what primary injection changed
+    df["cleaned-post-inj::MEASUREMENT_UNIT"] = df["MEASUREMENT_UNIT"]
     lookup = reference_data.get_harmonisation_lookup()
     keys = pd.MultiIndex.from_arrays([df["TEST_NAME_ABBREVIATION"], df["MEASUREMENT_UNIT"]])
     matched = lookup.reindex(keys).set_axis(df.index)
@@ -231,23 +190,14 @@ def harmonise(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     converted.loc[numeric_idx] = pd.to_numeric(factor.loc[numeric_idx], errors="coerce") * value.loc[numeric_idx]
 
     df["harmonization_omop::MEASUREMENT_VALUE"] = np.where(converted.notna(), converted.astype(str), "NA")
-
-    if verbose:
-        n_approved = int((~df["harmonization_omop::OMOP_ID"].isin(["NA", "0"])).sum())
-        print(
-            f"[harmonization] harmonise: {int(is_matched.sum())}/{len(df)} rows in the table "
-            f"({n_approved} approved), {len(fix_idx)} units fixed, {int(converted.notna().sum())} values converted "
-            f"({len(formula_idx)} formula, {len(numeric_idx)} factor)"
-        )
     return df
 
 
-def run(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    df = (
-        df.pipe(extract_measurement, verbose)
-        .pipe(inject_missing_unit, verbose)
-        .pipe(snapshot_post_inj_unit, verbose)
-        .pipe(harmonise, verbose)
-        .pipe(check_unit_convertible, verbose)
+def run(df: pd.DataFrame) -> pd.DataFrame:
+    df["QC_NOTES"] = "NA"  # add_qc_note() appends here, from inject_missing_unit on
+    return (
+        df.pipe(extract_measurement)
+        .pipe(inject_missing_unit)
+        .pipe(harmonise)
+        .pipe(check_unit_convertible)
     )
-    return df

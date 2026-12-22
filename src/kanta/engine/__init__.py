@@ -9,11 +9,12 @@ from functools import partial
 from pathlib import Path
 
 import pandas as pd
+import pyarrow.parquet as pq
 from tqdm import tqdm
 
-from kanta import config, log_utils, output
+from kanta import log_utils, output, privacy
 from kanta.engine import chunking, pipes, reference_data
-from kanta.engine.errors import EMPTY_SCHEMA, ErrorSink
+from kanta.engine.filters import EMPTY_SCHEMA, ErrorSink
 from kanta.refs import lock as refs_lock
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,6 @@ def main(
     is_test_run=False,
     n_workers=1,
     chunk_size=chunking.N_LINES_PER_CHUNK,
-    verbose=False,
 ):
     # Setup
     configure_pandas()
@@ -61,17 +61,14 @@ def main(
     reference_data.warm_all()
 
     # The run's unit lookup: every unit spelling, what each cleaning step makes of it, its records and people:
-    # <prefix>_unit_lookup.tsv. Only spellings of at least config.UNIT_LOOKUP_MIN_PEOPLE
-    # people, so the file can be shared; the run itself uses every spelling.
+    # <prefix>_unit_lookup.tsv. Only spellings of at least privacy.MIN_N people, so the file can be shared; the run
+    # itself uses every spelling.
     unit_lookup = reference_data.get_unit_lookup()
     lookup_file = output_file.with_name(output_file.stem + "_unit_lookup.tsv")
-    shown = unit_lookup[unit_lookup["n_people"] >= config.UNIT_LOOKUP_MIN_PEOPLE]
+    shown = unit_lookup[unit_lookup["n_people"] >= privacy.MIN_N]
     shown.to_csv(lookup_file, sep="\t")
-    logger.info(f"Unit lookup: {len(shown)} of {len(unit_lookup)} spellings (>= "
-                f"{config.UNIT_LOOKUP_MIN_PEOPLE} people) -> {lookup_file}")
-
-    # Per-filter debug output only makes sense for a single chunk (--test).
-    verbose = verbose and is_test_run
+    logger.info(f"Unit lookup: {len(shown)} of {len(unit_lookup)} spellings (>= {privacy.MIN_N} people) "
+                f"-> {lookup_file}")
 
     chunks_dir = tmp_dir / "chunks"
     chunks_dir.mkdir()
@@ -94,7 +91,7 @@ def main(
     iter_indexed_chunks = _counted_chunks(
         chunking.chunk_iterator(input_file, is_test_run=is_test_run, chunk_size=chunk_size)
     )
-    num_rows = chunking.count_rows(input_file)
+    num_rows = pq.ParquetFile(input_file).metadata.num_rows
     total_chunks = 1 if is_test_run else math.ceil(num_rows / chunk_size)
     logger.info(f"Input: {num_rows:,} rows -> {total_chunks:,} chunks of up to {chunk_size:,} rows each")
 
@@ -103,7 +100,6 @@ def main(
         chunks_dir=chunks_dir,
         errors_dir=errors_dir,
         release_dir=release_dir,
-        verbose=verbose,
     )
 
     chunking_start = time.perf_counter()
@@ -121,8 +117,8 @@ def main(
     chunking.concatenate_chunks(release_dir, release_file)
 
     # Every input row must land in exactly one of output_file or errors_file.
-    n_output = chunking.count_rows(output_file)
-    n_errors = chunking.count_rows(errors_file)
+    n_output = pq.ParquetFile(output_file).metadata.num_rows
+    n_errors = pq.ParquetFile(errors_file).metadata.num_rows
     logger.info(f"Output: {n_output:,} rows + {n_errors:,} dropped/errored = {n_output + n_errors:,}")
     assert n_input_rows[0] == n_output + n_errors, (
         f"Row count mismatch: {n_input_rows[0]:,} input rows but {n_output:,} output + "
@@ -190,12 +186,11 @@ def process_chunk(
     chunks_dir: Path,
     errors_dir: Path,
     release_dir: Path,
-    verbose: bool = False,
 ) -> Path:
     chunk_index, df_chunk = indexed_chunk
 
     errors = ErrorSink()
-    df_chunk = pipes.run_all(df_chunk, errors, verbose=verbose)
+    df_chunk = pipes.run_all(df_chunk, errors)
 
     if errors.frames:
         errors_df = pd.concat(errors.frames, ignore_index=True)
@@ -218,9 +213,6 @@ def add_args(parser) -> None:
                              f"{chunking.N_LINES_PER_CHUNK}. Independent of --n-workers.")
     parser.add_argument("--keep-intermediate-files", action="store_true",
                         help="Keep intermediate files, useful for debugging.")
-    parser.add_argument("--verbose", action="store_true",
-                        help="Print per-filter debugging output (e.g. mapping counts). Only takes effect together "
-                             "with --test.")
 
 
 def output_files(output_prefix: Path) -> dict:
@@ -246,6 +238,6 @@ def run(args, input_file: Path, output_prefix: Path) -> None:
                          n_workers=args.n_workers, test=args.test)
     tmp_dir = output.create_tmp_dir()
     main(input_file, files["output_file"], files["errors_file"], tmp_dir, release_file=files["release_file"],
-         is_test_run=args.test, n_workers=args.n_workers, chunk_size=args.chunk_size, verbose=args.verbose)
+         is_test_run=args.test, n_workers=args.n_workers, chunk_size=args.chunk_size)
     if not args.keep_intermediate_files:
         shutil.rmtree(tmp_dir)

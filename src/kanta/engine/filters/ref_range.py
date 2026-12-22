@@ -23,18 +23,16 @@ def _key(s: pd.Series) -> pd.Series:
     return s.map(keys)
 
 
-def drop_zero_upper(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def drop_zero_upper(df: pd.DataFrame) -> pd.DataFrame:
     """Set REFERENCE_RANGE_UPPER_VALUE to "NA" where it is 0 and the lower limit is above 0: some labs send a one-sided
     range (HDL "> 1.0") with 0 as the high limit, which is never a real limit. A 0-0 range and a high limit without a
     low one are kept. The row keeps its lower limit, so it stays a lab ("num") limit for inject_text_limits()."""
     m = ((_number(df[UPPER]) == 0) & (_number(df[LOWER]) > 0)).to_numpy(dtype=bool)
     df.loc[m, UPPER] = "NA"
-    if verbose:
-        print(f"[ref_range] drop_zero_upper: {int(m.sum())} rows")
     return df
 
 
-def inject_text_limits(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def inject_text_limits(df: pd.DataFrame) -> pd.DataFrame:
     """Fill REFERENCE_RANGE_LOWER/UPPER_VALUE from the curated reference-limits table on rows without numeric limits,
     and record where each row's limits come from in REFERENCE_RANGE_SOURCE: "num" (sent by the lab), "text" (filled
     here), "NA" (none).
@@ -59,10 +57,8 @@ def inject_text_limits(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     source[fill] = "text"
 
     df["REFERENCE_RANGE_SOURCE"] = source
-    if verbose:
-        print(f"[ref_range] inject_text_limits: {source.value_counts().to_dict()}")
     return df
 
 
-def run(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    return df.pipe(drop_zero_upper, verbose).pipe(inject_text_limits, verbose)
+def run(df: pd.DataFrame) -> pd.DataFrame:
+    return df.pipe(drop_zero_upper).pipe(inject_text_limits)

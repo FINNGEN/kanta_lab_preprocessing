@@ -16,9 +16,9 @@ engine's own unit cleaning (kanta fix_unit.describe_units, with --unit-mapping):
 stripping, the key unit_mapping.txt matches on, and the step that changed it (unit_map / unit_regex) depends on the
 spelling only, so the rows it covers come from a join on that column.
 
-Privacy: totals of fewer than --min-people people are written as BELOW_THRESHOLD, and tests / OMOP IDs with fewer
-are left out of the top lists (n_tests / n_omops still count them). Shares are not secondary-suppressed: the output
-is for review on the data VM, not for publishing.
+Privacy: totals of fewer than MIN_N (kanta.privacy) people are written as BELOW_THRESHOLD, and tests / OMOP IDs with
+fewer are left out of the top lists (n_tests / n_omops still count them). Shares are not secondary-suppressed: the
+output is for review on the data VM, not for publishing.
 
   python -m kanta.report.unit_review                      # latest run in $KANTA_DATA_ROOT/engine
   python -m kanta.report.unit_review --input <run>.parquet --out review.tsv
@@ -31,6 +31,7 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine.filters.fix_unit import describe_units
+from kanta.privacy import MIN_N
 from kanta.runs import add_duckdb_args, duckdb_connect, elapsed_log, latest_engine_output
 
 ENGINE_DIR = config.ENGINE_RUNS_DIR
@@ -50,14 +51,13 @@ ap.add_argument("--harmonisation-table", type=Path, default=config.HARMONISATION
 ap.add_argument("--out", type=Path, default=None,
                 help="Output TSV (default: <run folder>/<prefix>_unit_mapping_review[_test].tsv)")
 ap.add_argument("--top", type=int, default=5, help="Tests / OMOP IDs listed per row (default: 5)")
-ap.add_argument("--min-people", type=int, default=5, help="Fewest people shown in any count or list entry (default: 5)")
 add_duckdb_args(ap)
 ap.add_argument("--tmp", type=Path, default=config.TMP_ROOT / "unit_mapping_review",
                 help="duckdb spill folder (default: %(default)s)")
 ap.add_argument("--drop-below-threshold", action="store_true",
-                help="Leave out the appended spellings (UNIT_REPLACEMENTS / not in the mapping) of 1 to --min-people - 1 "
+                help=f"Leave out the appended spellings (UNIT_REPLACEMENTS / not in the mapping) of 1 to {MIN_N - 1} "
                      "people instead of writing BELOW_THRESHOLD, as the run's _unit_lookup.tsv lists only spellings of "
-                     ">= --min-people people; unit_mapping.txt rows always stay (their spellings are in the repo)")
+                     f">= {MIN_N} people; unit_mapping.txt rows always stay (their spellings are in the repo)")
 ap.add_argument("--test", action="store_true", help="Only 1 in 30 people (hash of FINNGENID); output gets a _test suffix")
 args = ap.parse_args()
 
@@ -108,12 +108,12 @@ if args.harmonisation_table.is_file():
 
 
 def top_list(by: str, label) -> pd.DataFrame:
-    """Per rule: how many distinct values of `by`, and the top ones (by records) with >= --min-people people."""
+    """Per rule: how many distinct values of `by`, and the top ones (by records) with >= MIN_N people."""
     g = base.groupby(key + [by]).agg(n=("n", "sum"), people=("fid", "nunique")).reset_index()
     g = g.merge(tot[key + ["n_records"]], on=key)
     g["share"] = 100 * g.n / g.n_records
     count = g.groupby(key)[by].size().rename(f"n_{by}s")
-    shown = g[g.people >= args.min_people].sort_values(key + ["n"], ascending=[True] * 3 + [False])
+    shown = g[g.people >= MIN_N].sort_values(key + ["n"], ascending=[True] * 3 + [False])
     shown = shown.groupby(key).head(args.top)
     shown["txt"] = [f"{label(v)} {s:.1f}% ({p})" for v, s, p in zip(shown[by], shown.share, shown.people)]
     lists = shown.groupby(key).txt.agg("; ".join).rename(f"{by}s")
@@ -140,9 +140,9 @@ extra = pd.concat([orphans.assign(SOURCE="unit_map, not in this file", NOTES="")
                    regex.assign(SOURCE="UNIT_REPLACEMENTS", NOTES="")])
 review = pd.concat([review, extra[mapping.columns.tolist() + cols]], ignore_index=True)
 
-# privacy: totals under --min-people -> BELOW_THRESHOLD (records, people, share and counts of that row)
+# privacy: totals under MIN_N people -> BELOW_THRESHOLD (records, people, share and counts of that row)
 review[["n_records", "n_people", "n_tests", "n_omops"]] = review[["n_records", "n_people", "n_tests", "n_omops"]].fillna(0)
-low = (review.n_people > 0) & (review.n_people < args.min_people)
+low = (review.n_people > 0) & (review.n_people < MIN_N)
 for c in ["n_records", "n_people", "n_tests", "n_omops"]:
     review[c] = review[c].astype(int).astype(str)
 review["share_harmonised"] = review.share_harmonised.map(lambda x: "" if pd.isna(x) else f"{x:.1f}")

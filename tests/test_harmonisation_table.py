@@ -168,12 +168,9 @@ def test_is_valid_conversion():
     assert not reference_data.is_valid_conversion("X.__class__")
 
 
-def test_concept_views(harm_file):
+def test_concept_info(harm_file):
     harm_file()
-    conv = reference_data.get_concept_conversion()
-    assert conv.loc[("3027946", "kpa"), "CONVERSION"] == "7.500637554"
-    assert ("3000963", "e9/l") not in conv.index  # NOT-APPROVED rows don't convert
-    info = reference_data.get_concept_info()
+    info = reference_data.concept_info_of(reference_data.get_harmonisation_table())
     assert info.loc["3009542", "HARMONISED_UNIT"] == "%"
     assert info.loc["3000963", "has_property"] == "Mass Concentration"
     assert "0" not in info.index
@@ -186,6 +183,7 @@ def test_omop_qc_rescaling_and_skipping(harm_file, fresh_refs, tmp_path, monkeyp
         ("3027946", "0.5", "<", "mm[Hg]", "IMPLAUSIBLE_VALUE"),   # already in the harmonised unit
         ("3009542", "0.8", ">", "ratio", "IMPLAUSIBLE_VALUE"),    # ratio -> %
         ("3050449", "100000", ">", "ug/min", "WRONG_UNIT"),       # no conversion: skipped
+        ("3000963", "50", "<", "e9/l", "IMPLAUSIBLE_VALUE"),      # NOT-APPROVED row: no conversion, skipped
         ("3000963", "300", ">", "NA", "IMPLAUSIBLE_VALUE"),       # untracked unit: as written
         ("3020564", "NA", "NA", "NA", "NA"),                      # placeholder
     ], columns=["harmonization_omop::OMOP_ID", "THRESHOLD", "SIDE", "UNIT", "QC_NOTES"])

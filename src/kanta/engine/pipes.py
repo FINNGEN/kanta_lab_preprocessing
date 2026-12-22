@@ -1,8 +1,7 @@
 import pandas as pd
 
 from kanta import config
-from kanta.engine.errors import ErrorSink
-from kanta.engine.filters import filter_minimal, fix_unit, harmonization, outcome, qc, ref_range
+from kanta.engine.filters import ErrorSink, filter_minimal, fix_unit, harmonization, outcome, qc, ref_range
 
 
 def rename_cols(df: pd.DataFrame) -> pd.DataFrame:
@@ -20,30 +19,19 @@ def select_out_cols(df: pd.DataFrame) -> pd.DataFrame:
     return df[list(config.OUTPUT_COLUMNS)]
 
 
-def run_all(
-    df: pd.DataFrame,
-    errors: ErrorSink,
-    verbose: bool = False,
-) -> pd.DataFrame:
+def run_all(df: pd.DataFrame, errors: ErrorSink) -> pd.DataFrame:
     return (
         df.pipe(rename_cols)
         .pipe(snapshot_source_cols)
-        .pipe(filter_minimal.run, errors, verbose)
+        .pipe(filter_minimal.run, errors)
         # right after the test name and reference texts are final, so unit fixes and outcomes can use the ranges
-        .pipe(ref_range.run, verbose)
-        .pipe(fix_unit.run, verbose)
-        .pipe(harmonization.run, verbose)
-        .pipe(outcome.run, verbose)
-        .pipe(qc.run, errors, verbose)
+        .pipe(ref_range.run)
+        .pipe(fix_unit.run)
+        .pipe(harmonization.run)
+        .pipe(outcome.run)
+        .pipe(qc.run, errors)
         .pipe(select_out_cols)
     )
-
-
-def _release_spec(column_spec: tuple) -> tuple[bool, str, str, bool]:
-    """Normalize a config.OUTPUT_COLUMNS value to (keep, name, dtype, nullify)."""
-    keep, name, dtype, *rest = column_spec
-    nullify = rest[0] if rest else True
-    return keep, name, dtype, nullify
 
 
 def build_release(df: pd.DataFrame) -> pd.DataFrame:
@@ -51,12 +39,10 @@ def build_release(df: pd.DataFrame) -> pd.DataFrame:
 
     Reads config.OUTPUT_COLUMNS: keep=False columns are dropped. Everything else is
     renamed and cast to its release dtype, replacing the literal "NA" sentinel with a
-    real null first -- unless nullify=False for that column, where an unmapped/unknown
-    value is itself informative (e.g. TEST_NAME) rather than missing data.
+    real null first -- except the columns in config.RELEASE_KEEP_NA.
     """
     out = {}
-    for src_col, spec in config.OUTPUT_COLUMNS.items():
-        keep, name, dtype, nullify = _release_spec(spec)
+    for src_col, (keep, name, dtype) in config.OUTPUT_COLUMNS.items():
         if not keep:
             continue
 
@@ -66,7 +52,7 @@ def build_release(df: pd.DataFrame) -> pd.DataFrame:
             out[name] = pd.to_datetime(series, format=config.DATE_TIME_FORMAT, utc=True)
             continue
 
-        if nullify:
+        if src_col not in config.RELEASE_KEEP_NA:
             series = series.replace("NA", pd.NA)
         if dtype == "boolean":
             series = series.map({"1": True, "0": False})

@@ -72,16 +72,13 @@ REF_TEXT_LIMITS_FILE = DATA_DIR / "ref_text_limits.tsv"
 # truth for both, keyed by the engine's internal (post-alias) column name, in the order
 # the engine's own output file keeps them.
 #
-# Value is (keep, release column name, release dtype[, nullify]):
+# Value is (keep, release column name, release dtype):
 # - keep: whether this column is also carried into the release file. False means it stays
 #   engine-internal only (kept for debugging/QC, dropped before the release file) -- the
 #   release name/dtype are still recorded so a future decision to include it doesn't have
 #   to be re-derived from scratch.
 # - dtype: a pandas dtype string. The generic rule is: replace the literal "NA" sentinel
-#   with a real null, then cast to dtype.
-# - nullify: optional, defaults to True. False opts a column out of the "NA" -> null step --
-#   used where an unmapped/unknown value is itself informative (e.g. TEST_NAME), not missing
-#   data. Irrelevant (but still fine to include) when keep=False.
+#   with a real null, then cast to dtype (except the columns in RELEASE_KEEP_NA).
 OUTPUT_COLUMNS = {
     # Metadata
     "ROWID": (True, "ROWID", "Int64"),
@@ -92,7 +89,7 @@ OUTPUT_COLUMNS = {
     # Test name
     "TEST_ID": (True, "TEST_ID", "string"),
     "TEST_ID_IS_NATIONAL": (True, "TEST_ID_IS_NATIONAL", "boolean"),
-    "TEST_NAME_ABBREVIATION": (True, "TEST_NAME", "string", False),
+    "TEST_NAME_ABBREVIATION": (True, "TEST_NAME", "string"),
     # Values and units, extraction, omop mapping
     "MEASUREMENT_VALUE": (True, "MEASUREMENT_VALUE_CLEANED", "Float64"),
     "MEASUREMENT_UNIT": (True, "MEASUREMENT_UNIT_CLEANED", "string"),
@@ -138,7 +135,7 @@ OUTPUT_COLUMNS = {
     # Dumps from source
     "source::MEASUREMENT_VALUE": (False, "MEASUREMENT_VALUE_SOURCE", "string"),
     "source::MEASUREMENT_UNIT": (False, "MEASUREMENT_UNIT_SOURCE", "string"),
-    "source::TEST_NAME_ABBREVIATION": (False, "TEST_NAME_SOURCE", "string", False),
+    "source::TEST_NAME_ABBREVIATION": (False, "TEST_NAME_SOURCE", "string"),
     "source::TEST_OUTCOME": (False, "TEST_OUTCOME_SOURCE", "string"),
     # Debugging
     "harmonization_omop::CONVERSION_FACTOR": (False, "CONVERSION_FACTOR", "string"),
@@ -146,6 +143,9 @@ OUTPUT_COLUMNS = {
     "cleaned-post-inj::MEASUREMENT_UNIT": (False, "MEASUREMENT_UNIT_POST_INJ", "string"),
     "_rowid_source": (False, "ROWID_SOURCE", "Int64"),
 }
+# Release columns that keep "NA" as a value (no "NA" -> null step): an unmapped/unknown test name is itself
+# informative, not missing data.
+RELEASE_KEEP_NA = {"TEST_NAME_ABBREVIATION"}
 
 # Columns snapshotted into a source::<col> output column immediately after renaming and
 # before any filter modifies them, so the raw pre-cleaning value survives in the output.
@@ -220,13 +220,6 @@ ABBREVIATION_REPLACEMENTS = [
 # unit. TSV with OLD_UNIT / MEASUREMENT_UNIT, plus SOURCE (regex: a cached regex result; manual: set by hand) and
 # NOTES, which the loader ignores. No counts: the file is public.
 UNIT_MAP_FILE = DATA_DIR / "unit_mapping.txt"
-
-# Units read from free text (a value followed by a unit, or "<5 mmol/l"): a token is accepted when, cleaned like the
-# unit column, it is a unit the run's own unit column carries (reference_data.get_unit_lookup()), or any unit the
-# harmonisation table lists (whatever the row's status). The table can only add units: the ones the data has always
-# count, so the table never hides a unit from the summaries it is built from.
-# The run writes its unit lookup (<prefix>_unit_lookup.tsv) with the units of at least this many people only.
-UNIT_LOOKUP_MIN_PEOPLE = 5
 
 # Stray characters stripped from MEASUREMENT_UNIT before mapping/regex fixes.
 # "-" is kept: it is part of some spellings (INR-arvo, C-aste), and a unit that is only "-" is mapped in
@@ -346,6 +339,10 @@ FREE_TEXT_MEASUREMENT_REPLACEMENTS = [
 FREE_TEXT_TIME_POINT_RE = r"^(-?\d+(?:\.\d+)?)\s*\(\s*(0|\d+(?:\.\d+)?\s*[ht]|\d+\s*')\s*\)\s*(.*)$"
 FREE_TEXT_TIME_POINT_SUFFIX = "-{minutes}min"
 
+# Units read from free text (a value followed by a unit, or "<5 mmol/l"): a token is accepted when, cleaned like the
+# unit column, it is a unit the run's own unit column carries (reference_data.get_unit_lookup()), or any unit the
+# harmonisation table lists (whatever the row's status). The table can only add units: the ones the data has always
+# count, so the table never hides a unit from the summaries it is built from.
 # A unit of the run's own unit column counts as a unit free text may carry only with at least this many records
 # (summed over the raw spellings that clean to it); the harmonisation table's units count whatever their count.
 FREE_TEXT_UNIT_MIN_RECORDS = 100

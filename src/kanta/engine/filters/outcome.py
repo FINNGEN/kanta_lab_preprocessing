@@ -7,7 +7,7 @@ from kanta.engine.filters import clean_free_text, to_float
 from kanta.engine.filters.fix_unit import normalize_unit_candidate
 
 
-def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def extract_outcome(df: pd.DataFrame) -> pd.DataFrame:
     """Extract a "<comparator><value><unit>" string (e.g. "<5.2mmol/l") from free-text
     out-of-range results into extracted::TEST_OUTCOME_TEXT ("NA" if nothing is extracted).
 
@@ -24,8 +24,6 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
 
     status_mask = cleaned.str.contains("|".join(config.STATUS_INDICATORS), na=False)
     if not status_mask.any():
-        if verbose:
-            print(f"[outcome] extract_outcome: 0/{len(df)} rows extracted")
         return df
 
     status_text = cleaned.loc[status_mask]
@@ -38,8 +36,6 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     parts = status_text.str.split(" ", expand=True, n=4).reindex(columns=[0, 1, 2, 3]).astype(object)
     parts.columns = ["comp", "value", "unit", "extra"]
     if parts.empty:
-        if verbose:
-            print(f"[outcome] extract_outcome: 0/{len(df)} rows extracted")
         return df
 
     parts["comp"] = parts["comp"].replace("alle", "<", regex=True).replace("yli", ">", regex=True)
@@ -65,13 +61,10 @@ def extract_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
         + parts.loc[extracted_idx, "value"]
         + parts.loc[extracted_idx, "unit"].fillna("")
     )
-
-    if verbose:
-        print(f"[outcome] extract_outcome: {len(extracted_idx)}/{len(df)} rows extracted")
     return df
 
 
-def extract_pos(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def extract_pos(df: pd.DataFrame) -> pd.DataFrame:
     """Assign extracted::IS_POS ("0"/"1", else "NA") from the hand-reviewed (free text, OMOP_ID) table.
 
     A test-specific entry (text, OMOP_ID) wins; otherwise the text's any-test entry (text, "*") applies. Rows matched
@@ -88,14 +81,10 @@ def extract_pos(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     df["extracted::IS_POS"] = on_test.fillna(any_test).fillna("NA")
     is_on_test = on_test.notna()
     df.loc[is_on_test, "extracted::TEST_OUTCOME_TEXT"] = text.loc[is_on_test]
-
-    if verbose:
-        counts = df["extracted::IS_POS"].value_counts().to_dict()
-        print(f"[outcome] extract_pos: {counts}; {int(is_on_test.sum())}/{len(df)} rows matched on a test-specific entry")
     return df
 
 
-def impute_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def impute_outcome(df: pd.DataFrame) -> pd.DataFrame:
     """Assign imputed::TEST_OUTCOME (L/L*/H/H*/N) by comparing harmonization_omop::
     MEASUREMENT_VALUE against the (OMOP_ID-indexed) LOW_LIMIT/HIGH_LIMIT reference range.
 
@@ -122,16 +111,8 @@ def impute_outcome(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     outcome.loc[is_normal] = "N"
 
     df["imputed::TEST_OUTCOME"] = outcome
-
-    if verbose:
-        print(f"[outcome] impute_outcome: {outcome.value_counts().to_dict()}")
     return df
 
 
-def run(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
-    df = (
-        df.pipe(extract_outcome, verbose)
-        .pipe(extract_pos, verbose)
-        .pipe(impute_outcome, verbose)
-    )
-    return df
+def run(df: pd.DataFrame) -> pd.DataFrame:
+    return df.pipe(extract_outcome).pipe(extract_pos).pipe(impute_outcome)
