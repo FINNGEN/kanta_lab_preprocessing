@@ -35,13 +35,6 @@ def test_refs_match_their_lock(capsys):
     assert refs_cli.main(["verify"]) == 0, capsys.readouterr().out
 
 
-def test_engine_checks_every_locked_table_it_reads():
-    """Every lock row whose file is one of the engine's tables (engine/data/) is in the engine's start check."""
-    from kanta.engine import ENGINE_REFS
-    engine_tables = {n for n, e in lock.read_lock().items() if e["path"].startswith("engine/data/")}
-    assert engine_tables <= set(ENGINE_REFS), f"not checked at engine start: {sorted(engine_tables - set(ENGINE_REFS))}"
-
-
 def wdl_modules():
     """Every `python -m kanta.<module>` the WDLs run."""
     found = set()

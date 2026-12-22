@@ -21,11 +21,6 @@ from kanta.runs import check_safe_write
 
 logger = logging.getLogger(__name__)
 
-# the tables the engine reads that are pinned in the refs lock (kanta.refs manages them): the external ones, and
-# unit_mapping (edited here, checked from its freeze date on)
-ENGINE_REFS = ("injection", "harmonisation", "thl", "org_codes", "unit_mapping")
-
-
 def main(
     input_file: Path,
     output_file: Path,
@@ -48,9 +43,12 @@ def main(
     reference_data.set_input_file(input_file)
     # The external tables are the committed snapshots, pinned in the refs lock: no download during a run. A file that
     # doesn't match the lock stops the run (update it with `python -m kanta.refs fetch`).
-    refs_lock.verify(ENGINE_REFS)
+    # The engine's tables in the lock: every row whose file is in engine/data/ (the external ones, and unit_mapping,
+    # edited here and checked from its freeze date on).
     lock = refs_lock.read_lock()
-    for name in ENGINE_REFS:
+    engine_refs = [name for name, e in lock.items() if e["path"].startswith("engine/data/")]
+    refs_lock.verify(engine_refs)
+    for name in engine_refs:
         e = lock[name]
         if e["source"] == refs_lock.INTERNAL_SOURCE:
             logger.info(f"Reference {name}: {e['path']}, edited in this repo, frozen from {e['frozen_from']}"
