@@ -111,6 +111,11 @@ def md_anchors(md):
     return {re.sub(r"[^\w\- ]", "", h).replace(" ", "-") for h in heads} | set(re.findall(r'<a name="([^"]+)"', text))
 
 
+def gitignored(path):
+    """True for a path git ignores (local files such as `.claude/settings.local.json`): a fresh checkout lacks it."""
+    return subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO).returncode == 0
+
+
 def test_agent_docs_name_what_exists():
     """Every skill (`/name`), repository path in backticks (placeholders and globs aside) and section link
     (file.md#anchor) that the agent docs name exists, so a rename or a dropped skill fails here, not in a session."""
@@ -123,7 +128,7 @@ def test_agent_docs_name_what_exists():
         for p in sorted(set(re.findall(r"`([^`\s]+)`", text))):
             if p.startswith(tops) and not re.search(r"[*<>{}|]", p):
                 n_paths += 1
-                if not (REPO / p).exists() and not (doc.parent / p).exists():
+                if not (REPO / p).exists() and not (doc.parent / p).exists() and not gitignored(p):
                     problems.append(f"{rel}: no path {p}")
         for target, anchor in re.findall(r"\]\(([^)#\s]*)#([^)\s]+)\)", text):
             if "://" in target:
