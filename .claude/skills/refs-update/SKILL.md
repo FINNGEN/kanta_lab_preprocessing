@@ -49,10 +49,10 @@ alone with `python -m kanta.refs fetch org_codes`. `verify` fails when it differ
 - `pytest -p no:cacheprovider tests`: `test_refs_match_their_lock` must pass, `test_privacy_scan` scans the file (the
   injection table carries counts); golden failures: report the column diff
   and stop.
-- The engine on the small synthetic set before and after, with `compare_runs.py --expect <fields>` (see
+- The engine on the small synthetic set before and after, with `kanta.report.release_diff --expect <fields>` (see
   `/engine-change` step 5): e.g. injection drives `unit_post_inj` and what follows from it; harmonisation drives
   `omop`, `harmonised_unit`, `harmonised_value`, `factor`; sote and municipality_history drive only
-  `CODING_SYSTEM_MAP` and `CODING_SYSTEM_MAAKUNTA` (compare_runs doesn't see them: compare their counts per value
+  `CODING_SYSTEM_MAP` and `CODING_SYSTEM_MAAKUNTA` (the verdict doesn't see them: compare their counts per value
   between the two runs, as for any column it leaves out).
 
 ## 4. Sibling repositories

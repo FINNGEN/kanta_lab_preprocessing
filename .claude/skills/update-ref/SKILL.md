@@ -129,7 +129,7 @@ pytest -p no:cacheprovider tests
 ```
 (`test_privacy_scan` scans the table; the pre-commit hook scans it again at `--commit`.)
 Then the engine on the small synthetic set before (HEAD) and after (`/engine-change` step 5 commands; the baseline
-from a worktree of HEAD, as the table is already changed): `compare_runs --expect none` checks the rest of the
+from a worktree of HEAD, as the table is already changed): `release_diff --expect none` checks the rest of the
 output; compare `REFERENCE_RANGE_SOURCE` and the two limit columns' value counts separately. The synthetic set has
 few of these pairs: the real effect shows on the next real run; give the user the count to run there:
 ```bash

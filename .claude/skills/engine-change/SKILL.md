@@ -1,6 +1,6 @@
 ---
 name: engine-change
-description: Make one change to the engine (src/kanta/engine: filters, pipes, or the tables it reads) and prove on synthetic data that only the planned columns and tests changed. Plan, synthetic baseline, one change with a test, pytest, compare_runs --expect against the plan, then a report with commits split by kind. Use for any engine behaviour change.
+description: Make one change to the engine (src/kanta/engine: filters, pipes, or the tables it reads) and prove on synthetic data that only the planned columns and tests changed. Plan, synthetic baseline, one change with a test, pytest, release_diff --expect against the plan, then a report with commits split by kind. Use for any engine behaviour change.
 argument-hint: <the change, e.g. map unit "mmol/moll" to "mmol/mol">
 ---
 
@@ -55,11 +55,11 @@ differences are a bug in the change, not in the golden.
 ## 5. Compare against the plan
 ```bash
 python -m kanta.engine --input-file "$SET/synthetic.parquet" --output-prefix "$SET/engine_$SHA-new/synthetic"
-python scripts/dev/synthetic/compare_runs.py "$SET/engine_$SHA/synthetic.parquet" "$SET/engine_$SHA-new/synthetic.parquet" \
+python -m kanta.report.release_diff --old "$SET/engine_$SHA/synthetic.parquet" --new "$SET/engine_$SHA-new/synthetic.parquet" \
     --out "$SET/compare_$SHA" --expect <fields from the plan, or none> [--expect-tests <tests>]
 ```
-Exit 0 and `status: ok` means only the planned fields (and tests) changed. Exit 1: read `unexpected` in
-`summary.json`; fix the change or explain why the plan was wrong, and say which. For a big change (many tests,
+Fields and modes: `python -m kanta.report.release_diff --help`. Exit 0 and `verdict ...: ok` means only the planned fields (and tests) changed. Exit 1: read `verdict.unexpected` in
+`summary.json` (the HTML next to it shows the changed pairs); fix the change or explain why the plan was wrong, and say which. For a big change (many tests,
 row counts, chunking, performance), repeat on the full set (`make_synthetic.py --sizing scaled`). Compare `_errors`
 row counts against the plan too.
 

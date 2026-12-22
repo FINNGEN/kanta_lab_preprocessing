@@ -128,8 +128,8 @@ pytest -p no:cacheprovider tests
 ```
 (`test_privacy_scan` scans the table; the pre-commit hook scans it again at `--commit`.)
 Then the engine on the small synthetic set before (HEAD) and after (`/engine-change` step 5 commands; the baseline
-from a worktree of HEAD, as the table is already changed): `compare_runs --expect none` checks the rest of the
-output; compare the `extracted::IS_POS` value counts of the two runs separately (compare_runs doesn't look at it).
+from a worktree of HEAD, as the table is already changed): `release_diff --expect none` checks the rest of the
+output; compare the `extracted::IS_POS` value counts of the two runs separately (the verdict doesn't look at it).
 The synthetic set has few of these texts: the real effect shows on the next real run; give the user the count to run
 there:
 ```bash

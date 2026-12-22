@@ -15,14 +15,14 @@ def run_rows(changed: bool) -> pd.DataFrame:
     rows = []
     for i in range(12):
         f = f"FG{i:05d}"
-        rows.append(dict(FINNGENID=f, TEST_NAME_ABBREVIATION="b-x", MEASUREMENT_VALUE="0.4", MEASUREMENT_UNIT="%" if not changed else "ratio",
+        rows.append(dict(ROWID=2 * i, FINNGENID=f, TEST_NAME_ABBREVIATION="b-x", MEASUREMENT_VALUE="0.4", MEASUREMENT_UNIT="%" if not changed else "ratio",
                          **{"cleaned-post-inj::MEASUREMENT_UNIT": "%", "harmonization_omop::OMOP_ID": "3022096" if changed else "0",
                             "harmonization_omop::MEASUREMENT_UNIT": "%" if changed else "NA",
                             "harmonization_omop::MEASUREMENT_VALUE": "40" if changed else "NA",
                             "harmonization_omop::CONVERSION_FACTOR": "100" if changed else "NA",
                             "REFERENCE_RANGE_LOWER_VALUE": "NA", "REFERENCE_RANGE_UPPER_VALUE": "NA",
                             "REFERENCE_RANGE_SOURCE": "NA"}))
-        rows.append(dict(FINNGENID=f, TEST_NAME_ABBREVIATION="c-hdl", MEASUREMENT_VALUE="1.4", MEASUREMENT_UNIT="mmol/l",
+        rows.append(dict(ROWID=2 * i + 1, FINNGENID=f, TEST_NAME_ABBREVIATION="c-hdl", MEASUREMENT_VALUE="1.4", MEASUREMENT_UNIT="mmol/l",
                          **{"cleaned-post-inj::MEASUREMENT_UNIT": "mmol/l", "harmonization_omop::OMOP_ID": "3007070",
                             "harmonization_omop::MEASUREMENT_UNIT": "mmol/L", "harmonization_omop::MEASUREMENT_VALUE": "1.4",
                             "harmonization_omop::CONVERSION_FACTOR": "1",
@@ -34,12 +34,12 @@ def run_rows(changed: bool) -> pd.DataFrame:
     return df
 
 
-def release_diff(tmp_path, old, new):
+def release_diff(tmp_path, old, new, *extra, returncode=0):
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "MPLCONFIGDIR": str(tmp_path), "KANTA_DATA_ROOT": str(tmp_path)}
     r = subprocess.run([sys.executable, "-m", "kanta.report.release_diff", "--old", str(old), "--new", str(new),
-                        "--out", str(tmp_path / "out"), "--threads", "2", "--memory-limit", "1GB"],
+                        "--out", str(tmp_path / "out"), "--threads", "2", "--memory-limit", "1GB", *extra],
                        capture_output=True, text=True, env=env, cwd=tmp_path, timeout=180)
-    assert r.returncode == 0, r.stderr[-3000:]
+    assert r.returncode == returncode, r.stderr[-3000:]
     return json.loads((tmp_path / "out" / "summary.json").read_text()), (tmp_path / "out" / f"{new.stem.removesuffix('_RELEASE')}_release_diff.html").read_text()
 
 
@@ -58,6 +58,24 @@ def test_engine_outputs(tmp_path):
     assert page.count("data:image/png;base64,") == 2  # the figures are embedded
     assert all((tmp_path / "out" / f).exists() for f in ("omop_counts.png", "reference_limits.png"))
     assert "not mapped (0)" in page  # b-x's old concept
+    assert summary["verdict"]["status"] == "not checked"  # the WDL's call: no --expect, exit 0
+
+
+def test_verdict_against_the_plan(tmp_path):
+    """--expect: b-x's new mapping changes unit, omop, harmonised unit / value and factor, nothing else; a change
+    outside the plan exits 1. Both modes see the same fields."""
+    run_rows(False).to_parquet(tmp_path / "old.parquet", index=False)
+    run_rows(True).to_parquet(tmp_path / "new.parquet", index=False)
+    planned = "unit,omop,harmonised_unit,harmonised_value,factor"
+    for mode in ("rows", "pairs"):
+        summary, _ = release_diff(tmp_path, tmp_path / "old.parquet", tmp_path / "new.parquet", "--mode", mode,
+                                  "--expect", planned, "--expect-tests", "b-x")
+        v = summary["verdict"]
+        assert v["status"] == "ok" and set(v["changed"]) == set(planned.split(",")), (mode, v)
+        assert all(c["tests"] == ["b-x"] for c in v["changed"].values())
+    summary, _ = release_diff(tmp_path, tmp_path / "old.parquet", tmp_path / "new.parquet", "--expect", "none",
+                              returncode=1)
+    assert summary["verdict"]["status"] == "unexpected"
 
 
 def test_release_input_leaves_mapping_out(tmp_path):
