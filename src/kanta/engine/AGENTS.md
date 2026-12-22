@@ -7,8 +7,8 @@ follow, is `.claude/skills/engine-change/SKILL.md` (`/engine-change` in Claude C
   `data/` it reads, and the expected effect (which fields and tests change, row counts, `_errors`). A unit fix that
   depends on the test is secondary injection (root `AGENTS.md`, Conventions), not an engine rule.
 - Validate at three levels:
-  1. `pytest tests`: the golden tests for the basic behaviour, plus a targeted mock-row test for the new behaviour
-     (it fails before the change and passes after).
+  1. `pytest tests`: the wide-net golden for the basic behaviour, plus a test for the new behaviour that fails before
+     the change and passes after (a unit test in the existing test file of that filter or table).
   2. The small synthetic set (~400k rows, `scripts/dev/synthetic/make_synthetic.py` from the published summaries) for
      every change.
   3. The full set (`--sizing scaled`, ~3.4M rows, scaled from the real counts) for big changes.

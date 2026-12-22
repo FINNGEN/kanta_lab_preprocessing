@@ -1,6 +1,6 @@
 ---
 name: engine-change
-description: Make one change to the engine (src/kanta/engine: filters, pipes, or the tables it reads) and prove on synthetic data that only the planned columns and tests changed. Plan, synthetic baseline, one change with a mock-row test, pytest, compare_runs --expect against the plan, then a report with commits split by kind. Use for any engine behaviour change.
+description: Make one change to the engine (src/kanta/engine: filters, pipes, or the tables it reads) and prove on synthetic data that only the planned columns and tests changed. Plan, synthetic baseline, one change with a test, pytest, compare_runs --expect against the plan, then a report with commits split by kind. Use for any engine behaviour change.
 argument-hint: <the change, e.g. map unit "mmol/moll" to "mmol/mol">
 ---
 
@@ -20,7 +20,7 @@ Plan
   Kind:      <global truth (engine) | test-specific (secondary injection: harmonisation table, not here)>
   Expected:  fields that change: <rows, unit_post_inj, unit, omop, harmonised_unit, harmonised_value, factor, qc,
              imputed_outcome | none>; tests: <names | any>; row count: <same | changes because ...>; _errors: <...>
-  Test:      <the new mock-row case and where it goes>
+  Test:      <the unit test for the new behaviour and its file>
   Goldens:   <expected to stay the same | expected to change, and how>
 ```
 
@@ -41,14 +41,15 @@ If the working tree already has changes, build the baseline from a clean worktre
 
 ## 3. Implement
 - Only the planned change. No drive-by refactors, no edits to other filters.
-- Add a targeted mock-row test for the new behaviour (as in `tests/test_simple/`, or a unit test such as
-  `tests/test_fix_unit.py`): it must fail before the change and pass after.
+- Add a test for the new behaviour that fails before the change and passes after: a short unit test in the existing
+  test file of that filter or table (e.g. `tests/test_fix_unit.py`). Only when the behaviour needs the whole pipeline,
+  a case in an existing test of `tests/test_e2e.py`. No new golden and no new end-to-end test module.
 - Never edit a file matching `*GOLDEN*` (denied in `.claude/settings.json`); never edit `src/kanta/refs/` data or the
   lock (that is `/refs-update`).
 
 ## 4. pytest
-`pytest -p no:cacheprovider tests` (about a minute). If a golden test fails: copy its column diff, label every line
-expected (in the plan) or unexpected, and stop. Do not run `--update-goldens` until the user approves; unexpected
+`pytest -p no:cacheprovider tests` (about a minute). If the golden test fails: copy its column diff, label every line
+expected (in the plan) or unexpected, and stop. Any other failing test the plan didn't expect: report it and stop. Do not run `--update-goldens` until the user approves; unexpected
 differences are a bug in the change, not in the golden.
 
 ## 5. Compare against the plan

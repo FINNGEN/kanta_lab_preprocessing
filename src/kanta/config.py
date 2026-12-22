@@ -40,10 +40,6 @@ INJECTION_REPO_URL_TEMPLATE = (
 )
 DEFAULT_INJECTION_BRANCH = "dev"
 
-# Start of the local CLIs' output file names (python -m kanta / kanta.intake), e.g. <prefix>_kanta_laboratory_responses_1.0_<date>.parquet;
-# --prefix sets it per run (e.g. finngen_R15). The WDL names its files with its own prefix inputs.
-DEFAULT_FILE_PREFIX = "finngen_R14"
-
 # Aliases mapping column name from input (dict keys) to a name used in the code (dict values).
 # The purpose is to expose easier column names that can be referenced in the data processing code.
 # For more column names, check: https://github.com/FINNGEN/Kanta_lab_QC#column-description

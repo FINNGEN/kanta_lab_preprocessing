@@ -65,7 +65,7 @@ skills' code (`.claude/skills/`) imports only the core. Steps pass results to ea
 
 | Check | What | When |
 |---|---|---|
-| `pytest tests` | golden tests (mock rows through intake and engine, compared with `output_GOLDEN.json` column by column), unit tests, `test_layers` (the dependency rule), `test_structure` (paths, commands, WDL inputs, refs vs lock), `test_privacy_scan` (`published/` and the package's `data/` folders) | CI on every push and PR; before every commit |
+| `pytest tests` | `test_e2e` (the `kanta.intake` and `kanta.engine` commands: the wide net's synthetic rows compared with its `output_GOLDEN.json` column by column, plus asserted mock rows), unit tests, `test_layers` (the dependency rule), `test_structure` (paths, commands, WDL inputs, refs vs lock), `test_privacy_scan` (`published/` and the package's `data/` folders) | CI on every push and PR; before every commit |
 | `pytest <test> --update-goldens` | the only way to write a golden: prints the column diff, rewrites the file, reports the test as skipped | after the diff is approved; commit the golden on its own (`goldens: <reason>`) |
 | `python -m kanta.privacy scan [paths]` | counts under 5 in tables, JSON and pages, reported by position only | before committing anything derived from data |
 | `.githooks/pre-commit` | on the staged versions: the commit rule below (`check_commits.py --staged`; merge commits skipped), then the privacy scan of files in `published/` and the package's `data/` folders; blocks the commit on a finding | every commit, once turned on per clone: `git config core.hooksPath .githooks` |
@@ -241,8 +241,8 @@ parallel by `--n-workers` processes with pandas, with the reference tables loade
 `source::` columns, then the filters below run, and the output columns are selected. The
 [filters folder](/src/kanta/engine/filters/) holds one script per step, each with a `run()` that chains its functions.
 
-`python -m kanta` runs the whole pipeline (intake + engine) locally; `python -m kanta.intake` and
-`python -m kanta.engine` each stage on its own, as the WDL runs them. `--help` on each describes every option.
+Locally, `python -m kanta.intake` and then `python -m kanta.engine` run the two stages (the tests run them the same
+way). `--help` on each describes every option.
 
 ### [Minimal](/src/kanta/engine/filters/filter_minimal.py)
 - `APPROX_EVENT_DATETIME` is built from the day and time; unparseable rows are dropped (and logged)

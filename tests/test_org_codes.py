@@ -137,16 +137,6 @@ def test_build_rows_sorted_and_complete():
     assert set(orgs.MANUAL_ORGS) <= set(codes) and "1234567" not in codes  # Y-tunnus 1234567-2 is the OID code
 
 
-def test_committed_table_matches_a_rebuild():
-    """org_codes.tsv.gz is exactly what kanta.refs.orgs builds from the committed register and municipality_history
-    (so nobody edits it by hand), and every input matches the refs lock."""
-    refs_lock.verify(("org_codes", *orgs.INPUTS))
-    committed = refs_lock.file_of(refs_lock.read_lock()["org_codes"]).read_bytes()
-    assert orgs.build() == committed, "rebuild it with `python -m kanta.refs fetch org_codes`"
-    head = gzip.decompress(committed).split(b"\n", 1)[0].decode().split("\t")
-    assert head == orgs.COLUMNS
-
-
 def test_fetching_an_input_rebuilds_org_codes(tmp_path, monkeypatch, capsys):
     """`kanta.refs fetch municipality_history --from-file` (on copies in tmp_path) rewrites the input, rebuilds
     org_codes.tsv.gz from it, updates both lock rows, and verify then passes; a hand edit of org_codes makes it fail."""

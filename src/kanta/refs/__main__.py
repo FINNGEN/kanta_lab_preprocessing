@@ -44,7 +44,7 @@ table, built from sote and municipality_history (kanta.refs.orgs), never downloa
 Fetching one of its inputs rebuilds it; `fetch org_codes` rebuilds it alone (after a change to kanta.refs.orgs), and
 verify also checks it matches a rebuild. The THL files
 (thl, sote) are on koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: run check / fetch
-from a machine that can reach it. An update is a data commit: the file and the lock together, after the golden tests
+from a machine that can reach it. An update is a data commit: the file and the lock together, after pytest
 and a synthetic engine run.
 """
 

@@ -7,11 +7,6 @@ import pytest
 
 from kanta import config, privacy
 
-# Committed files with a known finding, each waiting for a decision. strict: the test fails once the file is fixed,
-# so the entry is removed then.
-KNOWN: dict[str, str] = {}  # file name -> the finding and the fix waiting for a decision
-
-
 def test_traps_in_a_table_are_found(tmp_path):
     f = tmp_path / "t.tsv"
     pd.DataFrame({
@@ -79,10 +74,7 @@ def _committed_files():
     return files
 
 
-@pytest.mark.parametrize("path", [
-    pytest.param(f, marks=pytest.mark.xfail(reason=KNOWN[f.name], strict=True)) if f.name in KNOWN else f
-    for f in _committed_files()
-], ids=lambda f: f.name)
+@pytest.mark.parametrize("path", _committed_files(), ids=lambda f: f.name)
 def test_committed_file_passes_the_scan(path):
     """published/ and every data/ folder of the package: what is in the public repository."""
     found = privacy.scan_file(path)
@@ -94,14 +86,9 @@ def test_committed_file_passes_the_scan(path):
 LEARNED = {"abnormality": config.AB_LIMITS_FILE,
            "pos_text": config.POS_TEXT_MAP_FILE,
            "ref_text_limits": config.REF_TEXT_LIMITS_FILE}
-# Committed before their learner counted people: strict, so the test fails once the table is regenerated and the
-# entry is removed then.
-NO_PEOPLE_YET: dict[str, str] = {}  # table name -> what to regenerate it with
 
 
-@pytest.mark.parametrize("name", [
-    pytest.param(n, marks=pytest.mark.xfail(reason=NO_PEOPLE_YET[n], strict=True)) if n in NO_PEOPLE_YET else n
-    for n in LEARNED])
+@pytest.mark.parametrize("name", LEARNED)
 def test_learned_table_has_people_on_every_row(name):
     df = pd.read_csv(LEARNED[name], sep="\t", dtype=str, keep_default_na=False, quoting=3)
     cols = [c for c in df.columns if privacy.is_count_column(c) and "people" in c.lower()]
