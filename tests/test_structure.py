@@ -1,5 +1,5 @@
-"""Tripwires for moves and renames: every path the code and the WDLs name exists, every command answers --help, and
-the external reference files match their lock."""
+"""Tripwires for moves and renames: every path the code, the WDLs and the agent docs name exists, every command answers
+--help, and the external reference files match their lock."""
 import os
 import re
 import subprocess
@@ -95,3 +95,41 @@ def test_wdl_inputs_parse_and_match(inputs):
     declared = set(re.findall(r"^\s*\w+[?]?(?:\[[^\]]*\])*[?]?\s+(\w+)", block, re.M))
     unknown = [k for k in data if k.split(".", 1)[1] not in declared]
     assert not unknown, f"{inputs.name}: not inputs of {wdl.name}: {unknown}"
+
+
+def agent_docs():
+    """The documents agents load: every AGENTS.md and CLAUDE.md, the skills, and the root README they point to."""
+    src = REPO / "src"
+    return ([REPO / "AGENTS.md", REPO / "CLAUDE.md", REPO / "README.md"] + sorted(src.rglob("AGENTS.md"))
+            + sorted(src.rglob("CLAUDE.md")) + sorted((REPO / ".claude" / "skills").glob("*/SKILL.md")))
+
+
+def md_anchors(md):
+    """The section links of a Markdown file: its headings as GitHub makes them, and its <a name> tags."""
+    text = md.read_text(encoding="utf-8")
+    heads = (re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h).strip().lower() for h in re.findall(r"^#+\s+(.+)$", text, re.M))
+    return {re.sub(r"[^\w\- ]", "", h).replace(" ", "-") for h in heads} | set(re.findall(r'<a name="([^"]+)"', text))
+
+
+def test_agent_docs_name_what_exists():
+    """Every skill (`/name`), repository path in backticks (placeholders and globs aside) and section link
+    (file.md#anchor) that the agent docs name exists, so a rename or a dropped skill fails here, not in a session."""
+    skills = {p.parent.name for p in (REPO / ".claude" / "skills").glob("*/SKILL.md")}
+    tops = ("src/", "tests/", "wdl/", "scripts/", "published/", "docker/", ".claude/", ".githooks/")
+    problems, n_paths = [], 0
+    for doc in agent_docs():
+        text, rel = doc.read_text(encoding="utf-8"), doc.relative_to(REPO)
+        problems += [f"{rel}: no skill /{s}" for s in sorted(set(re.findall(r"`/([a-z][a-z-]+)[ `]", text)) - skills)]
+        for p in sorted(set(re.findall(r"`([^`\s]+)`", text))):
+            if p.startswith(tops) and not re.search(r"[*<>{}|]", p):
+                n_paths += 1
+                if not (REPO / p).exists() and not (doc.parent / p).exists():
+                    problems.append(f"{rel}: no path {p}")
+        for target, anchor in re.findall(r"\]\(([^)#\s]*)#([^)\s]+)\)", text):
+            if "://" in target:
+                continue
+            md = doc if not target else REPO / target.lstrip("/") if target.startswith("/") else doc.parent / target
+            if not md.is_file() or anchor not in md_anchors(md):
+                problems.append(f"{rel}: no section {target}#{anchor}")
+    assert skills and n_paths, "found no skills or no paths to check: the doc scan is broken"
+    assert not problems, "\n".join(problems)
