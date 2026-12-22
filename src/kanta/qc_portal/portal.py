@@ -44,7 +44,7 @@ Privacy (a hard condition, as in sp_qc.py): every published number covers >= 5 p
 
 Usage
 -----
-  python3 portal.py [--min-rows N] [--omop ID ...] [--stage tables|site|all] [--out DIR]
+  python -m kanta.qc_portal site [--min-rows N] [--omop ID ...] [--stage tables|site|all]
 """
 import argparse
 import html

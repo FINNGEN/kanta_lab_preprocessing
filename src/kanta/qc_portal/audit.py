@@ -748,35 +748,6 @@ def write_tsvs(stem, tables):
 
 
 # ---------------------------------------------------------------------------
-# Terminal summary
-# ---------------------------------------------------------------------------
-
-
-def markdown(rows, cols=None):
-    cols = cols or TABLE_COLS
-    lines = ["| " + " | ".join(cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
-    lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
-    return "\n".join(lines)
-
-
-def print_summary(tables, meta):
-    target = meta["params"]["target"]
-    print("\nRows per verdict (shown groups):")
-    for r in tables["verdicts"].itertuples():
-        print(f"  {r.verdict:<34} {r.rows:>12}")
-    c = tables["canonical"]
-    print("\nCanonical range:\n" + c[c["rows"] != BELOW].to_string(index=False))
-    rows = tables["flagged"].values.tolist()
-    print(f"\nFlagged rows: {fmt_pct(meta['flagged_pct'])} % of the rows (in the shown groups)")
-    print(f"Flagged groups (largest first; % rows = share of the shown rows; value x = median harmonized / concept "
-          f"median {fmt(meta['stats']['median'])}{' ' + target if target else ''}):\n" + (markdown(rows) if rows else "none"))
-    ks = tables["tests"]
-    print(f"\nTest names vs the rest of the concept (KS on harmonized values, differs: D >= {meta['params']['ks_d']:g}; "
-          f"Q1 / median / Q3 in {target or 'the harmonized unit'}; a high D with few rows flagged: another analyte or "
-          f"specimen?):\n" + (markdown(ks_rows(ks), KS_COLS) if len(ks) else "no tests to compare"))
-
-
-# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -869,7 +840,6 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
     with C.STAGES("write TSVs"):
         write_tsvs(stem, tables)
         write_outcome_tsvs(stem, out)
-    print_summary(tables, meta)
 
 
 def main():
