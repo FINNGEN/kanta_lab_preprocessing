@@ -4134,7 +4134,7 @@ def _concept_job(d):
     for k, p in files:
         rep[p.name] = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
         if bad := P.small_counts(rep[p.name], COUNTS):
-            raise SystemExit(f"{p}: counts under {MIN_N}: {'; '.join(bad[:5])}")
+            raise RuntimeError(f"{p}: counts under {MIN_N}: {'; '.join(bad[:5])}")  # not SystemExit: a pool worker would hang
     clabs = read_tsv(d / "labs.tsv") if (d / "labs.tsv").exists() else pd.DataFrame()
     if len(clabs):
         clabs["lab_id"], clabs["label"] = clabs["lab_id"].astype(str), clabs["label"].astype(str)
@@ -4230,7 +4230,10 @@ def stage_site(args, omops):
         for lab_id, entry in res["conc"]:
             lab_conc.setdefault(lab_id, []).append(entry)
     bar.close()
-    sums.sort(key=lambda s: -int(s["rows"]))
+    # the pages come back in any order: sort ties too, so two builds are the same byte for byte
+    sums.sort(key=lambda s: (-int(s["rows"]), int(s["omop"])))
+    for entries in lab_conc.values():
+        entries.sort(key=lambda e: int(e[0]))
     if len(labs):
         (part / "lab").mkdir()
         for n, pub in (("labs", "service_providers"), ("lab_orgs", "sp_organisations"), ("lab_years", "sp_years")):
