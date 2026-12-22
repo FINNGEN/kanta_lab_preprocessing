@@ -24,13 +24,14 @@ The GCP VM type appears to matter. N2D is about 2x faster than E2.
 """
 
 import shutil
+import tempfile
 from argparse import ArgumentParser
 from pathlib import Path
 
 import polars as pl
 import pyarrow.parquet as pq
 
-from kanta import output
+from kanta.runs import check_safe_write
 
 
 COLUMNS_UNIQUENESS_SORT = [
@@ -395,9 +396,9 @@ def sort_dedup(frame: pl.LazyFrame | pl.DataFrame):
 if __name__ == "__main__":
     args = init_cli()
 
-    output.check_safe_write(args.output_file)
-    output.check_safe_write(args.output_file.with_name(f"{args.output_file.stem}_duplicates.parquet"))
-    tmp_dir = output.create_tmp_dir()
+    check_safe_write(args.output_file)
+    check_safe_write(args.output_file.with_name(f"{args.output_file.stem}_duplicates.parquet"))
+    tmp_dir = Path(tempfile.mkdtemp())
 
     main(
         args.assembled_file,

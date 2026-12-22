@@ -58,7 +58,7 @@ image only use the package (`python -m kanta.<...>`).
 
 Dependencies point one way, and `tests/test_layers.py` checks it: `scripts/` → `kanta`, never back; `learn`, `report`,
 `products`, `qc_portal` and `refs` never import each other; they and the pipeline share code only through the core
-(`config`, `runs`, `privacy`, `sp`, `log_utils`, `output`, `refs.lock`) and the engine's reference tables; the
+(`config`, `runs`, `privacy`, `sp`, `log_utils`, `refs.lock`) and the engine's reference tables; the
 skills' code (`.claude/skills/`) imports only the core. Steps pass results to each other as files.
 
 ### Tests and checks
@@ -73,15 +73,9 @@ skills' code (`.claude/skills/`) imports only the core. Steps pass results to ea
 | `scripts/dev/check_commits.py` | goldens and data tables (`src/kanta/**/data/`, the refs lock, `published/`) change only in commits of their own (a new file may come with its code) | CI (`commit_rules`); the pre-commit hook (`--staged`) |
 | `scripts/dev/synthetic/compare_runs.py --expect <fields>` | an engine change against its plan on synthetic data: exit 1 on any other change | every engine change |
 
-Agents read `AGENTS.md` (and a folder's own: `src/kanta/engine/AGENTS.md` for engine changes,
-`src/kanta/learn/AGENTS.md` for learners and learned tables). Claude Code also loads `CLAUDE.md` and the shared
-`.claude/`: skills `/engine-change`, `/refs-update`,
-`/update-posneg` and `/update-ref` (these two review a tally into their table and commit it on its own); a hook that
-prints where the repository stands at the start of each session (git, `kanta.refs verify --brief`, the latest engine
-run, a review left open); a hook that runs the quick checks (`test_layers`, `test_structure`, the privacy scan) before
-a turn ends; goldens, fetched files
-and `published/` protected from direct edits, edits to the engine's tables asked first. Personal setup goes in
-`CLAUDE.local.md` and `.claude/settings.local.json` (not in git).
+Agents read `AGENTS.md` and a folder's own (`src/kanta/engine/`, `src/kanta/learn/`, `src/kanta/qc_portal/`);
+Claude Code's skills, hooks and protected files are in `.claude/`. Personal setup goes in `CLAUDE.local.md` and
+`.claude/settings.local.json` (not in git).
 
 ## Output
 

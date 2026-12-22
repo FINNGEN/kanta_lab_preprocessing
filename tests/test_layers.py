@@ -20,7 +20,7 @@ SRC = REPO / "src" / "kanta"
 SCRIPTS = REPO / "scripts"
 SKILLS = REPO / ".claude" / "skills"
 
-CORE = {"config", "runs", "privacy", "sp", "log_utils", "output", "refs.lock"}
+CORE = {"config", "runs", "privacy", "sp", "log_utils", "refs.lock"}
 PIPELINE = {"engine", "intake"}
 TOOLS = {"learn", "report", "products", "qc_portal", "refs"}
 ALLOWED = {

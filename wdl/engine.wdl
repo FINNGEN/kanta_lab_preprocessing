@@ -31,7 +31,7 @@ workflow engine {
   }
 
   # The tables the review skills turn into src/kanta/engine/data for the next run: per-OMOP abnormality limits
-  # (/learn-update), the pos/neg and "+" texts (/update-posneg) and the reference texts with their checks (/update-ref)
+  # (src/kanta/learn/AGENTS.md), the pos/neg and "+" texts (/update-posneg) and the reference texts with their checks (/update-ref)
   call learn {
     input:
     engine_parquet = run_engine.engine_parquet,
@@ -41,7 +41,7 @@ workflow engine {
 
   call get_date { input: prefix = prefix }
 
-  # The reports on the engine output: summaries, SP names, unit review, release diff.
+  # The reports on the engine output: summaries, unit review, release diff.
   # Volatile through release_name (get_date), so it reruns on each new day and names its files with it itself.
   call report {
     input:

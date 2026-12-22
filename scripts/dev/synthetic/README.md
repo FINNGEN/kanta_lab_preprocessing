@@ -4,16 +4,9 @@ A synthetic Kanta lab dataset built from the published aggregate summaries (`pub
 the engine without the real data. Nothing in it comes from individual-level records: every value is drawn from the
 summaries.
 
-Use it to validate an engine change at three levels:
-
-| Level | What | When |
-|---|---|---|
-| Golden tests | `tests/` (`pytest`) | basic behaviour, always |
-| Small set | `make_synthetic.py` (`--sizing log`, ~400k rows) | every engine change |
-| Full set | `make_synthetic.py --sizing scaled` (~3.4M rows, scaled from the real counts) | big changes |
-
-Run the engine on the set's `synthetic.parquet` before and after the change and compare the two runs with
-`compare_runs.py`.
+It is the second and third level of an engine change's validation
+([src/kanta/engine/AGENTS.md](/src/kanta/engine/AGENTS.md)): the small set (`--sizing log`, ~400k rows) for every
+change, the full set (`--sizing scaled`) for big ones, compared before and after with `compare_runs.py`.
 
 ## Main
 
@@ -66,16 +59,6 @@ tests; any other change is reported as unexpected in `summary.json` and the exit
 `rows` joins the two outputs row by row (small inputs); `pairs` uses group-bys only, so it is safe on a full run;
 `auto` (default) picks by size. On real data, `pairs.tsv` lists test names with row counts: it stays in the data
 environment.
-
-## Other
-
-**`check_coherence.py`**: checks that a set reproduces the summaries it was built from. Run `summaries.py` on the
-engine output of the set, then compare it with the published summaries: coverage, records per person, outcome and
-value-source mix, deciles, each by pair size.
-
-```
-python3 check_coherence.py --synthetic <summaries.py output on the synthetic run> [--real DIR]
-```
 
 ## Example
 

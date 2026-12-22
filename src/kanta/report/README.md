@@ -1,12 +1,12 @@
 # report
 
-Reports built from an engine run: what changed since the earlier run, the shareable summaries, the unit-rule
-review and the Service Provider names. The WDL runs each after the engine.
+Reports built from an engine run: what changed since the earlier run, the shareable summaries and the unit-rule
+review. The WDL's `report` task runs all three after the engine.
 
 ## release_diff
 
 What changed between two engine runs on the same input, and why, in one self-contained HTML report (figures and tables
-embedded; the WDL's `release_diff` task, against `engine.old_engine_parquet`, with its `<run>_errors.parquet` next to it unless
+embedded; in the WDL's `report` task, against `engine.old_engine_parquet`, with its `<run>_errors.parquet` next to it unless
 `engine.old_errors_parquet` is given):
 
 1. **Overview**: rows, people, errors by reason.
@@ -51,7 +51,7 @@ engine run's tables.
 
 ### Main
 
-**`kanta.report.summaries`**: a Python/duckdb port of `old/summaries.R`. The WDL's `summaries` task runs it after each engine run (only this script goes into the Docker image, not `results/` or `old/`). `summaryReference` uses the engine's limit columns, so it includes the limits filled from the reference text. Each side (low, high) of a test × unit × bin has its own median, over the side's records (the smallest limit with at least half of them at or below it, so always a limit some lab used; rounded to 2 decimals, below 0.1 to 2 significant digits), and its own `n_records_<side>` and `n_subjects_<side>`: the records and people behind that median. A side is published only when more than `MIN_N` people have that limit and it is on at least `--min-limit-share` (default 0.1) of the bin's records with a limit, so a one-sided test (HDL, vitamin D, eGFR) gets no median for the few stray limits on its other side; otherwise its three cells are blank, and a bin with neither side is left out. There are no row totals: with a total of people next to each side's people, the people with only one side could be computed. Each side is masked against `summaryTest` on its own; a masked side loses its median and counts together.
+**`kanta.report.summaries`**: a Python/duckdb port of the original `summaries.R`. The WDL's `report` task runs it after each engine run. `summaryReference` uses the engine's limit columns, so it includes the limits filled from the reference text. Each side (low, high) of a test × unit × bin has its own median, over the side's records (the smallest limit with at least half of them at or below it, so always a limit some lab used; rounded to 2 decimals, below 0.1 to 2 significant digits), and its own `n_records_<side>` and `n_subjects_<side>`: the records and people behind that median. A side is published only when more than `MIN_N` people have that limit and it is on at least `--min-limit-share` (default 0.1) of the bin's records with a limit, so a one-sided test (HDL, vitamin D, eGFR) gets no median for the few stray limits on its other side; otherwise its three cells are blank, and a bin with neither side is left out. There are no row totals: with a total of people next to each side's people, the people with only one side could be computed. Each side is masked against `summaryTest` on its own; a masked side loses its median and counts together.
 
 ```
 python -m kanta.report.summaries [--input <engine_output>.parquet] [--out DIR] [--test]
@@ -59,7 +59,7 @@ python -m kanta.report.summaries [--input <engine_output>.parquet] [--out DIR] [
 
 `--input` defaults to the most recent engine run in `$KANTA_DATA_ROOT/engine` (`kanta.config`; latest date in the folder name, e.g. `kanta_R15_dev_2026_11_06/kanta_R15_dev_2026_11_06.parquet`).
 
-Writes these tables (examples in `results/`):
+Writes these tables (the published ones are in `published/summaries/`):
 
 - `summaryTest`
 - `summaryUnitSource`
@@ -67,16 +67,12 @@ Writes these tables (examples in `results/`):
 - `summaryValues` (deciles)
 - `summaryOutcomes`
 - `summaryReference`
+- `summaryPosNeg` (results given as a pos / neg reading)
 
 ```
 TEST_NAME                  MEASUREMENT_UNIT  n_records  n_subjects
 !pak.maitoigavasta-aineet  %                 131        130
 ```
-
-### Other
-
-- `results/`: the output of the last run
-- `old/`: the original R script and its TODO
 
 ## units
 
@@ -87,7 +83,7 @@ didn't match). Test-specific unit decisions are not here: they are secondary inj
 ### Main
 
 **`kanta.report.unit_review`**: `unit_mapping.txt` rule by rule, with what each rule changed in an engine run. The
-WDL's `unit_review` task runs it after each engine run; `release` publishes it as
+WDL's `report` task runs it after each engine run; `release` publishes it as
 `<release>_unit_mapping_review.tsv`, next to `<release>_unit_lookup.tsv`.
 
 ```

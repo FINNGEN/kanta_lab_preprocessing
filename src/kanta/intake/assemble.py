@@ -17,7 +17,7 @@ from pathlib import Path
 
 import polars as pl
 
-from kanta import output
+from kanta.runs import check_safe_write
 
 EXPECTED_COLUMNS_MAIN = [
     "FINNGENID",
@@ -293,6 +293,6 @@ if __name__ == "__main__":
     args.source_list_file = readable_source_list(args.source_list_file)
     args.output_file = args.output_file or default_output_file(args.source_list_file)
 
-    output.check_safe_write(args.output_file)
+    check_safe_write(args.output_file)
 
     main(args.source_list_file, args.output_file)
