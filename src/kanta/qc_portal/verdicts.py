@@ -49,10 +49,10 @@ def _clean(x):
 
 
 def concept_info(omop_id, table_file=None):
-    """(name, quantity, harmonized unit) of a concept from the harmonisation table: its APPROVED rows (the name and
+    """(name, quantity, harmonized unit) of a concept from the harmonisation table: its MAPPED rows (the name and
     property of any row when it has none; then no harmonized unit). None where unknown."""
     t = C.harmonisation_table(table_file)
-    if table_file not in _INFO:  # per concept of the APPROVED rows: name, property, the most common harmonised unit
+    if table_file not in _INFO:  # per concept of the MAPPED rows: name, property, the most common harmonised unit
         _INFO[table_file] = reference_data.concept_info_of(t)
     info, o = _INFO[table_file], str(omop_id)
     if o in info.index:

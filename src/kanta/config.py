@@ -101,7 +101,7 @@ OUTPUT_COLUMNS = {
     "harmonization_omop::OMOP_NAME": (True, "OMOP_CONCEPT_NAME", "string"),
     "harmonization_omop::OMOP_QUANTITY": (True, "OMOP_QUANTITY", "string"),
     "harmonization_omop::MAPPING_STATUS": (False, "MAPPING_STATUS", "string"),
-    # the concept's LOINC group(s) from the harmonisation table, ";"-joined when several; APPROVED rows only
+    # the concept's LOINC group(s) from the harmonisation table, ";"-joined when several; MAPPED rows only
     "harmonization_omop::GROUP_CONCEPT_ID": (True, "GROUP_CONCEPT_ID", "string"),
     "harmonization_omop::GROUP_CONCEPT_NAME": (True, "GROUP_CONCEPT_NAME", "string"),
     "harmonization_omop::VOCABULARY_ID": (False, "VOCABULARY_ID", "string"),

@@ -138,16 +138,16 @@ def harmonise(df: pd.DataFrame) -> pd.DataFrame:
     1. unit fix (secondary injection): MEASUREMENT_UNIT <- the table's UNIT where it differs, whatever the
        mapping status (the unit before it stays in cleaned-post-inj::MEASUREMENT_UNIT). E.g. b-hkr "osuus" -> "ratio",
        p-krea "mmol/l" -> "umol/l", -cdt "NA" -> "mg/l".
-    2. mapping: harmonization_omop::OMOP_ID (the concept if APPROVED, "0" if matched but not approved, "NA" if
-       no row), OMOP_QUANTITY, MAPPING_STATUS, and for APPROVED rows the concept's OMOP_NAME, VOCABULARY_ID and LOINC group(s)
+    2. mapping: harmonization_omop::OMOP_ID (the concept if MAPPED, "0" if matched but not mapped, "NA" if
+       no row), OMOP_QUANTITY, MAPPING_STATUS, and for MAPPED rows the concept's OMOP_NAME, VOCABULARY_ID and LOINC group(s)
        GROUP_CONCEPT_ID / GROUP_CONCEPT_NAME (";"-joined when several).
-    3. conversion (APPROVED rows with a CONVERSION): harmonization_omop::MEASUREMENT_UNIT and
+    3. conversion (MAPPED rows with a CONVERSION): harmonization_omop::MEASUREMENT_UNIT and
        harmonization_omop::MEASUREMENT_VALUE = value x factor, or the formula in X (rounded to 2 decimals).
 
     TEST    UNIT     VALUE  ->  UNIT    OMOP_ID   H_UNIT  H_VALUE
     b-hkr   osuus    0.41   ->  ratio   3009542   %       41
     p-krea  mmol/l   80     ->  umol/l  3020564   umol/L  80
-    b-hb    e9/l     140    ->  e9/l    0         NA      NA        (NOT-APPROVED)
+    b-hb    e9/l     140    ->  e9/l    0         NA      NA        (NOT-MAPPED)
     xx-new  g/l      5      ->  g/l     NA        NA      NA        (no row)
     """
     # the unit after primary injection, before secondary injection (the unit fix below); with

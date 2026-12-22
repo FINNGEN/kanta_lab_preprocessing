@@ -180,7 +180,10 @@ HARMONISATION_COLUMNS = [
     "mapping_status", "TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "concept_id", "concept_name", "vocabulary_id",
     "has_property", "group_concept_id", "group_concept_name", "HARMONISED_UNIT", "CONVERSION",
 ]
-HARMONISATION_STATUSES = ("APPROVED", "NOT-APPROVED", "IGNORE")  # plus "ERROR:<reason>"
+MAPPED = "MAPPED"  # a row whose concept the engine uses
+HARMONISATION_STATUSES = (MAPPED, "NOT-MAPPED", "IGNORE")  # plus "ERROR:<reason>"
+# the names before 2026-12 (tables fetched before then): read as the new ones
+OLD_STATUS_NAMES = {"APPROVED": MAPPED, "NOT-APPROVED": "NOT-MAPPED"}
 _CONVERSION_RE = re.compile(r"^[0-9eE.+*/() X-]+$")
 
 
@@ -233,15 +236,18 @@ def validate_harmonisation_table(df: pd.DataFrame, source: str = "harmonisationT
     if upper.any():
         warnings_.append(f"{int(upper.sum())} keys have upper-case letters the engine never produces, so they can "
                          f"never match, e.g. {df.loc[upper, key].iloc[0].tolist()}")
-    approved_no_concept = (status == "APPROVED") & df["concept_id"].isin(["", "0"])
-    if approved_no_concept.any():
-        warnings_.append(f"{int(approved_no_concept.sum())} APPROVED rows have no concept_id")
+    mapped_no_concept = (status == MAPPED) & df["concept_id"].isin(["", "0"])
+    if mapped_no_concept.any():
+        warnings_.append(f"{int(mapped_no_concept.sum())} MAPPED rows have no concept_id")
     return warnings_
 
 
 def read_harmonisation_table(path: Path | str) -> tuple[pd.DataFrame, list[str]]:
-    """Read and validate a harmonisationTable.tsv: (table with empty cells as "NA", warnings)."""
+    """Read and validate a harmonisationTable.tsv: (table with empty cells as "NA", warnings). The old status names
+    (APPROVED, NOT-APPROVED) are read as the new ones (MAPPED, NOT-MAPPED)."""
     df = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+    if "mapping_status" in df.columns:
+        df["mapping_status"] = df["mapping_status"].replace(OLD_STATUS_NAMES)
     warns = validate_harmonisation_table(df, Path(path).name)
     return df[HARMONISATION_COLUMNS].replace("", "NA"), warns
 
@@ -254,9 +260,9 @@ def load_harmonisation_table(table_file: Path | str | None = None) -> pd.DataFra
 
 
 def concept_info_of(t: pd.DataFrame) -> pd.DataFrame:
-    """Per concept of a table's APPROVED rows: concept_name, has_property and HARMONISED_UNIT (the most common non-NA
+    """Per concept of a table's MAPPED rows: concept_name, has_property and HARMONISED_UNIT (the most common non-NA
     one), indexed by concept_id."""
-    t = t[(t["mapping_status"] == "APPROVED") & (t["concept_id"] != "NA")]
+    t = t[(t["mapping_status"] == MAPPED) & (t["concept_id"] != "NA")]
     first = t.groupby("concept_id")[["concept_name", "has_property"]].first()
     units = t[t["HARMONISED_UNIT"] != "NA"].groupby("concept_id")["HARMONISED_UNIT"].agg(
         lambda s: s.value_counts().index[0])
@@ -288,19 +294,19 @@ def get_harmonisation_lookup() -> pd.DataFrame:
 
       UNIT                                    the fixed unit (any status)
       harmonization_omop::MAPPING_STATUS      as in the table
-      harmonization_omop::OMOP_ID             concept_id if APPROVED, else "0"
-      harmonization_omop::OMOP_NAME           concept_name if APPROVED, else "NA"
+      harmonization_omop::OMOP_ID             concept_id if MAPPED, else "0"
+      harmonization_omop::OMOP_NAME           concept_name if MAPPED, else "NA"
       harmonization_omop::OMOP_QUANTITY       has_property
-      harmonization_omop::VOCABULARY_ID       vocabulary_id (LOINC, SNOMED) if APPROVED, else "NA"
-      harmonization_omop::GROUP_CONCEPT_ID    group_concept_id (LOINC group(s), ";"-joined) if APPROVED, else "NA"
-      harmonization_omop::GROUP_CONCEPT_NAME  group_concept_name (";"-joined like the ids) if APPROVED, else "NA"
-      harmonization_omop::MEASUREMENT_UNIT    HARMONISED_UNIT if APPROVED with a CONVERSION, else "NA"
-      harmonization_omop::CONVERSION_FACTOR   CONVERSION if APPROVED, else "NA"
+      harmonization_omop::VOCABULARY_ID       vocabulary_id (LOINC, SNOMED) if MAPPED, else "NA"
+      harmonization_omop::GROUP_CONCEPT_ID    group_concept_id (LOINC group(s), ";"-joined) if MAPPED, else "NA"
+      harmonization_omop::GROUP_CONCEPT_NAME  group_concept_name (";"-joined like the ids) if MAPPED, else "NA"
+      harmonization_omop::MEASUREMENT_UNIT    HARMONISED_UNIT if MAPPED with a CONVERSION, else "NA"
+      harmonization_omop::CONVERSION_FACTOR   CONVERSION if MAPPED, else "NA"
     """
 
     def compute():
         t = get_harmonisation_table()
-        approved = t["mapping_status"] == "APPROVED"
+        approved = t["mapping_status"] == MAPPED
         converts = approved & (t["CONVERSION"] != "NA")
         out = pd.DataFrame({
             "UNIT": t["UNIT"],
@@ -326,13 +332,13 @@ def get_harmonisation_lookup() -> pd.DataFrame:
 
 @lru_cache(maxsize=1)
 def get_convertible_units() -> set[str]:
-    """The cleaned units the harmonisation table can convert: MEASUREMENT_UNIT and the fixed UNIT of every APPROVED
+    """The cleaned units the harmonisation table can convert: MEASUREMENT_UNIT and the fixed UNIT of every MAPPED
     row with a CONVERSION, built from the table at load time. The engine's list of valid units: a unit read from
     free text is kept only if it is in here, and IS_UNIT_VALID says whether a row's unit is."""
 
     def compute():
         t = get_harmonisation_table()
-        rows = t[(t["mapping_status"] == "APPROVED") & (t["CONVERSION"] != "NA")]
+        rows = t[(t["mapping_status"] == MAPPED) & (t["CONVERSION"] != "NA")]
         units = set(rows["MEASUREMENT_UNIT"]).union(rows["UNIT"]) - {"NA"}
         logger.info(f"[reference_data] convertible_units: {len(units)} units")
         return units
@@ -633,9 +639,9 @@ def get_compiled_omop_qc():
     def compute():
         rules = get_omop_qc()
         t = get_harmonisation_table()
-        # (concept_id, UNIT) -> HARMONISED_UNIT, CONVERSION over the APPROVED rows with a conversion: how a value in
+        # (concept_id, UNIT) -> HARMONISED_UNIT, CONVERSION over the MAPPED rows with a conversion: how a value in
         # UNIT becomes the concept's harmonised value. One answer per key: the first row wins, with a warning.
-        conversion = t[(t["mapping_status"] == "APPROVED") & (t["CONVERSION"] != "NA") & (t["concept_id"] != "NA")]
+        conversion = t[(t["mapping_status"] == MAPPED) & (t["CONVERSION"] != "NA") & (t["concept_id"] != "NA")]
         conversion = conversion[["concept_id", "UNIT", "HARMONISED_UNIT", "CONVERSION"]].drop_duplicates()
         conflicts = conversion[conversion.duplicated(["concept_id", "UNIT"], keep=False)]
         if not conflicts.empty:

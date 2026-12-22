@@ -11,19 +11,19 @@ from kanta.engine import reference_data
 from kanta.engine.filters import harmonization
 
 COLS = ["mapping_status", "TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "unit_fix_reasoning", "concept_id",
-        "ignore_mapping_reason", "concept_code", "concept_name", "vocabulary_id", "is_panel", "has_component",
+        "ignore_undecided_reason", "concept_code", "concept_name", "vocabulary_id", "is_panel", "has_component",
         "has_property", "group_concept_id", "group_concept_code", "group_concept_name", "target_unit",
         "target_unit_source", "HARMONISED_UNIT", "CONVERSION", "mapping_warning_messages"]
 # status, test, unit, fixed unit, concept, property, harmonised unit, conversion
 ROWS = [
-    ("APPROVED", "b-hb", "g/l", "g/l", "3000963", "Mass Concentration", "g/L", "1"),
-    ("APPROVED", "b-hb", "", "", "3000963", "Mass Concentration", "", ""),
-    ("NOT-APPROVED", "b-hb", "e9/l", "e9/l", "3000963", "Mass Concentration", "", ""),
-    ("APPROVED", "b-hkr", "osuus", "ratio", "3009542", "Volume Fraction", "%", "100"),
-    ("APPROVED", "p-krea", "mmol/l", "umol/l", "3020564", "Substance Concentration", "umol/L", "1"),
-    ("APPROVED", "-cdt", "", "mg/l", "3025059", "Mass Concentration", "mg/L", "1"),
-    ("APPROVED", "b-hba1c,tk", "", "mmol/mol", "3004410", "Mass fraction", "%", "(X+23.50)/10.93"),
-    ("APPROVED", "ab-pco2", "kpa", "kpa", "3027946", "Partial Pressure", "mm[Hg]", "7.500637554"),
+    ("MAPPED", "b-hb", "g/l", "g/l", "3000963", "Mass Concentration", "g/L", "1"),
+    ("MAPPED", "b-hb", "", "", "3000963", "Mass Concentration", "", ""),
+    ("NOT-MAPPED", "b-hb", "e9/l", "e9/l", "3000963", "Mass Concentration", "", ""),
+    ("MAPPED", "b-hkr", "osuus", "ratio", "3009542", "Volume Fraction", "%", "100"),
+    ("MAPPED", "p-krea", "mmol/l", "umol/l", "3020564", "Substance Concentration", "umol/L", "1"),
+    ("MAPPED", "-cdt", "", "mg/l", "3025059", "Mass Concentration", "mg/L", "1"),
+    ("MAPPED", "b-hba1c,tk", "", "mmol/mol", "3004410", "Mass fraction", "%", "(X+23.50)/10.93"),
+    ("MAPPED", "ab-pco2", "kpa", "kpa", "3027946", "Partial Pressure", "mm[Hg]", "7.500637554"),
     ("IGNORE", "-h-ind", "index", "index", "3052851", "Arbitrary Concentration", "", ""),
     ("ERROR:MissingConversion", "cu-alb", "ug/min", "ug/min", "3050449", "Mass Rate", "", ""),
     ("IGNORE", "zz-ignored", "g/l", "g/l", "0", "", "", ""),
@@ -85,7 +85,7 @@ def test_lookup_status_rules(harm_file):
     harm_file()
     lk = reference_data.get_harmonisation_lookup()
     row = lambda k: lk.loc[k].to_dict()  # noqa: E731
-    assert row(("b-hb", "e9/l"))["harmonization_omop::OMOP_ID"] == "0"  # NOT-APPROVED
+    assert row(("b-hb", "e9/l"))["harmonization_omop::OMOP_ID"] == "0"  # NOT-MAPPED
     assert row(("b-hb", "e9/l"))["harmonization_omop::CONVERSION_FACTOR"] == "NA"
     assert row(("-h-ind", "index"))["harmonization_omop::OMOP_ID"] == "0"  # IGNORE
     assert row(("cu-alb", "ug/min"))["harmonization_omop::OMOP_ID"] == "0"  # ERROR:*
@@ -102,7 +102,7 @@ def test_harmonise_rows(harm_file):
         ("-cdt", "NA", "1.2"),           # unit injected by test name
         ("b-hba1c,tk", "NA", "48"),      # formula
         ("ab-pco2", "kpa", "5.3"),       # scale change
-        ("b-hb", "e9/l", "140"),         # NOT-APPROVED
+        ("b-hb", "e9/l", "140"),         # NOT-MAPPED
         ("cu-alb", "ug/min", "20"),      # ERROR:*
         ("b-hb", "NA", "140"),           # approved, no unit: concept but no harmonised value
         ("xx-new", "g/l", "5"),          # not in the table
@@ -115,8 +115,8 @@ def test_harmonise_rows(harm_file):
                                                          "3027946", "0", "0", "3000963", "NA", "3000963"]
     assert o["harmonization_omop::OMOP_NAME"].tolist()[:2] == ["concept 3000963", "concept 3009542"]
     assert o["harmonization_omop::OMOP_NAME"].tolist()[6:10] == ["NA", "NA", "concept 3000963", "NA"]
-    assert o["harmonization_omop::MAPPING_STATUS"].tolist()[6:8] == ["NOT-APPROVED", "ERROR:MissingConversion"]
-    # vocabulary and LOINC group(s): APPROVED rows only, ";"-joined as in the table
+    assert o["harmonization_omop::MAPPING_STATUS"].tolist()[6:8] == ["NOT-MAPPED", "ERROR:MissingConversion"]
+    # vocabulary and LOINC group(s): MAPPED rows only, ";"-joined as in the table
     assert o["harmonization_omop::GROUP_CONCEPT_ID"].tolist() == ["93000963", "93009542", "93020564", "93025059", "91;92",
                                                                   "93027946", "NA", "NA", "93000963", "NA", "93000963"]
     assert o["harmonization_omop::GROUP_CONCEPT_NAME"].tolist()[4] == "group one;group two"
@@ -130,8 +130,18 @@ def test_harmonise_rows(harm_file):
     np.testing.assert_allclose(hv, expected, rtol=1e-9)
 
 
+def test_old_status_names_read_as_new(harm_file):
+    """A table from before 2026-12 (APPROVED / NOT-APPROVED) gives the same lookup as one with MAPPED / NOT-MAPPED."""
+    harm_file()
+    new = reference_data.get_harmonisation_lookup().copy()
+    old = [({"MAPPED": "APPROVED", "NOT-MAPPED": "NOT-APPROVED"}.get(r[0], r[0]),) + r[1:] for r in ROWS]
+    harm_file(old)
+    pd.testing.assert_frame_equal(reference_data.get_harmonisation_lookup(), new)
+    assert set(new["harmonization_omop::MAPPING_STATUS"]) >= {"MAPPED", "NOT-MAPPED"}
+
+
 def test_unit_fix_applies_whatever_the_status(harm_file):
-    harm_file(ROWS + [("NOT-APPROVED", "u-x", "osuus", "ratio", "1", "Ratio", "", "")])
+    harm_file(ROWS + [("NOT-MAPPED", "u-x", "osuus", "ratio", "1", "Ratio", "", "")])
     out = run([("u-x", "osuus", "0.5")])
     assert out["MEASUREMENT_UNIT"].astype(str).tolist() == ["ratio"]
     assert out["harmonization_omop::OMOP_ID"].astype(str).tolist() == ["0"]
@@ -145,7 +155,7 @@ def test_validation_duplicate_key(harm_file):
 
 
 def test_validation_bad_conversion(harm_file):
-    harm_file(ROWS + [("APPROVED", "p-bad", "g/l", "g/l", "1", "Mass Concentration", "g/L", "__import__('os')")])
+    harm_file(ROWS + [("MAPPED", "p-bad", "g/l", "g/l", "1", "Mass Concentration", "g/L", "__import__('os')")])
     with pytest.raises(ValueError, match="CONVERSION"):
         reference_data.get_harmonisation_table()
 
@@ -183,7 +193,7 @@ def test_omop_qc_rescaling_and_skipping(harm_file, fresh_refs, tmp_path, monkeyp
         ("3027946", "0.5", "<", "mm[Hg]", "IMPLAUSIBLE_VALUE"),   # already in the harmonised unit
         ("3009542", "0.8", ">", "ratio", "IMPLAUSIBLE_VALUE"),    # ratio -> %
         ("3050449", "100000", ">", "ug/min", "WRONG_UNIT"),       # no conversion: skipped
-        ("3000963", "50", "<", "e9/l", "IMPLAUSIBLE_VALUE"),      # NOT-APPROVED row: no conversion, skipped
+        ("3000963", "50", "<", "e9/l", "IMPLAUSIBLE_VALUE"),      # NOT-MAPPED row: no conversion, skipped
         ("3000963", "300", ">", "NA", "IMPLAUSIBLE_VALUE"),       # untracked unit: as written
         ("3020564", "NA", "NA", "NA", "NA"),                      # placeholder
     ], columns=["harmonization_omop::OMOP_ID", "THRESHOLD", "SIDE", "UNIT", "QC_NOTES"])
@@ -204,13 +214,13 @@ def test_omop_qc_rescaling_and_skipping(harm_file, fresh_refs, tmp_path, monkeyp
 def test_convertible_units(harm_file):
     harm_file()
     units = reference_data.get_convertible_units()
-    # source and fixed units of APPROVED rows with a conversion; nothing from rows that can't convert
+    # source and fixed units of MAPPED rows with a conversion; nothing from rows that can't convert
     assert {"g/l", "osuus", "ratio", "mmol/l", "umol/l", "mg/l", "mmol/mol", "kpa"} == units
     assert "e9/l" not in units and "ug/min" not in units and "index" not in units and "NA" not in units
 
 
 def test_known_units_from_the_column(harm_file, monkeypatch):
-    harm_file(ROWS + [("APPROVED", "u-ph", "1", "1", "3015736", "pH", "1", "1")])
+    harm_file(ROWS + [("MAPPED", "u-ph", "1", "1", "3015736", "pH", "1", "1")])
     column = pd.DataFrame({
         "cleaned":   ["mmol/l", "mmol/l", "mmol/24h", "0", "5170", "1.5", "NA", "atj/2h", "1"],
         "n_records": [60, 40, 500, 500, 500, 500, 500, 99, 31351],
