@@ -3,6 +3,7 @@ import math
 import multiprocessing as mp
 import os
 import shutil
+import tempfile
 import time
 import warnings
 from functools import partial
@@ -12,10 +13,11 @@ import pandas as pd
 import pyarrow.parquet as pq
 from tqdm import tqdm
 
-from kanta import log_utils, output, privacy
+from kanta import log_utils, privacy
 from kanta.engine import chunking, pipes, reference_data
 from kanta.engine.filters import EMPTY_SCHEMA, ErrorSink
 from kanta.refs import lock as refs_lock
+from kanta.runs import check_safe_write
 
 logger = logging.getLogger(__name__)
 
@@ -217,10 +219,11 @@ def add_args(parser) -> None:
 
 def output_files(output_prefix: Path) -> dict:
     """The run's output paths from its prefix (<prefix>.parquet, _errors, _RELEASE, .log), checked not to exist."""
-    return {"output_file": output.check_safe_write(output.derive_output_path(output_prefix)),
-            "errors_file": output.check_safe_write(output.derive_output_path(output_prefix, "_errors")),
-            "release_file": output.check_safe_write(output.derive_output_path(output_prefix, "_RELEASE")),
-            "log_file": output.check_safe_write(output_prefix.parent / f"{output_prefix.name}.log")}
+    def path(suffix):
+        return check_safe_write(output_prefix.parent / f"{output_prefix.name}{suffix}")
+
+    return {"output_file": path(".parquet"), "errors_file": path("_errors.parquet"),
+            "release_file": path("_RELEASE.parquet"), "log_file": path(".log")}
 
 
 def run(args, input_file: Path, output_prefix: Path) -> None:
@@ -236,7 +239,7 @@ def run(args, input_file: Path, output_prefix: Path) -> None:
     # what made this output, at the top of the log: a hash of the code, the tables' sha256, the refs lock
     log_utils.log_header(input_file=input_file, output_prefix=output_prefix, chunk_size=args.chunk_size,
                          n_workers=args.n_workers, test=args.test)
-    tmp_dir = output.create_tmp_dir()
+    tmp_dir = Path(tempfile.mkdtemp())
     main(input_file, files["output_file"], files["errors_file"], tmp_dir, release_file=files["release_file"],
          is_test_run=args.test, n_workers=args.n_workers, chunk_size=args.chunk_size)
     if not args.keep_intermediate_files:

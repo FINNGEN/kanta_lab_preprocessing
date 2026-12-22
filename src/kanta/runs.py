@@ -14,6 +14,13 @@ from kanta import config
 RUN_GLOB = "*_[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]"
 
 
+def check_safe_write(output_file: Path) -> Path:
+    """output_file, after checking it doesn't exist: a run never overwrites an earlier one's output."""
+    if output_file.exists():
+        raise FileExistsError(f"The output file already exists at {output_file}. Aborting.")
+    return output_file
+
+
 def latest_engine_output(engine_dir: Path | None = None, suffix: str = "") -> Path | None:
     """The most recent engine output: <engine_dir>/<run>/<run><suffix>.parquet of the run with the latest date in its
     folder name (ties: the newest file), or None if there is none. suffix "" is the main output, "_RELEASE" the

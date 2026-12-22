@@ -1,6 +1,7 @@
 """The intake: assemble (merge each main + free-text file pair, stack the pairs), then tidyup (deduplicate, add SEX
 and ROWID). add_args() and run() serve its CLI (python -m kanta.intake)."""
 import shutil
+import tempfile
 from pathlib import Path
 
 
@@ -20,13 +21,13 @@ def add_args(parser) -> None:
 
 def run(args, assembled_file: Path, tidied_file: Path, keep_intermediate_files: bool = False) -> None:
     """Assemble, then tidy up, into these files (checked not to exist first)."""
-    from kanta import output
     from kanta.intake import assemble, tidyup
+    from kanta.runs import check_safe_write
 
-    output.check_safe_write(assembled_file)
-    output.check_safe_write(tidied_file)
-    output.check_safe_write(tidied_file.with_name(f"{tidied_file.stem}_duplicates.parquet"))
-    tmp_dir = output.create_tmp_dir()
+    check_safe_write(assembled_file)
+    check_safe_write(tidied_file)
+    check_safe_write(tidied_file.with_name(f"{tidied_file.stem}_duplicates.parquet"))
+    tmp_dir = Path(tempfile.mkdtemp())
     assemble.main(args.source_list_file, assembled_file)
     tidyup.main(assembled_file, args.phenotype_file, tidied_file, tmp_dir=tmp_dir,
                 partition_n_buckets=args.partition_n_buckets, include_ids_file=args.include_ids_file)
