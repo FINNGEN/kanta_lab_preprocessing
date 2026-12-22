@@ -416,7 +416,7 @@ OMOP_GROUPS = "omop_groups.parquet"  # OMOP x LOINC group (id, name) as the run'
 
 def omop_groups(args, con):
     """Each OMOP's LOINC group(s), from the run's GROUP_CONCEPT_ID / GROUP_CONCEPT_NAME (";"-joined when several; only
-    APPROVED rows carry one), split into one row per OMOP x group id with its name and rows n (private, for ordering:
+    MAPPED rows carry one), split into one row per OMOP x group id with its name and rows n (private, for ordering:
     never published). One plain group-by over three columns of --input, cached next to the rows (rebuilt with them).
     An input without the columns (a run before the harmonisation table) gives an empty table."""
     root = ensure_rows([], args, con)  # checks the cache against the input (drops it when the input changed)

@@ -108,6 +108,7 @@ import numpy as np
 import pandas as pd
 
 from kanta import privacy as P  # people sketches, gating, publish_tsv
+from kanta.engine import reference_data
 from kanta.qc_portal import common as C  # row cache, run folders, names
 from kanta.runs import duckdb_connect
 from kanta.qc_portal.verdicts import (
@@ -147,14 +148,14 @@ npeople = P.npeople
 
 
 def candidate_units(omop_id, quantity, target, table_file=None):
-    """unit -> log10 conversion factor into the concept's harmonized unit, from the harmonisation table's APPROVED
+    """unit -> log10 conversion factor into the concept's harmonized unit, from the harmonisation table's MAPPED
     rows with a numeric factor into that unit: every concept of the same property (quantity), the concept's own rows
     winning over the others for the same unit (as the old quantity-wide conversion table with its per-concept
     rules). A unit with different factors across concepts takes the most common one."""
     if not (quantity and target):
         return {}
     t = C.harmonisation_table(table_file)
-    r = t[(t["mapping_status"] == "APPROVED") & (t["HARMONISED_UNIT"] == target) & (t["UNIT"] != "NA")]
+    r = t[(t["mapping_status"] == reference_data.MAPPED) & (t["HARMONISED_UNIT"] == target) & (t["UNIT"] != "NA")]
     f = pd.to_numeric(r["CONVERSION"], errors="coerce")
     r = r[f > 0].assign(f=f[f > 0])
     out = {}
