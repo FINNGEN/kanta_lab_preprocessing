@@ -46,8 +46,8 @@ zcat` is set). After a change to the rules in `kanta/refs/orgs.py` (`MANUAL_ORGS
 alone with `python -m kanta.refs fetch org_codes`. `verify` fails when it differs from a rebuild of its inputs.
 
 ## 3. Checks
-- `python -m kanta.privacy scan <the file>` (the injection table carries counts).
-- `pytest -p no:cacheprovider tests`: `test_refs_match_their_lock` must pass; golden failures: report the column diff
+- `pytest -p no:cacheprovider tests`: `test_refs_match_their_lock` must pass, `test_privacy_scan` scans the file (the
+  injection table carries counts); golden failures: report the column diff
   and stop.
 - The engine on the small synthetic set before and after, with `compare_runs.py --expect <fields>` (see
   `/engine-change` step 5): e.g. injection drives `unit_post_inj` and what follows from it; harmonisation drives

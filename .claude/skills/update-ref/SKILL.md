@@ -48,11 +48,11 @@ from the WDL's `learn` task (release folder `tallies/`) or from `kanta.learn.ref
 hand on the data VM. The user copies it to any gitignored folder that syncs here, with the run's engine log
 (`<release>.log`) in the same folder or the one above. The tally is never committed: its counts go into the table.
 ```bash
-python -m kanta.privacy scan "$TALLY"
 q --run-info
 ```
-A finding in the scan: stop. The tally should be people-gated; report the file, column and rows (never the
-values): nothing gets reviewed or written, and the learner needs a fix.
+Every `q` that reads the tally first scans it for counts under the people threshold (`kanta.privacy`) and stops on a
+finding: report the file, column and rows (never the values); nothing gets reviewed or written, and the learner
+needs a fix.
 `--run-info` gives the run name (it goes in the commit message), when and with which code the engine ran, and whether
 the table changed since that run. A changed table is fine (the review compares the tally with the table as it is
 now), but say so. No log, or one without a META header: ask which run the tally is from.
@@ -125,9 +125,9 @@ use) and exits 1 when a row is lost: stop there too.
 
 ## 6. Check and commit
 ```bash
-python -m kanta.privacy scan src/kanta/engine/data/ref_text_limits.tsv
 pytest -p no:cacheprovider tests
 ```
+(`test_privacy_scan` scans the table; the pre-commit hook scans it again at `--commit`.)
 Then the engine on the small synthetic set before (HEAD) and after (`/engine-change` step 5 commands; the baseline
 from a worktree of HEAD, as the table is already changed): `compare_runs --expect none` checks the rest of the
 output; compare `REFERENCE_RANGE_SOURCE` and the two limit columns' value counts separately. The synthetic set has
