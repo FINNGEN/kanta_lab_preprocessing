@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per test name x unit summary tables (port of summaries.R), safe to share: every row has more than --min-subjects people.
+"""Per test name x unit summary tables (port of summaries.R), safe to share: every row has more than MIN_N people.
 
 MEASUREMENT_UNIT is the unit right after the primary injection step (cleaned-post-inj::MEASUREMENT_UNIT, release
 spelling MEASUREMENT_UNIT_POST_INJ), so the input must be the engine's main output (or a release built with that
@@ -10,7 +10,7 @@ column). Missing values are written as '' in every table.
   [out] summaryValuesSource  ... value_source (Source, Extracted, QCOut; rows with a value)
   [out] summaryValues        TEST_NAME, MEASUREMENT_UNIT, n_subjects, n_records (both per decile: total // 10),
                              decile (0.1 .. 0.9), decile_MEASUREMENT_VALUE (smallest value with >= decile of the records
-                             at or below it); only test x unit combos with n_subjects // 10 > --min-subjects
+                             at or below it); only test x unit combos with n_subjects // 10 > MIN_N
   [out] summaryOutcomes      TEST_NAME, MEASUREMENT_UNIT, TEST_OUTCOME, n_TEST_OUTCOME, n_subjects
   [out] summaryPosNeg        TEST_NAME, MEASUREMENT_UNIT, POS_NEG, n_POS_NEG, n_subjects: results given as a reading, not
                              a number, the same way on every test (so the OMOP mapping doesn't change it). POS / NEG: the
@@ -25,12 +25,12 @@ column). Missing values are written as '' in every table.
                              (median over the side's records: the smallest limit with >= half of them at or below it;
                              rounded to 2 decimals, below 0.1 to 2 significant digits), n_records_<side>, n_subjects_<side>
                              (the records and people behind that median). A side is published only when more than
-                             --min-subjects people have that limit and it is on >= --min-limit-share of the bin's
+                             MIN_N people have that limit and it is on >= --min-limit-share of the bin's
                              records with a limit; otherwise its three cells are blank (its limits are noise). No row
                              totals: with them, people with only one side could be computed. Bins with neither side are
                              dropped.
 
-  [out] upstreamSettings.yaml the settings behind these tables (--min-subjects and what follows from it, --min-limit-share,
+  [out] upstreamSettings.yaml the settings behind these tables (MIN_N and what follows from it, --min-limit-share,
                              --adult-age, the masked tables) and the unit injection's (commit, sha256 and settings of
                              the injection results in the refs lock; checked against the sha256 the engine run logged,
                              when its <run>.log is next to the input), for kanta_lab_harmonisation_public
@@ -40,15 +40,17 @@ column). Missing values are written as '' in every table.
 summaryOutcomes, summaryPosNeg and summaryReference are masked against back-calculation: per test x unit, the records
 left out of the published rows (no outcome / no reading / no range or no age-sex, or a category with too few people)
 can be computed as summaryTest's n_records minus the published ones, so they must cover nobody or more than
---min-subjects people. Where they don't, the smallest published category is dropped too, until they do (secondary
+MIN_N people. Where they don't, the smallest published category is dropped too, until they do (secondary
 suppression). summaryReference is checked once per side (summaryTest minus the published low sides, then minus the
 published high sides): a side that is dropped loses its median and its counts together, and a bin left with neither
 side is dropped. Counts are never blanked on their own. The two source tables are not masked: their leftover only
 says how records were processed (unit or value source), nothing about the people.
 
 At the end, kanta.report.summaries_check checks the tables again from the run, with its own code (people counts,
-summaryReference counts, back-calculation against summaryTest per table and side); the run fails when it finds a
-problem.
+back-calculation against summaryTest per table and side); the run fails when it finds a problem.
+
+MIN_N is kanta.privacy's (5). A row needs more than MIN_N people, not MIN_N or more: the rule of the original
+summaries.R, which the harmonisation side was built on.
 
 People are counted in two plain group-bys (key x person, then key), which spill to disk, instead of count(distinct).
 Each file is rebuilt when missing, older than the input, or with --force; --test uses everyone whose FINNGENID hashes to
@@ -64,6 +66,7 @@ KANTA_DATA_ROOT: see kanta.config).
 import argparse, json, os
 from pathlib import Path
 from kanta import config
+from kanta.privacy import MIN_N
 from kanta.refs import lock as refs_lock
 from kanta.report import summaries_check
 from kanta.runs import RAM_GB, add_duckdb_args, duckdb_connect, elapsed_log, input_column, latest_engine_output
@@ -90,7 +93,6 @@ ap.add_argument('--out', type=Path, default=config.DATA_ROOT / 'javier_counts',
 ap.add_argument('--out-cache', type=Path, default=config.TMP_ROOT / 'summaries',
                 help="Row-level and intermediate files, not for export; duckdb spills to <out-cache>/duckdb "
                      f"(default: {config.TMP_ROOT / 'summaries'})")
-ap.add_argument('--min-subjects', type=int, default=5, help="Keep only rows with more than this many people (default: 5)")
 ap.add_argument('--min-limit-share', type=float, default=0.1,
                 help="summaryReference: publish a side's median (low or high limit) only if that side is on at least this share of the "
                      "bin's records with a limit (default: 0.1)")
@@ -188,7 +190,7 @@ def counts(keys, where='true', n_name='n_records', source=None):
     with tf as (select {', '.join(f'{e} as {k}' for k, e in keys.items())}, {person} f, count(*) n
                 from {source or src} where {s('f')} is not null and ({where}) group by all)
     select {names}, sum(n)::bigint {n_name}, count(*)::bigint n_subjects
-    from tf group by all having count(*) > {args.min_subjects} order by {names}"""
+    from tf group by all having count(*) > {MIN_N} order by {names}"""
 
 
 TU = {'TEST_NAME': test, 'MEASUREMENT_UNIT': unit}
@@ -200,7 +202,7 @@ build(RAW['Outcomes'], deps, counts(TU | {'TEST_OUTCOME': s('outcome')}, f"{s('o
 build(RAW['PosNeg'], deps, counts(TU | {'POS_NEG': pos_neg}, f"{pos_neg} is not null", 'n_POS_NEG', src_pn), TSV)
 
 # --- Reference ranges, per side (low, high) of each test x unit x bin. A side is published only when more than
-# --min-subjects people have that limit and it is on at least --min-limit-share of the bin's records with a limit (a
+# MIN_N people have that limit and it is on at least --min-limit-share of the bin's records with a limit (a
 # one-sided test's rare other side is noise); its median is over its records, from a small limit-value x records
 # table (no quantiles over the full data); a bin left with neither side is dropped, and mask() then counts its records
 # as left out. Keys are '' instead of null so the joins match them.
@@ -227,8 +229,8 @@ build(RAW['Reference'], [*deps, REF_VC], f"""
                       sum(n_low)::bigint recs_low, count(*) filter (where n_low > 0)::bigint people_low,
                       sum(n_high)::bigint recs_high, count(*) filter (where n_high > 0)::bigint people_high
                from tf group by all),
-         ok as (select *, people_low > {args.min_subjects} and recs_low >= {args.min_limit_share} * recs low_ok,
-                          people_high > {args.min_subjects} and recs_high >= {args.min_limit_share} * recs high_ok
+         ok as (select *, people_low > {MIN_N} and recs_low >= {args.min_limit_share} * recs low_ok,
+                          people_high > {MIN_N} and recs_high >= {args.min_limit_share} * recs high_ok
                 from g),
          c as (select *, sum(n) over (partition by t, u, b, side order by v rows unbounded preceding) cum,
                          sum(n) over (partition by t, u, b, side) tot
@@ -246,7 +248,7 @@ def suppress(label, pub_sql, row_cat, source=None):
     """Secondary suppression of one set of published categories. pub_sql gives them as (t, u, c, s people, n records);
     rows (all of the input's) put each record in a category with row_cat (null: in none). Per test x unit with any
     published category, the people in the records not published (row_cat null, or a category not in the set) must be 0
-    or > --min-subjects; otherwise the published category with the fewest people (then records, then name) is dropped
+    or > MIN_N; otherwise the published category with the fewest people (then records, then name) is dropped
     and the check repeated. Leaves the surviving categories in temp table pub_<label>; returns (groups masked,
     categories dropped, rounds). `source`: the rows (default: the input)."""
     pub = f"pub_{label}"
@@ -257,7 +259,7 @@ def suppress(label, pub_sql, row_cat, source=None):
         select t, u, count(*) people from (
             select distinct r.t, r.u, r.f from ({base}) r semi join (select distinct t, u from {pub}) g using (t, u)
             anti join {pub} p on r.t = p.t and r.u = p.u and r.c is not distinct from p.c)
-        group by all having count(*) <= {args.min_subjects}"""
+        group by all having count(*) <= {MIN_N}"""
     # one pass over the input; then the rows of the flagged groups only, kept in memory while categories are dropped
     con.sql(f"create or replace temp table flag as {left(rows)}")
     n_flag, rounds, dropped = con.sql("select count(*) from flag").fetchone()[0], 0, 0
@@ -321,7 +323,7 @@ build(F['Values'], [*deps, VC], f"""
     with tf as (select coalesce({test}, '') test, coalesce({unit}, '') unit, {person} f, count(*) n
                 from {src} where {s('f')} is not null and {v} is not null group by all),
          p as (select test, unit, count(*) // 10 n_subjects, sum(n)::bigint // 10 n_records
-               from tf group by all having count(*) // 10 > {args.min_subjects}),
+               from tf group by all having count(*) // 10 > {MIN_N}),
          c as (select vc.*, sum(n) over (partition by test, unit order by v rows unbounded preceding) cum,
                             sum(n) over (partition by test, unit) tot
                from read_parquet('{VC}') vc semi join p using (test, unit)),
@@ -331,15 +333,10 @@ build(F['Values'], [*deps, VC], f"""
            cast(substr(k, 2) as integer) / 10 decile, x decile_MEASUREMENT_VALUE
     from l join p using (test, unit) order by TEST_NAME, MEASUREMENT_UNIT, decile""", TSV)
 
-# --- Check: no table has a row with too few people
-for name, path in F.items():
-    rd = f"read_csv('{path}', delim = '\t', header = true, all_varchar = true)"
-    people = [c for c in con.sql(f"select * from {rd} limit 0").columns if c.startswith('n_subjects')]
-    small = ' or '.join(f"try_cast({c} as bigint) <= {args.min_subjects}" for c in people) or 'false'
-    rows, low = con.sql(f"select count(*), count(*) filter (where {small}) from {rd}").fetchone()
+for path in F.values():
+    rows = con.sql(f"select count(*) from read_csv('{path}', delim = '\t', header = true, all_varchar = true)")
+    rows = rows.fetchone()[0]
     print(f"  {path.name:30s} {rows:>10,} rows  {path.stat().st_size / 2**20:8.2f} MB")
-    if low:
-        raise SystemExit(f"{path}: {low} rows with n_subjects <= {args.min_subjects}")
 
 
 # --- upstreamSettings.yaml: the settings behind these tables, and the unit injection's (from the refs lock)
@@ -365,7 +362,7 @@ def yaml_value(v):
 pn_sha = refs_lock.sha256(config.POS_TEXT_MAP_FILE)
 inj = refs_lock.read_lock().get('injection', {})
 inj_settings = refs_lock.parse_settings(inj.get('settings', ''))
-m = args.min_subjects
+m = MIN_N
 lines = [
     "# Written by kanta.report.summaries (kanta_lab_preprocessing): the settings behind the summary tables of this folder.",
     f"source_run: {yaml_value(args.run_name or args.input.stem)}  # the engine run they were built from",
@@ -399,8 +396,8 @@ print(f"  {settings_file.name:30s} injection commit {inj.get('commit', '')[:12] 
 # --- Privacy check, independent of the masking above (kanta.report.summaries_check): fail rather than leave tables
 # that break the rules
 con.close()
-problems = summaries_check.check(args.input, args.out, args.out_cache, args.min_subjects, args.adult_age, args.test,
-                                 args.test_every, memory_limit=args.memory_limit, threads=args.threads, log=log)
+problems = summaries_check.check(args.input, args.out, args.out_cache, args.adult_age, args.test, args.test_every,
+                                 memory_limit=args.memory_limit, threads=args.threads, log=log)
 if problems:
     raise SystemExit(f"Privacy check failed ({problems} problem(s)): the tables in {args.out} must not be exported")
 log("Done")

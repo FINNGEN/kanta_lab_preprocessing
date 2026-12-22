@@ -30,11 +30,13 @@ and test, some of few people: the report stays in the secure environment.
 
 ## summaries
 
-Shareable summary tables per TEST_NAME × unit (the unit after primary injection). Every row has more than `--min-subjects` people.
+Shareable summary tables per TEST_NAME × unit (the unit after primary injection). Every row has more than `MIN_N`
+(`kanta.privacy`, 5) people: more than, not at least, as in the original `summaries.R` the harmonisation side was
+built on.
 
 `summaryOutcomes` and `summaryReference` are also masked against back-calculation: the records of a test × unit that
 are not in their published rows (`summaryTest`'s `n_records` minus the published ones: no outcome, no range or no
-age/sex, or a category with too few people) must cover nobody or more than `--min-subjects` people; where they don't,
+age/sex, or a category with too few people) must cover nobody or more than `MIN_N` people; where they don't,
 the smallest published category is dropped too. The unmasked tables stay in `--out-cache` (not for export). The two
 source tables are not masked: their leftover only tells how records were processed. `unit_source` is `Source`,
 `Extracted` (unit read from the free text) or `PrimaryInjection`.
@@ -49,10 +51,10 @@ engine run's tables.
 
 ### Main
 
-**`kanta.report.summaries`**: a Python/duckdb port of `old/summaries.R`. The WDL's `summaries` task runs it after each engine run (only this script goes into the Docker image, not `results/` or `old/`). `summaryReference` uses the engine's limit columns, so it includes the limits filled from the reference text. Each side (low, high) of a test × unit × bin has its own median, over the side's records (the smallest limit with at least half of them at or below it, so always a limit some lab used; rounded to 2 decimals, below 0.1 to 2 significant digits), and its own `n_records_<side>` and `n_subjects_<side>`: the records and people behind that median. A side is published only when more than `--min-subjects` people have that limit and it is on at least `--min-limit-share` (default 0.1) of the bin's records with a limit, so a one-sided test (HDL, vitamin D, eGFR) gets no median for the few stray limits on its other side; otherwise its three cells are blank, and a bin with neither side is left out. There are no row totals: with a total of people next to each side's people, the people with only one side could be computed. Each side is masked against `summaryTest` on its own; a masked side loses its median and counts together.
+**`kanta.report.summaries`**: a Python/duckdb port of `old/summaries.R`. The WDL's `summaries` task runs it after each engine run (only this script goes into the Docker image, not `results/` or `old/`). `summaryReference` uses the engine's limit columns, so it includes the limits filled from the reference text. Each side (low, high) of a test × unit × bin has its own median, over the side's records (the smallest limit with at least half of them at or below it, so always a limit some lab used; rounded to 2 decimals, below 0.1 to 2 significant digits), and its own `n_records_<side>` and `n_subjects_<side>`: the records and people behind that median. A side is published only when more than `MIN_N` people have that limit and it is on at least `--min-limit-share` (default 0.1) of the bin's records with a limit, so a one-sided test (HDL, vitamin D, eGFR) gets no median for the few stray limits on its other side; otherwise its three cells are blank, and a bin with neither side is left out. There are no row totals: with a total of people next to each side's people, the people with only one side could be computed. Each side is masked against `summaryTest` on its own; a masked side loses its median and counts together.
 
 ```
-python -m kanta.report.summaries [--input <engine_output>.parquet] [--out DIR] [--min-subjects 5] [--test]
+python -m kanta.report.summaries [--input <engine_output>.parquet] [--out DIR] [--test]
 ```
 
 `--input` defaults to the most recent engine run in `$KANTA_DATA_ROOT/engine` (`kanta.config`; latest date in the folder name, e.g. `kanta_R15_dev_2026_11_06/kanta_R15_dev_2026_11_06.parquet`).
@@ -90,7 +92,7 @@ WDL's `unit_review` task runs it after each engine run; `release` publishes it a
 
 ```
 python -m kanta.report.unit_review [--input <engine_output>.parquet] [--unit-mapping FILE] [--out FILE]
-                               [--top 5] [--min-people 5] [--drop-below-threshold] [--test]
+                               [--top 5] [--drop-below-threshold] [--test]
 ```
 
 `--input` defaults to the most recent engine run in `$KANTA_DATA_ROOT/engine`; `--unit-mapping` to the
@@ -131,7 +133,7 @@ What to look at:
 - `UNIT_REPLACEMENTS` rows: spellings only a regex catches; a right one can be added to `unit_mapping.txt` as an
   exact row (`SOURCE` `regex`), a wrong one points to a regex to fix.
 
-Privacy: totals of fewer than `--min-people` people are written as `BELOW_THRESHOLD`, and tests / OMOP IDs with fewer
+Privacy: totals of fewer than `MIN_N` (`kanta.privacy`, 5) people are written as `BELOW_THRESHOLD`, and tests / OMOP IDs with fewer
 are left out of the lists. `--drop-below-threshold` (used by the WDL) also leaves out the appended spellings under the
 threshold, as `_unit_lookup.tsv` does; the mapping rows stay, their spellings being in the repo. Shares are not
 secondary-suppressed: the output is for review, not for publishing.

@@ -1,5 +1,5 @@
 """python -m kanta.report.summaries. summaryReference: per side (low, high) of a test x unit x bin, the median limit over
-the side's records with the side's records and people, published only when more than --min-subjects people have that
+the side's records with the side's records and people, published only when more than MIN_N people have that
 limit and it is on at least --min-limit-share of the bin's records; each side masked against summaryTest on its own.
 summaryPosNeg: POS / NEG / BELOW / ABOVE readings of the free text, the same on every test, masked like summaryOutcomes.
 Privacy traps: sides and categories of 2-4 people, and leftovers of 2 and 3 people, must never show."""

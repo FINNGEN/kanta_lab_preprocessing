@@ -4,8 +4,7 @@ import pandas as pd
 
 from kanta import config
 from kanta.engine import reference_data
-from kanta.engine.errors import ErrorSink
-from kanta.engine.filters.harmonization import add_qc_note
+from kanta.engine.filters import ErrorSink, add_qc_note
 
 _OPS = {
     "<": operator.lt,
@@ -17,13 +16,7 @@ _OPS = {
 }
 
 
-def _ensure_qc_pass(df: pd.DataFrame) -> None:
-    """Create QC_PASS as "2" (unchecked) if it doesn't exist yet."""
-    if "QC_PASS" not in df.columns:
-        df["QC_PASS"] = "2"
-
-
-def check_dates_in_measurement(df: pd.DataFrame, errors: ErrorSink, verbose: bool = False) -> pd.DataFrame:
+def check_dates_in_measurement(df: pd.DataFrame, errors: ErrorSink) -> pd.DataFrame:
     """Drop rows whose MEASUREMENT_VALUE looks like a DDMMYY date typed into a value field
     (exactly 6 digits, day/month/year each in a plausible range).
     """
@@ -49,13 +42,10 @@ def check_dates_in_measurement(df: pd.DataFrame, errors: ErrorSink, verbose: boo
             .str.cat(bad_rows[col], sep="::")
         ),
     )
-
-    if verbose:
-        print(f"[qc] check_dates_in_measurement: {int(is_date.sum())}/{len(df)} rows dropped")
     return df.loc[~is_date]
 
 
-def flag_omop_qc(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def flag_omop_qc(df: pd.DataFrame) -> pd.DataFrame:
     """Flag QC_PASS="0" for rows failing a per-OMOP_ID threshold rule (get_omop_qc()).
 
     OMOP_ID  THRESHOLD  SIDE  ->  QC_PASS
@@ -67,14 +57,11 @@ def flag_omop_qc(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
     per-OMOP_ID step function (see reference_data.get_compiled_omop_qc); ==/!= point rules are
     applied separately and OR'd on top, since they aren't representable as an interval.
     """
-    _ensure_qc_pass(df)
-
     breakpoints, point_rules, registered_ids = reference_data.get_compiled_omop_qc()
     is_registered = df["harmonization_omop::OMOP_ID"].isin(registered_ids)
     df.loc[is_registered, "QC_PASS"] = "1"
 
     value = pd.to_numeric(df["harmonization_omop::MEASUREMENT_VALUE"], errors="coerce")
-    n_flagged = 0
 
     has_interval = (
         df["harmonization_omop::OMOP_ID"].isin(breakpoints["harmonization_omop::OMOP_ID"])
@@ -98,7 +85,6 @@ def flag_omop_qc(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
             fail_idx = pd.Index(fail["_orig_idx"])
             df.loc[fail_idx, "QC_PASS"] = "0"
             add_qc_note(df, fail_idx, pd.Series(fail["note"].to_numpy(), index=fail_idx))
-            n_flagged += len(fail_idx)
 
     for _, rule in point_rules.iterrows():
         omop_mask = df["harmonization_omop::OMOP_ID"] == rule["harmonization_omop::OMOP_ID"]
@@ -108,23 +94,14 @@ def flag_omop_qc(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
         fail_idx = df.index[fail_mask]
         df.loc[fail_idx, "QC_PASS"] = "0"
         add_qc_note(df, fail_idx, pd.Series(rule["QC_NOTES"], index=fail_idx))
-        n_flagged += len(fail_idx)
-
-    if verbose:
-        print(
-            f"[qc] flag_omop_qc: {int(is_registered.sum())}/{len(df)} rows registered, "
-            f"{n_flagged} entries flagged"
-        )
     return df
 
 
-def flag_outcome_mismatch(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
+def flag_outcome_mismatch(df: pd.DataFrame) -> pd.DataFrame:
     """Flag QC_PASS="0" + QC_NOTES += "OUTCOME_EXTRACT_CONFLICT" where (TEST_OUTCOME,
     extracted::IS_POS) lands on a config.OUTCOME_MISMATCH pair (e.g. a categorical "Normal"
     outcome alongside a text-extracted positive result).
     """
-    _ensure_qc_pass(df)
-
     keys = pd.MultiIndex.from_frame(df[["TEST_OUTCOME", "extracted::IS_POS"]])
     fail_mask = keys.isin(config.OUTCOME_MISMATCH)
 
@@ -132,16 +109,13 @@ def flag_outcome_mismatch(df: pd.DataFrame, verbose: bool = False) -> pd.DataFra
         fail_idx = df.index[fail_mask]
         df.loc[fail_idx, "QC_PASS"] = "0"
         add_qc_note(df, fail_idx, pd.Series("OUTCOME_EXTRACT_CONFLICT", index=fail_idx))
-
-    if verbose:
-        print(f"[qc] flag_outcome_mismatch: {int(fail_mask.sum())}/{len(df)} rows flagged")
     return df
 
 
-def run(df: pd.DataFrame, errors: ErrorSink, verbose: bool = False) -> pd.DataFrame:
-    df = (
-        df.pipe(check_dates_in_measurement, errors, verbose)
-        .pipe(flag_omop_qc, verbose)
-        .pipe(flag_outcome_mismatch, verbose)
+def run(df: pd.DataFrame, errors: ErrorSink) -> pd.DataFrame:
+    df["QC_PASS"] = "2"  # unchecked; flag_omop_qc sets "1" (registered) and "0" (failed)
+    return (
+        df.pipe(check_dates_in_measurement, errors)
+        .pipe(flag_omop_qc)
+        .pipe(flag_outcome_mismatch)
     )
-    return df

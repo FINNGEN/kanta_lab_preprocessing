@@ -4,7 +4,7 @@ import pandas as pd
 from kanta import config
 from kanta.sp import coding_system_org_code
 from kanta.engine import reference_data
-from kanta.engine.errors import ErrorSink
+from kanta.engine.filters import ErrorSink
 
 
 def fix_date(df: pd.DataFrame, errors: ErrorSink) -> pd.DataFrame:
@@ -140,8 +140,8 @@ def map_measurement_method(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def run(df: pd.DataFrame, errors: ErrorSink, verbose: bool = False) -> pd.DataFrame:
-    df = (
+def run(df: pd.DataFrame, errors: ErrorSink) -> pd.DataFrame:
+    return (
         df.pipe(fix_date, errors)
         .pipe(remove_spaces)
         .pipe(fix_na)
@@ -152,7 +152,3 @@ def run(df: pd.DataFrame, errors: ErrorSink, verbose: bool = False) -> pd.DataFr
         .pipe(fix_abbreviation)
         .pipe(map_measurement_method)
     )
-    if verbose:
-        n_errors = sum(len(frame) for frame in errors.frames)
-        print(f"[filter_minimal] {n_errors} rows flagged/dropped")
-    return df

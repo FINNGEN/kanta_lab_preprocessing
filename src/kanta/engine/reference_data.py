@@ -2,12 +2,10 @@
 
 Each loader is @lru_cache'd per process, plus a per-run pickle cache (set_cache_dir())
 so worker processes can deserialize tables warm_all() already built, instead of
-re-parsing them.
+re-parsing them. A loader logs what it read inside its compute(), so once per run.
 """
 
 import csv
-import hashlib
-import io
 import logging
 import pickle
 import re
@@ -68,11 +66,6 @@ class FallbackToKeyDict(dict):
         return key
 
 
-def _sample_dict(d: dict, n: int = 3) -> dict:
-    """First n (key -> value) pairs of d, for printing a content preview in verbose mode."""
-    return dict(list(d.items())[:n])
-
-
 def read_thl_lab_map(path: Path | str) -> dict[str, str]:
     """A THL codeserver export (";"-delimited, ISO-8859-1) as CodeId -> abbreviation, lowercased with spaces stripped:
     the test name the engine gives a row carrying that national code."""
@@ -82,21 +75,20 @@ def read_thl_lab_map(path: Path | str) -> dict[str, str]:
 
 
 @lru_cache(maxsize=1)
-def get_thl_lab_map(verbose: bool = False) -> FallbackToKeyDict:
+def get_thl_lab_map() -> FallbackToKeyDict:
     """National (THL) lab id -> abbreviation mapping, lowercased with spaces stripped (the committed snapshot, updated
     only by `python -m kanta.refs fetch thl`)."""
 
     def compute():
-        return FallbackToKeyDict(read_thl_lab_map(config.THL_LAB_ID_ABBREVIATION_FILE))
+        result = FallbackToKeyDict(read_thl_lab_map(config.THL_LAB_ID_ABBREVIATION_FILE))
+        logger.info(f"[reference_data] thl_lab_map: {len(result)} codes")
+        return result
 
-    result = _cached("thl_lab_map", compute)
-    if verbose:
-        logger.info(f"[reference_data] thl_lab_map: {len(result)} entries loaded, sample {_sample_dict(result)}")
-    return result
+    return _cached("thl_lab_map", compute)
 
 
 @lru_cache(maxsize=1)
-def get_org_codes(verbose: bool = False) -> dict[str, tuple[str, str]]:
+def get_org_codes() -> dict[str, tuple[str, str]]:
     """Organisation code -> (organisation name, maakunta), from config.ORG_CODES_FILE: every organisation of THL's sote
     register, built by kanta.refs.orgs (pinned in the refs lock; updated only through `python -m kanta.refs fetch
     sote`). "NA" for an unknown maakunta (private organisations, labs serving several regions)."""
@@ -105,16 +97,14 @@ def get_org_codes(verbose: bool = False) -> dict[str, tuple[str, str]]:
         df = pd.read_csv(config.ORG_CODES_FILE, sep="\t", usecols=["code", "org_name", "maakunta"], dtype=str,
                          keep_default_na=False)
         df = df[df["org_name"] != ""]
+        logger.info(f"[reference_data] org_codes: {len(df)} organisation codes")
         return dict(zip(df["code"], zip(df["org_name"], df["maakunta"].replace("", "NA"))))
 
-    by_code = _cached("org_codes", compute)
-    if verbose:
-        logger.info(f"[reference_data] org_codes: {len(by_code)} organisation codes loaded, sample {_sample_dict(by_code)}")
-    return by_code
+    return _cached("org_codes", compute)
 
 
 @lru_cache(maxsize=1)
-def get_unit_map(verbose: bool = False) -> dict[str, str]:
+def get_unit_map() -> dict[str, str]:
     """Raw/dirty MEASUREMENT_UNIT string -> corrected unit, from a manually curated table."""
 
     def compute():
@@ -125,50 +115,30 @@ def get_unit_map(verbose: bool = False) -> dict[str, str]:
             dtype=str,
             keep_default_na=False,  # "NA" is a target (a token that is not a unit -> no unit), kept as the string
         )
+        logger.info(f"[reference_data] unit_map: {len(df)} spellings")
         return dict(zip(df["OLD_UNIT"], df["MEASUREMENT_UNIT"]))
 
-    result = _cached("unit_map", compute)
-    if verbose:
-        logger.info(f"[reference_data] unit_map: {len(result)} entries loaded, sample {_sample_dict(result)}")
-    return result
+    return _cached("unit_map", compute)
 
 
 @lru_cache(maxsize=1)
-def get_injection_results(verbose: bool = False) -> pd.DataFrame:
-    """Unit-injection targets from kanta_lab_injection (both PASS and FAIL rows kept): the committed snapshot
-    config.INJECTION_RESULTS_FILE, updated only by `python -m kanta.refs fetch injection` (pinned in the refs lock).
+def get_injection_table() -> pd.DataFrame:
+    """Unit-injection candidates indexed by TEST_NAME: CUTOFF, LOW_UNIT, HIGH_UNIT, BIMODAL_BC,
+    BIMODAL_OVERLAP, from kanta_lab_injection's results: the committed snapshot config.INJECTION_RESULTS_FILE,
+    updated only by `python -m kanta.refs fetch injection` (pinned in the refs lock).
 
-    Kept because a bimodal split's low/high pair can have one side FAIL and the other PASS —
-    the FAIL side's CUTOFF is still needed. Callers must check OUTCOME before using UNIT.
+    Simple tests get CUTOFF=-inf and only HIGH_UNIT set. Split tests are included only when
+    both their low and high side are PASS. The file's FAIL rows are read too: a bimodal split's low/high pair can
+    have one side FAIL and the other PASS, and the FAIL side's CUTOFF is still needed.
     """
 
     def compute():
-        return pd.read_csv(
+        results = pd.read_csv(
             config.INJECTION_RESULTS_FILE,
             sep="\t",
             usecols=["TEST_NAME", "SUB_DIST", "CUTOFF", "UNIT", "OUTCOME", "BIMODAL_BC", "BIMODAL_OVERLAP"],
             dtype={"TEST_NAME": str, "SUB_DIST": str, "UNIT": str, "OUTCOME": str},
         )
-
-    df = _cached("injection_results", compute)
-    if verbose:
-        counts = df["OUTCOME"].value_counts().to_dict()
-        logger.info(f"[reference_data] injection_results: {len(df)} rows loaded, OUTCOME counts {counts}")
-        logger.info(df.head(3).to_string(index=False))
-    return df
-
-
-@lru_cache(maxsize=1)
-def get_injection_table(verbose: bool = False) -> pd.DataFrame:
-    """Unit-injection candidates indexed by TEST_NAME: CUTOFF, LOW_UNIT, HIGH_UNIT, BIMODAL_BC,
-    BIMODAL_OVERLAP.
-
-    Simple tests get CUTOFF=-inf and only HIGH_UNIT set. Split tests are included only when
-    both their low and high side are PASS.
-    """
-
-    def compute():
-        results = get_injection_results(verbose=verbose)
 
         simple = results[(results["SUB_DIST"] == "all") & (results["OUTCOME"] == "PASS")]
         simple_table = pd.DataFrame(
@@ -196,13 +166,11 @@ def get_injection_table(verbose: bool = False) -> pd.DataFrame:
             }
         )[usable]
 
-        return pd.concat([simple_table, split_table]), len(simple_table), len(split_table)
+        logger.info(f"[reference_data] injection_table: {len(simple_table)} simple + {len(split_table)} split tests "
+                    f"(from {len(results)} result rows, OUTCOME {results['OUTCOME'].value_counts().to_dict()})")
+        return pd.concat([simple_table, split_table])
 
-    table, n_simple, n_split = _cached("injection_table", compute)
-    if verbose:
-        logger.info(f"[reference_data] injection_table: {n_simple} simple + {n_split} split = {len(table)} tests")
-        logger.info(table.head(3).to_string())
-    return table
+    return _cached("injection_table", compute)
 
 
 # --- Harmonisation table (kanta_lab_harmonisation_public DATA/4_BuildHarmonisationTable/harmonisationTable.tsv)
@@ -259,10 +227,7 @@ def validate_harmonisation_table(df: pd.DataFrame, source: str = "harmonisationT
     # The engine lower-cases test names and units; the only upper-case units it makes are its own cleaning outputs
     # (e.g. "neg"/"negat" -> "N" in config.UNIT_REPLACEMENTS / unit_mapping.txt).
     engine_upper = {r for _, r in config.UNIT_REPLACEMENTS if r != "NA" and re.search("[A-Z]", r)}
-    try:
-        engine_upper |= {u for u in get_unit_map().values() if isinstance(u, str) and re.search("[A-Z]", u)}
-    except (OSError, ValueError):
-        pass
+    engine_upper |= {u for u in get_unit_map().values() if isinstance(u, str) and re.search("[A-Z]", u)}
     upper = df["TEST_NAME"].str.contains("[A-Z]") | (
         df["MEASUREMENT_UNIT"].str.contains("[A-Z]") & ~df["MEASUREMENT_UNIT"].isin(engine_upper))
     if upper.any():
@@ -274,13 +239,11 @@ def validate_harmonisation_table(df: pd.DataFrame, source: str = "harmonisationT
     return warnings_
 
 
-def read_harmonisation_table(path: Path | str) -> tuple[pd.DataFrame, list[str], str]:
-    """Read and validate a harmonisationTable.tsv: (table with empty cells as "NA", warnings, sha256 prefix)."""
-    path = Path(path)
-    raw = path.read_bytes()
-    df = pd.read_csv(io.BytesIO(raw), sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
-    warns = validate_harmonisation_table(df, path.name)
-    return df[HARMONISATION_COLUMNS].replace("", "NA"), warns, hashlib.sha256(raw).hexdigest()[:12]
+def read_harmonisation_table(path: Path | str) -> tuple[pd.DataFrame, list[str]]:
+    """Read and validate a harmonisationTable.tsv: (table with empty cells as "NA", warnings)."""
+    df = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+    warns = validate_harmonisation_table(df, Path(path).name)
+    return df[HARMONISATION_COLUMNS].replace("", "NA"), warns
 
 
 @lru_cache(maxsize=4)
@@ -288,15 +251,6 @@ def load_harmonisation_table(table_file: Path | str | None = None) -> pd.DataFra
     """For scripts: a harmonisationTable.tsv read as the engine reads it. Default: the engine's committed snapshot
     (config.HARMONISATION_TABLE_FILE, pinned in the refs lock)."""
     return read_harmonisation_table(Path(table_file or config.HARMONISATION_TABLE_FILE))[0]
-
-
-def concept_conversion_of(t: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(concept_id, UNIT) -> HARMONISED_UNIT, CONVERSION over a table's APPROVED rows with a conversion, and the rows
-    that disagree on a key (first kept)."""
-    rows = t[(t["mapping_status"] == "APPROVED") & (t["CONVERSION"] != "NA") & (t["concept_id"] != "NA")]
-    rows = rows[["concept_id", "UNIT", "HARMONISED_UNIT", "CONVERSION"]].drop_duplicates()
-    conflicts = rows[rows.duplicated(["concept_id", "UNIT"], keep=False)]
-    return rows.drop_duplicates(["concept_id", "UNIT"], keep="first").set_index(["concept_id", "UNIT"]), conflicts
 
 
 def concept_info_of(t: pd.DataFrame) -> pd.DataFrame:
@@ -310,7 +264,7 @@ def concept_info_of(t: pd.DataFrame) -> pd.DataFrame:
 
 
 @lru_cache(maxsize=1)
-def get_harmonisation_table(verbose: bool = False) -> pd.DataFrame:
+def get_harmonisation_table() -> pd.DataFrame:
     """harmonisationTable.tsv as strings, empty cells as "NA" (the engine's missing value), validated.
 
     The committed snapshot config.HARMONISATION_TABLE_FILE, updated only by `python -m kanta.refs fetch harmonisation`
@@ -318,23 +272,18 @@ def get_harmonisation_table(verbose: bool = False) -> pd.DataFrame:
     """
 
     def compute():
-        path = config.HARMONISATION_TABLE_FILE
-        df, warns, sha = read_harmonisation_table(path)
-        info = {"sha256": sha, "rows": len(df),
-                "status": df["mapping_status"].value_counts().to_dict(), "warnings": warns}
-        return df, info
-
-    df, info = _cached("harmonisation_table", compute)
-    if verbose:
-        logger.info(f"[reference_data] harmonisation_table: sha256 {info['sha256']}, "
-                    f"{info['rows']} rows, mapping_status {info['status']}")
-        for w in info["warnings"]:
+        df, warns = read_harmonisation_table(config.HARMONISATION_TABLE_FILE)
+        logger.info(f"[reference_data] harmonisation_table: {len(df)} rows, "
+                    f"mapping_status {df['mapping_status'].value_counts().to_dict()}")
+        for w in warns:
             logger.warning(f"[reference_data] harmonisation_table: {w}")
-    return df
+        return df
+
+    return _cached("harmonisation_table", compute)
 
 
 @lru_cache(maxsize=1)
-def get_harmonisation_lookup(verbose: bool = False) -> pd.DataFrame:
+def get_harmonisation_lookup() -> pd.DataFrame:
     """The engine's view of the harmonisation table, indexed by (TEST_NAME, MEASUREMENT_UNIT):
 
       UNIT                                    the fixed unit (any status)
@@ -367,19 +316,16 @@ def get_harmonisation_lookup(verbose: bool = False) -> pd.DataFrame:
         })
         out.index = pd.MultiIndex.from_arrays([t["TEST_NAME"], t["MEASUREMENT_UNIT"]],
                                               names=["TEST_NAME", "MEASUREMENT_UNIT"])
+        n_fix = int((t["UNIT"] != t["MEASUREMENT_UNIT"]).sum())
+        logger.info(f"[reference_data] harmonisation_lookup: {len(out)} keys, {n_fix} unit fixes, "
+                    f"{int(converts.sum())} with a conversion")
         return out
 
-    table = _cached("harmonisation_lookup", compute)
-    if verbose:
-        n_fix = int((table["UNIT"] != table.index.get_level_values("MEASUREMENT_UNIT")).sum())
-        n_conv = int((table["harmonization_omop::CONVERSION_FACTOR"] != "NA").sum())
-        logger.info(f"[reference_data] harmonisation_lookup: {len(table)} keys, {n_fix} unit fixes, "
-                    f"{n_conv} with a conversion")
-    return table
+    return _cached("harmonisation_lookup", compute)
 
 
 @lru_cache(maxsize=1)
-def get_convertible_units(verbose: bool = False) -> set[str]:
+def get_convertible_units() -> set[str]:
     """The cleaned units the harmonisation table can convert: MEASUREMENT_UNIT and the fixed UNIT of every APPROVED
     row with a CONVERSION, built from the table at load time. The engine's list of valid units: a unit read from
     free text is kept only if it is in here, and IS_UNIT_VALID says whether a row's unit is."""
@@ -387,16 +333,15 @@ def get_convertible_units(verbose: bool = False) -> set[str]:
     def compute():
         t = get_harmonisation_table()
         rows = t[(t["mapping_status"] == "APPROVED") & (t["CONVERSION"] != "NA")]
-        return set(rows["MEASUREMENT_UNIT"]).union(rows["UNIT"]) - {"NA"}
+        units = set(rows["MEASUREMENT_UNIT"]).union(rows["UNIT"]) - {"NA"}
+        logger.info(f"[reference_data] convertible_units: {len(units)} units")
+        return units
 
-    result = _cached("convertible_units", compute)
-    if verbose:
-        logger.info(f"[reference_data] convertible_units: {len(result)} units, sample {sorted(result)[:8]}")
-    return result
+    return _cached("convertible_units", compute)
 
 
 @lru_cache(maxsize=1)
-def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
+def get_unit_lookup() -> pd.DataFrame | None:
     """The run's unit lookup, from its own input: every distinct value of the unit column, processed once as the engine
     processes a row's unit up to fix_unit (filter_minimal's whitespace and NA keywords, in polars over the input, then
     fix_unit's cleaning on the distinct values). Indexed by the value fix_unit receives ("unit"), with:
@@ -433,22 +378,16 @@ def get_unit_lookup(verbose: bool = False) -> pd.DataFrame | None:
             lookup[col] = described[col].values
         lookup["unit"] = described["unit"].values
         lookup = lookup.sort_values(["n_records", "unit"], ascending=[False, True])  # ties by name: a stable file
+        column_units = set(lookup["cleaned"]) - {"NA"}
+        logger.info(f"[reference_data] unit_lookup: {len(lookup)} distinct unit values, {len(column_units)} units "
+                    f"after cleaning, {len(column_units - get_convertible_units())} of them not convertible")
         return lookup.set_index("unit")[["stripped", "cleaned", "how", "n_records", "n_people"]]
 
-    lookup = _cached("unit_lookup", compute)
-    if verbose and lookup is not None:
-        column_units = set(lookup["cleaned"]) - {"NA"}
-        logger.info(
-            f"[reference_data] unit_lookup: {len(lookup)} distinct unit values in {_INPUT_FILE}, "
-            f"{len(column_units)} units after cleaning; in the column but not convertible: "
-            f"{len(column_units - get_convertible_units())}; free-text units in all (with the table's units): "
-            f"{len(get_known_units())}"
-        )
-    return lookup
+    return _cached("unit_lookup", compute)
 
 
 @lru_cache(maxsize=1)
-def get_known_units(verbose: bool = False) -> set[str]:
+def get_known_units() -> set[str]:
     """The cleaned units free text may carry: every unit the harmonisation table lists, whatever the row's status, plus
     the units of the run's unit column (get_unit_lookup(); none outside an engine run) with at least
     config.FREE_TEXT_UNIT_MIN_RECORDS records that are not a bare number. In the 2026-11-30 run a stray `0` in the
@@ -464,36 +403,6 @@ def get_known_units(verbose: bool = False) -> set[str]:
     return units
 
 
-@lru_cache(maxsize=1)
-def get_concept_conversion(verbose: bool = False) -> pd.DataFrame:
-    """(OMOP_ID, UNIT) -> HARMONISED_UNIT, CONVERSION over the APPROVED rows with a conversion: how a value in UNIT
-    becomes the concept's harmonised value. One answer per key (the table never disagrees with itself today; if
-    it ever does, the first row wins and a warning names the key). Used to rescale thresholds written in a unit
-    (omop_qc.tsv), and by scripts that need a concept's conversions."""
-
-    def compute():
-        return concept_conversion_of(get_harmonisation_table())
-
-    table, conflicts = _cached("concept_conversion", compute)
-    if not conflicts.empty:
-        logger.warning(f"[reference_data] concept_conversion: {len(conflicts)} rows disagree on a (concept, unit) "
-                       f"conversion; first kept, e.g. {conflicts.iloc[0].tolist()}")
-    if verbose:
-        logger.info(f"[reference_data] concept_conversion: {len(table)} (concept, unit) conversions")
-    return table
-
-
-@lru_cache(maxsize=1)
-def get_concept_info(verbose: bool = False) -> pd.DataFrame:
-    """Per concept (APPROVED rows): concept_name, has_property and HARMONISED_UNIT (the most common non-NA one),
-    indexed by concept_id. For scripts that need names or target units."""
-
-    def compute():
-        return concept_info_of(get_harmonisation_table())
-
-    return _cached("concept_info", compute)
-
-
 def concept_names(table_file: Path | str | None = None) -> dict[str, str]:
     """concept_id -> concept_name for scripts, from a harmonisationTable.tsv (default: the engine's local snapshot, see
     load_harmonisation_table()). Every row with a concept, whatever its mapping_status."""
@@ -503,7 +412,7 @@ def concept_names(table_file: Path | str | None = None) -> dict[str, str]:
 
 
 @lru_cache(maxsize=1)
-def get_pos_text_table(verbose: bool = False) -> pd.Series:
+def get_pos_text_table() -> pd.Series:
     """(MEASUREMENT_FREE_TEXT, OMOP_ID) -> extracted::IS_POS ("0"/"1") lookup. OMOP_ID config.POS_TEXT_ANY_TEST ("*")
     means any test; a specific OMOP_ID is for texts whose meaning depends on the test.
 
@@ -539,18 +448,15 @@ def get_pos_text_table(verbose: bool = False) -> pd.Series:
             if bad.any():
                 raise ValueError(f"{path}: {message}, e.g. {df.loc[bad, [omop, text, pos]].values.tolist()[:3]}")
         df = df[df[pos] != "NA"]
+        n_any = int((df[omop] == config.POS_TEXT_ANY_TEST).sum())
+        logger.info(f"[reference_data] pos_text_table: {n_any} any-test + {len(df) - n_any} test-specific texts")
         return df.set_index([text, omop])[pos]
 
-    result = _cached("pos_text_table", compute)
-    if verbose:
-        n_any = int((result.index.get_level_values(1) == config.POS_TEXT_ANY_TEST).sum())
-        logger.info(f"[reference_data] pos_text_table: {len(result)} entries loaded "
-                    f"({n_any} on any test, {len(result) - n_any} test-specific)")
-    return result
+    return _cached("pos_text_table", compute)
 
 
 @lru_cache(maxsize=1)
-def get_ab_limits(verbose: bool = False) -> pd.DataFrame:
+def get_ab_limits() -> pd.DataFrame:
     """Per-OMOP_ID abnormality reference range: LOW_LIMIT/HIGH_LIMIT plus LOW_PROBLEM/HIGH_PROBLEM
     flags, indexed by OMOP_ID. See kanta.learn.abnormality for how it's built.
 
@@ -565,15 +471,13 @@ def get_ab_limits(verbose: bool = False) -> pd.DataFrame:
             sep="\t",
             dtype=str,
         ).rename(columns={"ID": "harmonization_omop::OMOP_ID"})
-        return df.drop_duplicates(subset="harmonization_omop::OMOP_ID", keep="first").set_index(
+        df = df.drop_duplicates(subset="harmonization_omop::OMOP_ID", keep="first").set_index(
             "harmonization_omop::OMOP_ID"
         )
+        logger.info(f"[reference_data] ab_limits: {len(df)} OMOP_ID reference ranges")
+        return df
 
-    df = _cached("ab_limits", compute)
-    if verbose:
-        logger.info(f"[reference_data] ab_limits: {len(df)} OMOP_ID reference ranges loaded")
-        logger.info(df.head(3).to_string())
-    return df
+    return _cached("ab_limits", compute)
 
 
 # --- Reference limits from text: the curated table's key and the limits in use, shared with kanta.learn.ref_text_limits
@@ -605,7 +509,7 @@ def final_limits(d: pd.DataFrame) -> pd.DataFrame:
 
 
 @lru_cache(maxsize=1)
-def get_text_limits(verbose: bool = False) -> pd.DataFrame:
+def get_text_limits() -> pd.DataFrame:
     """Pairs of the curated reference-limits table with use = yes: (test name, cleaned reference text) -> final_lower,
     final_upper (floats; one of them NaN for a one-sided limit): the override, else the parsed limit. See
     kanta.learn.ref_text_limits (the tally) and the /update-ref skill (the decisions).
@@ -644,16 +548,14 @@ def get_text_limits(verbose: bool = False) -> pd.DataFrame:
         bad = used & (df["final_lower"] > df["final_upper"])
         if bad.any():
             raise ValueError(f"{path}: final_lower > final_upper for {df.loc[bad, key].values.tolist()[:3]}")
+        logger.info(f"[reference_data] text_limits: {int(used.sum())} test name x reference text pairs in use")
         return df[used].set_index(key)[["final_lower", "final_upper"]].astype("float64")
 
-    df = _cached("text_limits", compute)
-    if verbose:
-        logger.info(f"[reference_data] text_limits: {len(df)} test name x reference text pairs in use")
-    return df
+    return _cached("text_limits", compute)
 
 
 @lru_cache(maxsize=1)
-def get_omop_qc(verbose: bool = False) -> pd.DataFrame:
+def get_omop_qc() -> pd.DataFrame:
     """Per-OMOP_ID QC threshold rules: SIDE/THRESHOLD/UNIT/QC_NOTES.
 
     OMOP_ID  THRESHOLD  SIDE  UNIT   QC_NOTES
@@ -661,7 +563,7 @@ def get_omop_qc(verbose: bool = False) -> pd.DataFrame:
     3026361  0.5        <     e12/l  IMPOSSIBLE_VALUE
 
     UNIT is the unit THRESHOLD was written in; get_compiled_omop_qc() rescales it into the
-    OMOP_ID's harmonised unit (get_concept_conversion()) before comparing against real values, so
+    OMOP_ID's harmonised unit (the harmonisation table's conversions) before comparing against real values, so
     a rule keeps meaning the same thing if that harmonised unit ever changes. "NA" means
     untracked -- no rescaling is ever attempted for that row.
 
@@ -670,18 +572,16 @@ def get_omop_qc(verbose: bool = False) -> pd.DataFrame:
     """
 
     def compute():
-        return pd.read_csv(
+        df = pd.read_csv(
             config.OMOP_QC_FILE,
             sep="\t",
             usecols=["harmonization_omop::OMOP_ID", "THRESHOLD", "SIDE", "UNIT", "QC_NOTES"],
             dtype=str,
         )
+        logger.info(f"[reference_data] omop_qc: {len(df)} rules, {df['SIDE'].isna().sum()} placeholder-only")
+        return df
 
-    df = _cached("omop_qc", compute)
-    if verbose:
-        logger.info(f"[reference_data] omop_qc: {len(df)} rules loaded, {df['SIDE'].isna().sum()} placeholder-only")
-        logger.info(df.head(3).to_string())
-    return df
+    return _cached("omop_qc", compute)
 
 
 _QC_LOWER_SIDES = {"<", "<="}
@@ -708,7 +608,7 @@ def _rescale_qc_threshold(omop_id: str, threshold: float, file_unit: str,
 
 
 @lru_cache(maxsize=1)
-def get_compiled_omop_qc(verbose: bool = False):
+def get_compiled_omop_qc():
     """Compile get_omop_qc()'s rule rows into a form filters.qc.flag_omop_qc can apply in one
     vectorized pass, rescaling THRESHOLDs to each OMOP_ID's current canonical unit along the
     way. Backed by the same _cached() disk-pickle as every other loader here, so this (and its
@@ -732,8 +632,17 @@ def get_compiled_omop_qc(verbose: bool = False):
 
     def compute():
         rules = get_omop_qc()
-        conversion = get_concept_conversion()
-        concept_info = get_concept_info()
+        t = get_harmonisation_table()
+        # (concept_id, UNIT) -> HARMONISED_UNIT, CONVERSION over the APPROVED rows with a conversion: how a value in
+        # UNIT becomes the concept's harmonised value. One answer per key: the first row wins, with a warning.
+        conversion = t[(t["mapping_status"] == "APPROVED") & (t["CONVERSION"] != "NA") & (t["concept_id"] != "NA")]
+        conversion = conversion[["concept_id", "UNIT", "HARMONISED_UNIT", "CONVERSION"]].drop_duplicates()
+        conflicts = conversion[conversion.duplicated(["concept_id", "UNIT"], keep=False)]
+        if not conflicts.empty:
+            logger.warning(f"[reference_data] compiled_omop_qc: {len(conflicts)} harmonisation rows disagree on a "
+                           f"(concept, unit) conversion; first kept, e.g. {conflicts.iloc[0].tolist()}")
+        conversion = conversion.drop_duplicates(["concept_id", "UNIT"]).set_index(["concept_id", "UNIT"])
+        concept_info = concept_info_of(t)
 
         registered_ids = set(rules["harmonization_omop::OMOP_ID"])
         active = rules.dropna(subset=["SIDE"]).copy()
@@ -743,7 +652,12 @@ def get_compiled_omop_qc(verbose: bool = False):
             for omop_id, threshold, unit in zip(active["harmonization_omop::OMOP_ID"], active["THRESHOLD"], active["UNIT"])
         ]
         unresolved = active["_threshold_rescaled"].isna()
-        skipped = active.loc[unresolved, ["harmonization_omop::OMOP_ID", "SIDE", "THRESHOLD", "UNIT"]]
+        if unresolved.any():
+            skipped = active.loc[unresolved, ["harmonization_omop::OMOP_ID", "SIDE", "THRESHOLD", "UNIT"]]
+            logger.warning(
+                f"[reference_data] compiled_omop_qc: {len(skipped)} omop_qc.tsv rules skipped, their UNIT has no "
+                f"conversion for that OMOP_ID in the harmonisation table:\n{skipped.to_string(index=False)}"
+            )
         active = active[~unresolved]
 
         breakpoint_rows = []
@@ -790,38 +704,32 @@ def get_compiled_omop_qc(verbose: bool = False):
             point_rows, columns=["harmonization_omop::OMOP_ID", "SIDE", "THRESHOLD", "QC_NOTES"]
         )
 
-        return breakpoints, point_rules, registered_ids, skipped
-
-    breakpoints, point_rules, registered_ids, skipped = _cached("compiled_omop_qc", compute)
-    if len(skipped) and verbose:
-        logger.warning(
-            f"[reference_data] compiled_omop_qc: {len(skipped)} omop_qc.tsv rules skipped, their UNIT has no "
-            f"conversion for that OMOP_ID in the harmonisation table:\n{skipped.to_string(index=False)}"
-        )
-    if verbose:
         logger.info(
             f"[reference_data] compiled_omop_qc: {len(breakpoints)} breakpoint rows, "
-            f"{len(point_rules)} point rules, {len(registered_ids)} registered OMOP_IDs"
+            f"{len(point_rules)} point rules, {len(registered_ids)} registered OMOP_IDs "
+            f"({len(conversion)} (concept, unit) conversions)"
         )
-    return breakpoints, point_rules, registered_ids
+        return breakpoints, point_rules, registered_ids
+
+    return _cached("compiled_omop_qc", compute)
 
 
-def warm_all(verbose: bool = True) -> None:
-    """Load every reference table once, up front, so load/fallback diagnostics print once at
+def warm_all() -> None:
+    """Load every reference table once, up front, so their log lines come once at
     startup and the per-run pickle cache is populated before any worker process starts.
     """
-    get_unit_lookup(verbose=verbose)
-    get_thl_lab_map(verbose=verbose)
-    get_org_codes(verbose=verbose)
-    get_unit_map(verbose=verbose)
-    get_injection_table(verbose=verbose)
-    get_harmonisation_table(verbose=verbose)
-    get_harmonisation_lookup(verbose=verbose)
-    get_concept_conversion(verbose=verbose)
-    get_concept_info(verbose=verbose)
-    get_convertible_units(verbose=verbose)
-    get_pos_text_table(verbose=verbose)
-    get_ab_limits(verbose=verbose)
-    get_text_limits(verbose=verbose)
-    get_omop_qc(verbose=verbose)
-    get_compiled_omop_qc(verbose=verbose)
+    get_unit_lookup()
+    get_thl_lab_map()
+    get_org_codes()
+    get_unit_map()
+    get_injection_table()
+    get_harmonisation_table()
+    get_harmonisation_lookup()
+    get_convertible_units()
+    get_pos_text_table()
+    get_ab_limits()
+    get_text_limits()
+    get_omop_qc()
+    get_compiled_omop_qc()
+    # not pickle-cached (built from two cached tables), so its count is logged here, once
+    logger.info(f"[reference_data] known_units: {len(get_known_units())} units free text may carry")
