@@ -1,11 +1,12 @@
 """External reference data: the one place that downloads it. The engine and the learners only read the committed files,
 checked against the refs lock (src/kanta/refs/refs.lock.tsv).
 
-  python -m kanta.refs verify                 each file: matches the lock?, source, fetch date, freeze date; the
+  python -m kanta.refs verify [--brief]       each file: matches the lock?, source, fetch date, freeze date; the
                                               freezes of the chain and the coding tables; warnings for the steps of the
                                               chain that may be stale (fetched before the step before them). Exit 1
                                               when a file doesn't match the lock, a built table isn't a rebuild of its
-                                              inputs, or the freeze dates are out of order (CI, the image build, a run)
+                                              inputs, or the freeze dates are out of order (CI, the image build, a run).
+                                              --brief: the same checks without the file listing (the session hook)
   python -m kanta.refs check [NAME ...] [--include-frozen]
                                               download, compare with the committed copy, print what changed. Never
                                               writes. Default: every file not frozen today (a frozen one can't be
@@ -130,11 +131,12 @@ def stale_built(lock) -> list[str]:
 
 def cmd_verify(args, lock):
     """Every file against the lock (listed), the freezes, the steps that may be stale (warnings), and the problems:
-    a file that doesn't match, a built table that isn't a rebuild of its inputs, freeze dates out of order (exit 1)."""
+    a file that doesn't match, a built table that isn't a rebuild of its inputs, freeze dates out of order (exit 1).
+    args.brief: the same checks and lines without the file listing."""
     mismatch = L.problems(lock=lock)
     bad = {p.split(":")[0] for p in mismatch}
     today = date.today().isoformat()
-    for name, e in lock.items():
+    for name, e in ({} if args.brief else lock).items():
         origin = "edited here" if e["source"] == L.INTERNAL_SOURCE else f"fetched {e['fetched'] or '?'}"
         print(f"{name:24} {'MISMATCH' if name in bad else 'ok':8} {origin:18}  frozen_from {e['frozen_from'] or '-':10}"
               f"{'  (frozen)' if is_frozen(e, today) else ''}\n{'':24} {e['path']}  sha256 {e['sha256'][:12] or '-'}…"
@@ -142,7 +144,7 @@ def cmd_verify(args, lock):
               + (f"\n{'':24} commit {e['commit']}" if e["commit"] else "")
               + (f"\n{'':24} settings {e['settings']}" if e["settings"] else "")
               + (f"\n{'':24} note {e['note']}" if e["note"] else ""))
-    print("\nfreezes (fetch refuses from the date on):")
+    print(("" if args.brief else "\n") + "freezes (fetch refuses from the date on):")
     steps = [[n for n in step if n in lock] for step in CHAIN]
     print("  chain   " + " -> ".join(f"{', '.join(step)} {_freeze_text(lock[step[0]], today)}"
                                     for step in steps if step))
@@ -152,7 +154,8 @@ def cmd_verify(args, lock):
     for line in stale_steps(lock):
         print(f"ACT   {line}")
     problems = mismatch + stale_built(lock) + freeze_problems(lock)
-    print()
+    if not args.brief:
+        print()
     for line in problems:
         print(f"STOP  {line}")
     print("refs lock: " + ("MISMATCH" if problems else f"all {len(lock)} files match"))
@@ -450,8 +453,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="\n".join(__doc__.splitlines()[2:]))
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("verify", help="each file vs the lock, the freezes; exit 1 on a mismatch or freeze dates out of "
-                   "order")
+    v = sub.add_parser("verify", help="each file vs the lock, the freezes; exit 1 on a mismatch or freeze dates out of "
+                       "order")
+    v.add_argument("--brief", action="store_true", help="the same checks without the file listing")
     c = sub.add_parser("check", help="download and compare; never writes")
     c.add_argument("names", nargs="*", help=f"any of {', '.join(SOURCES)} (default: every file with a fetcher)")
     c.add_argument("--strict", action="store_true",

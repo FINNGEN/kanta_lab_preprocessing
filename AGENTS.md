@@ -1,10 +1,28 @@
 # AGENTS.md
 
-Instructions for agents working in this repository. Kanta lab results (individual-level FinnGen health data):
-`src/kanta` is everything that runs or is reused (the pipeline `kanta.intake` then `kanta.engine`, run by `wdl/`, and
-`refs`, `learn`, `report`, `products`, `qc_portal`); `scripts/` holds only dev tooling and research. Read `README.md`
-(Repository layout) for what each part does; this file only says how to work with it. Rules in a folder's own
-`AGENTS.md` or `CLAUDE.md` (e.g. `src/kanta/qc_portal/`) override these.
+Instructions for agents working in this repository. Kanta lab results (individual-level FinnGen health data). The
+pipeline map says where each part is and how each table changes; the README section it links explains the part. Rules
+in a folder's own `AGENTS.md` or `CLAUDE.md` (e.g. `src/kanta/qc_portal/`) override these.
+
+## Pipeline map
+A skill `/<name>` is the procedure in `.claude/skills/<name>/SKILL.md`, which any agent can follow.
+- **Intake** (`kanta.intake`, `wdl/intake.wdl`), once per data delivery: the raw files in, one tidied parquet out.
+  [Intake](README.md#intake)
+- **Engine** (`kanta.engine`, task `run_engine` of `wdl/engine.wdl`): the tidied parquet in, one run folder out
+  (Working with the data, below). Filters in `src/kanta/engine/filters/`, run in the order of `pipes.run_all`.
+  [Engine](README.md#engine), [Output](README.md#output)
+- **After the engine**, same WDL: `learn` (the tables and tallies the next run needs), `report` (summaries for the
+  OMOP mapping, release diff, unit review), `products`, `release`. `kanta.qc_portal` runs on its own; `scripts/` holds
+  dev tooling and research only. [WDL](README.md#wdl), [Repository layout](README.md#repository-layout)
+- **A release is several engine runs**, each making tables the next one reads. `python -m kanta.refs verify` shows
+  the freezes so far. [Running a release](README.md#running-a-release)
+- **The engine's tables** (`src/kanta/engine/data/`) change only this way ([every table](README.md#reference-files)):
+  - external files (THL, injection, harmonisation, organisation codes): `/refs-update`
+  - `ref_text_limits.tsv`: `/update-ref`; `pos_text_mapping.tsv`: `/update-posneg`
+  - `abnormality_estimation.table.tsv` (a table a learner proposes whole): `src/kanta/learn/AGENTS.md`
+  - `unit_mapping.txt` and `omop_qc.tsv`: by hand, as data commits (Testing, below); `unit_mapping.txt` in a freeze
+    through `/refs-update`
+- **Engine code** (filters, pipes, what the engine reads): `/engine-change`.
 
 ## Privacy: the default
 These apply by default. When the user says the work is for refinery, they can override them: follow what they say

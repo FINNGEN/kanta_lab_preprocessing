@@ -29,8 +29,9 @@ fixed queries: what is to review (TODO), the next entry of a pass with its evide
   review.py ... --decide "1=<a>" --note 1 "text"  ... with a NOTES text
   review.py --spec S --decide "1=pass"             pass the entry: skip it for now (a later answer replaces the pass)
   review.py --spec S --clear-passes                forget the passes, so the passed entries come up again
-  review.py --spec S --status                      where the last review stands: answers and passes kept, whether the
-                                                  table differs from HEAD (written, not committed), what to do next
+  review.py --spec S --status [--quiet]            where the last review stands: answers and passes kept, whether the
+                                                  table differs from HEAD (written, not committed), what to do next;
+                                                  --quiet prints nothing when it is clean (the session hook)
   review.py --spec S --commit RUN < body.txt       commit the table alone as "data: <table> from RUN" (body on stdin;
                                                   not on master or a detached HEAD; never pushes), then move
                                                   decisions.tsv aside (decisions_<date>.tsv)
@@ -194,21 +195,28 @@ def git(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(config.REPO_DIR), *args], input=stdin, capture_output=True, text=True)
 
 
-def table_changed(S) -> bool:
-    """The table in the working tree differs from HEAD (staged or not)."""
+def table_changed(S) -> bool | None:
+    """The table in the working tree differs from HEAD (staged or not); None when git can't tell (no checkout here)."""
+    if git("rev-parse", "--git-dir").returncode:  # outside a checkout `git diff` compares files and exits 1
+        return None
     rel = S.TABLE_FILE.resolve().relative_to(config.REPO_DIR)
-    return git("diff", "--quiet", "HEAD", "--", str(rel)).returncode != 0
+    code = git("diff", "--quiet", "HEAD", "--", str(rel)).returncode
+    return None if code > 1 else code == 1
 
 
 def show_status(S, args):
-    """Where the last review stands: answers and passes kept, whether the table differs from HEAD, what to do."""
+    """Where the last review stands: answers and passes kept, whether the table differs from HEAD, what to do.
+    args.quiet: nothing when it is clean."""
     a = decisions(S, Path(args.work))
     passed = int((a[answer_col(S)] == PASS).sum())
     answered = len(a) - passed
     changed = table_changed(S)
+    if getattr(args, "quiet", False) and not (answered + passed or changed):
+        return
     rel = S.TABLE_FILE.resolve().relative_to(config.REPO_DIR)
     print(f"answers:  {answered} answered, {passed} passed  ({Path(args.work) / 'decisions.tsv'})")
-    print(f"table:    {rel} {'differs from HEAD (not committed)' if changed else 'same as HEAD'}")
+    print(f"table:    {rel} " + {True: "differs from HEAD (not committed)", False: "same as HEAD",
+                                     None: "not compared with HEAD (git can't tell here)"}[changed])
     if answered + passed and changed:
         print("next:     the last review was written but not committed: finish it (report, checks, --commit) "
               "before starting a new one")
@@ -347,7 +355,7 @@ def write_table(S, args, con):
 
 def report(S, con):
     """The spec's REPORT queries (m, now the written table, against h, the table at HEAD); exit 1 if a row is gone."""
-    if not table_changed(S):
+    if table_changed(S) is False:
         print("the table is the same as HEAD: nothing was written (run --write first)")
     titled(con, S.REPORT)
     lost = keys(S, con.sql("SELECT * FROM h").df()) - keys(S, con.sql("SELECT * FROM m").df())
@@ -377,6 +385,7 @@ def main():
     ap.add_argument("--run-info", action="store_true", help="the engine run the tally comes from (its log next to it)")
     ap.add_argument("--clear-passes", action="store_true", help="forget the passes: the passed entries come up again")
     ap.add_argument("--status", action="store_true", help="where the last review stands (answers, table vs HEAD)")
+    ap.add_argument("--quiet", action="store_true", help="with --status: print nothing when the review is clean")
     ap.add_argument("--commit", metavar="RUN", help="commit the table alone as 'data: <table> from RUN' (body on stdin)")
     ap.add_argument("--note", nargs=2, action="append", metavar=("K", "TEXT"), help="NOTES for batch row K")
     ap.add_argument("--card", action="store_true", help="print the saved entry as a card (with --propose, --why)")
@@ -386,13 +395,13 @@ def main():
     S = load_spec(args.spec)
     args.table = args.table or str(S.TABLE_FILE)
     args.work = args.work or S.WORK
+    if args.status:  # reads only: no work folder made
+        return show_status(S, args)
     Path(args.work).mkdir(parents=True, exist_ok=True)
     if args.decide:
         return decide(S, args)
     if args.clear_passes:
         return clear_passes(S, args)
-    if args.status:
-        return show_status(S, args)
     if args.commit:
         return commit(S, args)
     if not args.tally:

@@ -197,6 +197,34 @@ def test_status_says_where_the_last_review_stands(repo, capsys):
     assert "written but not committed" in capsys.readouterr().out
 
 
+def test_quiet_status_speaks_only_when_a_review_is_open(repo, capsys):
+    S, root, table, work, git = repo
+    args = argparse.Namespace(work=str(work), quiet=True)
+    review.show_status(S, args)
+    assert capsys.readouterr().out == ""
+    (work / "decisions.tsv").write_text("OMOP\tTEXT\tIS_POS\tNOTES\n*\tNEG\tpass\t\n")
+    review.show_status(S, args)
+    assert "0 answered, 1 passed" in capsys.readouterr().out
+
+
+def test_status_without_git_says_it_cant_compare(tmp_path, monkeypatch, capsys):
+    """A copy with no .git (e.g. synced to the data environment): no review open reads as clean, not as changed."""
+    root = tmp_path / "copy"
+    root.mkdir()
+    monkeypatch.setattr(config, "REPO_DIR", root)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))  # no repository above tmp_path either
+    S = review.load_spec(str(SPECS["posneg"]))
+    S.TABLE_FILE = root / "pos_text_mapping.tsv"
+    S.TABLE_FILE.write_text("x\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    assert review.table_changed(S) is None
+    review.show_status(S, argparse.Namespace(work=str(work), quiet=True))
+    assert capsys.readouterr().out == ""
+    review.show_status(S, argparse.Namespace(work=str(work), quiet=False))
+    assert "git can't tell here" in capsys.readouterr().out
+
+
 def test_commit_takes_the_table_alone_and_never_on_master(repo, monkeypatch, capsys):
     S, root, table, work, git = repo
     args = argparse.Namespace(work=str(work), commit="kanta_test_2026_12_22")
