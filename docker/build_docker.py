@@ -11,9 +11,8 @@ the build with the files that differ (commit and push first). BRANCH / COMMIT bu
 The tag is the commit, `kanta:<short sha>`, with --version appended for bookkeeping (`kanta:<short sha>-v4`).
 
 Inside the build the reference tables are checked against the refs lock (docker/Dockerfile: RUN python -m kanta.refs
-verify); a mismatch stops the build, so nothing unverified is pushed. After the build the image compares its
-references with upstream (kanta.refs check --include-frozen, run in the image: a frozen file's change is for the next
-release): information only, it never stops the build or the push.
+verify); a mismatch stops the build, so nothing unverified is pushed. What changed upstream is a question for an
+update (`python -m kanta.refs check`, /refs-update), not for the build.
 Then put the printed image in wdl/engine.json and wdl/intake.json.
 """
 import argparse
@@ -183,10 +182,6 @@ def main():
                          f"stops the build at `kanta.refs verify`, above): nothing pushed")
     if args.push:
         run(["docker", "push", image], check=True)
-
-    # what moved upstream since the lock, frozen files included (theirs wait for the next release): information only
-    # (kanta.refs fetch, via /refs-update, takes a change)
-    run(["docker", "run", "--rm", image, "python", "-m", "kanta.refs", "check", "--include-frozen", "--show", "0"])
 
     print(f"\n{'Pushed' if args.push else 'Built (not pushed)'}: {image}\n"
           f"In wdl/engine.json and wdl/intake.json, every kanta image:\n  \"{image}\"")

@@ -8,8 +8,8 @@ settings they were made with (from the injection repo's data/injection_metadata.
 
 `path` is relative to the kanta package. The engine and the learners only read the committed files: verify() checks
 them against the lock, so a run can't use a file nobody fetched on purpose. A table edited in this repo (source
-"internal": unit_mapping) has no outside source to pin: git keeps its versions. It is in the lock only to be frozen,
-and checked against it only from its freeze date on; its sha256 is recorded by `freeze` on or after that date (a later
+"internal": unit_mapping) has no outside source to pin: git keeps its versions. Its row is there to freeze it: it is
+checked against the lock only from its freeze date on; its sha256 is recorded by `freeze` on or after that date (a later
 date records nothing: the file can still change until then).
 """
 

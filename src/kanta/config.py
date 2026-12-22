@@ -37,8 +37,7 @@ INJECTION_RESULTS_FILE = DATA_DIR / "injection_results.tsv"
 INJECTION_REPO_URL_TEMPLATE = (
     "https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/"
     "refs/heads/{branch}/data/injection_results.tsv"
-)
-DEFAULT_INJECTION_BRANCH = "dev"
+)  # for `kanta.refs fetch injection --branch B`; the branch in use is the one in the refs lock
 
 # Aliases mapping column name from input (dict keys) to a name used in the code (dict values).
 # The purpose is to expose easier column names that can be referenced in the data processing code.
@@ -181,11 +180,7 @@ PROBLEMATIC_MEASUREMENT_STATUS = ["K", "W", "X", "I", "D", "P"]
 # National (THL) lab id -> abbreviation mapping. Raw THL codeserver export: ";"-delimited,
 # ISO-8859-1 encoded, with a "CodeId;Abbreviation;..." header among other columns we don't use.
 THL_LAB_ID_ABBREVIATION_FILE = DATA_DIR / "thl_lab_id_abbrv_map.txt"
-# The same export on THL's codeserver (Laboratoriotutkimusnimikkeistö, classificationKey=88, versionKey=120), for
-# `python -m kanta.refs check thl` / `fetch thl` (the engine only reads the snapshot above).
-THL_LAB_ID_ABBREVIATION_URL = (
-    "https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=120_1387444168447.txt&pKey=pubfiles0"
-)
+# Its source on THL's codeserver (Laboratoriotutkimusnimikkeistö) is in the refs lock (kanta.refs check / fetch thl).
 # Test names seen in the data (the summaries' test x unit table), to tell whether a THL change touches our data
 # (kanta.refs check thl, run from a repo checkout); without it the check uses the harmonisation table alone.
 SUMMARY_TEST_FILE = PUBLISHED_SUMMARIES_DIR / "summaryTest.tsv"
@@ -312,8 +307,7 @@ HARMONISATION_TABLE_FILE = DATA_DIR / "harmonisationTable.tsv"
 HARMONISATION_TABLE_URL_TEMPLATE = (
     "https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/"
     "refs/heads/{branch}/DATA/4_BuildHarmonisationTable/harmonisationTable.tsv"
-)
-DEFAULT_HARMONIZATION_BRANCH = "kanta_v4_matchtogeneratedname_wip"
+)  # for `kanta.refs fetch harmonisation --branch B`; the branch in use is the one in the refs lock
 
 # Free-text prefixes stripped from the start of MEASUREMENT_FREE_TEXT before numeric extraction.
 FREE_TEXT_RESULT_STRINGS = [

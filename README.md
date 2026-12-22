@@ -405,8 +405,8 @@ the other tables in `engine/data/` (learned or edited here) change only through 
 | Command | What it does |
 |---|---|
 | `python -m kanta.refs verify [--brief]` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI). `--brief` leaves out the file listing |
-| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it); one deadline for the whole check (`--deadline`, 120 s). Ends with a table (frozen, file against the lock, upstream) and the STOP / ACT / INFO lines |
-| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`. `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
+| `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it). Ends with a table (frozen, upstream) and the ACT / INFO lines. Only upstream: `verify` checks the files against the lock |
+| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`: the branch is the one in the lock's source URL, and `--branch` (or `--url`) moves it. `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
 | `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
 
 **Freezes.** A freeze date is the first day `fetch` refuses to change a file (a freeze dated today holds at once), so a

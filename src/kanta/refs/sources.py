@@ -10,6 +10,7 @@ import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
@@ -17,7 +18,7 @@ import pandas as pd
 
 from kanta import config
 from kanta.refs import municipality, orgs
-from kanta.refs.lock import INTERNAL_SOURCE, format_settings, gzip_bytes
+from kanta.refs.lock import format_settings, gzip_bytes
 
 USER_AGENT = "kanta-lab-preprocessing/refs"
 
@@ -217,12 +218,12 @@ def github_extra(repo_path: str, metadata: str | None = None) -> Callable:
 
 @dataclass
 class Source:
-    name: str
     describe: str
-    # (lock entry, options) -> the bytes to store; None: no fetcher, the file is updated by hand
-    get: Callable | None
+    # where the committed file lives (the lock's path column, relative to the kanta package)
+    file: Path
+    # (lock entry, options) -> the bytes to store
+    get: Callable
     diff: Callable
-    default_source: str
     # after a fetch: what to do next
     then: str = ""
     # (lock entry with its resolved source, downloaded bytes) -> (more lock fields, lines to print)
@@ -242,42 +243,39 @@ def _url(entry, opts):
 
 
 # every fetcher downloads the entry's resolved source (refs/__main__.py _source_url: --url, --branch, the lock's
-# source, the default), so what is downloaded is what gets printed and recorded in the lock
+# source), so what is downloaded is what gets printed and recorded in the lock
 SOURCES = {
     "injection": Source(
-        "injection", "unit-injection results of FINNGEN/kanta_lab_injection (data/injection_results.tsv)",
-        lambda e, o: download(_url(e, o)), diff_injection,
-        config.INJECTION_REPO_URL_TEMPLATE.format(branch=config.DEFAULT_INJECTION_BRANCH),
+        "unit-injection results of FINNGEN/kanta_lab_injection (data/injection_results.tsv)",
+        config.INJECTION_RESULTS_FILE, lambda e, o: download(_url(e, o)), diff_injection,
         then="run pytest and a synthetic engine run, then commit the file and the lock",
         extra=github_extra("data/injection_results.tsv", INJECTION_METADATA)),
     "harmonisation": Source(
-        "harmonisation", "harmonisation table of FINNGEN/kanta_lab_harmonisation_public",
-        lambda e, o: download(_url(e, o)), diff_harmonisation,
-        config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch=config.DEFAULT_HARMONIZATION_BRANCH),
+        "harmonisation table of FINNGEN/kanta_lab_harmonisation_public",
+        config.HARMONISATION_TABLE_FILE, lambda e, o: download(_url(e, o)), diff_harmonisation,
         then="run pytest and a synthetic engine run, then commit the file and the lock",
         extra=github_extra("DATA/4_BuildHarmonisationTable/harmonisationTable.tsv")),
     "thl": Source(
-        "thl", "THL's national lab code list (Laboratoriotutkimusnimikkeistö, test names of national codes)",
-        lambda e, o: download(_url(e, o)), diff_thl, config.THL_LAB_ID_ABBREVIATION_URL,
+        "THL's national lab code list (Laboratoriotutkimusnimikkeistö, test names of national codes)",
+        config.THL_LAB_ID_ABBREVIATION_FILE, lambda e, o: download(_url(e, o)), diff_thl,
         then="test names can change: run pytest and a synthetic engine run, then commit"),
     "sote": Source(
-        "sote", "THL's sote organisation register (OID 1.2.246.537.6.202), stored gzipped",
-        lambda e, o: gzip_bytes(download(_url(e, o))), diff_sote, "https://koodistopalvelu.kanta.fi/codeserver/pages/download?name=sote.txt&pKey=pubfiles0",
+        "THL's sote organisation register (OID 1.2.246.537.6.202), stored gzipped",
+        config.SOTE_REGISTER_FILE, lambda e, o: gzip_bytes(download(_url(e, o))), diff_sote,
         then="org_codes.tsv.gz was rebuilt from it: run pytest and a synthetic engine run, then commit the "
              "register, org_codes.tsv.gz and the lock"),
     "municipality_history": Source(
-        "municipality_history", "every municipality code since 1990 -> maakunta (Statistics Finland)",
-        lambda e, o: municipality.history_tsv(_url(e, o)), diff_municipality, municipality.API,
+        "every municipality code since 1990 -> maakunta (Statistics Finland)",
+        config.MUNICIPALITY_HISTORY_FILE, lambda e, o: municipality.history_tsv(_url(e, o)), diff_municipality,
         then="org_codes.tsv.gz was rebuilt from it: run pytest, then commit both files and the lock"),
     "unit_mapping": Source(
-        "unit_mapping", "unit spelling -> clean unit, edited by hand (reviewed on a dry run: kanta.report.unit_review)",
-        lambda e, o: config.UNIT_MAP_FILE.read_bytes(), diff_unit_mapping, INTERNAL_SOURCE, internal=True,
+        "unit spelling -> clean unit, edited by hand (reviewed on a dry run: kanta.report.unit_review)",
+        config.UNIT_MAP_FILE, lambda e, o: config.UNIT_MAP_FILE.read_bytes(), diff_unit_mapping, internal=True,
         then="the injection learns from the cleaned units: a new dry run and injection, then commit the file and "
              "the lock"),
     "org_codes": Source(
-        "org_codes", "organisation code -> name and maakunta, built from sote and municipality_history (no download)",
-        lambda e, o: orgs.build(), diff_org_codes,
-        "kanta.refs.orgs", built_from=("sote", "municipality_history"),
+        "organisation code -> name and maakunta, built from sote and municipality_history (no download)",
+        config.ORG_CODES_FILE, lambda e, o: orgs.build(), diff_org_codes, built_from=("sote", "municipality_history"),
         then="run pytest and a synthetic engine run, then commit the file and the lock"),
 }
 
@@ -296,14 +294,3 @@ def freeze_unit(name: str) -> str:
     """What `freeze` takes for a reference file: its own name for a file of the chain, else "coding"."""
     return name if name in STEP else "coding"
 
-
-# where each file lives, relative to the kanta package (the lock's path column)
-PATHS = {
-    "injection": config.INJECTION_RESULTS_FILE,
-    "harmonisation": config.HARMONISATION_TABLE_FILE,
-    "thl": config.THL_LAB_ID_ABBREVIATION_FILE,
-    "sote": config.SOTE_REGISTER_FILE,
-    "municipality_history": config.MUNICIPALITY_HISTORY_FILE,
-    "org_codes": config.ORG_CODES_FILE,
-    "unit_mapping": config.UNIT_MAP_FILE,
-}
