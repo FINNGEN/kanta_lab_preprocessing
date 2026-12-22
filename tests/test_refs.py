@@ -318,6 +318,18 @@ def test_freeze_problems_of_a_hand_edited_lock(monkeypatch, tmp_path):
     assert refs_cli.main(["verify"]) == 1
 
 
+def test_brief_verify_is_verify_without_the_file_listing(monkeypatch, tmp_path, capsys):
+    freeze_lock(monkeypatch, tmp_path, thl="2027-01-01", unit_mapping="2027-01-01")  # no files: every one mismatches
+    code = refs_cli.main(["verify"])
+    full = capsys.readouterr().out
+    assert refs_cli.main(["verify", "--brief"]) == code == 1
+    brief = capsys.readouterr().out.splitlines()
+    assert brief[0].startswith("freezes") and brief[-1] == "refs lock: MISMATCH"
+    assert [x for x in full.splitlines() if x.startswith(("STOP", "ACT"))] == \
+        [x for x in brief if x.startswith(("STOP", "ACT"))]
+    assert not any(x.startswith("thl ") for x in brief), "the file listing is left out"
+
+
 def test_a_freeze_holds_from_its_date():
     """The date is the first frozen day: a freeze dated today holds at once."""
     assert refs_cli.is_frozen({"frozen_from": "2026-12-17"}, "2026-12-17")

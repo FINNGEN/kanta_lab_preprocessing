@@ -77,7 +77,9 @@ Agents read `AGENTS.md` (and a folder's own: `src/kanta/engine/AGENTS.md` for en
 `src/kanta/learn/AGENTS.md` for learners and learned tables). Claude Code also loads `CLAUDE.md` and the shared
 `.claude/`: skills `/engine-change`, `/refs-update`,
 `/update-posneg` and `/update-ref` (these two review a tally into their table and commit it on its own); a hook that
-runs the quick checks (`test_layers`, `test_structure`, the privacy scan) before a turn ends; goldens, fetched files
+prints where the repository stands at the start of each session (git, `kanta.refs verify --brief`, the latest engine
+run, a review left open); a hook that runs the quick checks (`test_layers`, `test_structure`, the privacy scan) before
+a turn ends; goldens, fetched files
 and `published/` protected from direct edits, edits to the engine's tables asked first. Personal setup goes in
 `CLAUDE.local.md` and `.claude/settings.local.json` (not in git).
 
@@ -402,7 +404,7 @@ the other tables in `engine/data/` (learned or edited here) change only through 
 
 | Command | What it does |
 |---|---|
-| `python -m kanta.refs verify` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI) |
+| `python -m kanta.refs verify [--brief]` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI). `--brief` leaves out the file listing |
 | `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it); one deadline for the whole check (`--deadline`, 120 s). Ends with a table (frozen, file against the lock, upstream) and the STOP / ACT / INFO lines |
 | `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`. `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
 | `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
