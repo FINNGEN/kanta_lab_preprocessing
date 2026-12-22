@@ -1,6 +1,6 @@
 ---
 name: refs-update
-description: Update an external reference file (injection, harmonisation, thl, sote, municipality_history) through python -m kanta.refs: check what changed upstream, fetch after approval (file + lock; sote and municipality_history also rebuild the organisation codes, org_codes.tsv.gz), review what the engine would name differently, check the engine on synthetic data, and commit the files and lock on their own.
+description: Update an external reference file (injection, harmonisation, thl, sote, municipality_history) through python -m kanta.refs: check what changed upstream, fetch after approval (file + lock; sote and municipality_history also rebuild the organisation codes, org_codes.tsv.gz; org_codes alone after a change to its rules), handle freezes and hotfixes (unit_mapping edits in a freeze too), review what the engine would name differently, check the engine on synthetic data, and commit the files and lock on their own.
 argument-hint: <name, e.g. injection [--branch dev]>
 ---
 
@@ -13,9 +13,12 @@ External reference files change only through `python -m kanta.refs` (AGENTS.md, 
 python -m kanta.refs verify
 python -m kanta.refs check <name>
 ```
-Report the change (rows added, removed, changed; for the harmonisation and injection tables, which tests). The THL
-sources (`thl`, `sote`) are reachable only from Finland and allowed countries: if the download fails, say so and give
-the command for the user to run on a machine that can reach them.
+`check` ends with a table (frozen, file against the lock, upstream) and STOP / ACT / INFO lines: act on STOP and ACT
+first, and say what each INFO means for this update. Report the change (rows added, removed, changed; for the
+harmonisation and injection tables, which tests). `--branch` applies only to the GitHub files (`injection`,
+`harmonisation`). The THL sources (`thl`, `sote`) are on koodistopalvelu.kanta.fi, reachable only from Finland and
+allowed countries: if the download fails, say so and give the command for the user to run on a machine that can
+reach it.
 
 ## 2. Fetch, after approval
 Ask the user before fetching: it rewrites a tracked file and the lock. Then
@@ -29,8 +32,9 @@ next release (`python -m kanta.refs freeze <step> DATE --next-release`, then fet
 (`thl`, `unit_mapping`) -> `injection` -> `harmonisation`; the coding tables (`sote`, `municipality_history`,
 `org_codes`) freeze together as `coding`. `unit_mapping.txt` is edited here, not fetched: when `verify` fails on it, it
 was edited in a freeze, and recording the edit (`fetch unit_mapping --hotfix REASON`) is the user's decision too.
-After a fetch of `thl` or `injection`, report the steps `status` says may be stale: they may need redoing (a new THL
-list renames tests, which the injection results are keyed by).
+Only the files in the lock freeze: the learned and curated tables in `engine/data/` don't (they change through their
+own data commits). After a fetch of `thl` or `injection`, report the steps `verify` warns may be stale: they may need
+redoing (a new THL list renames tests, which the injection results are keyed by).
 
 **The organisation codes.** `org_codes.tsv.gz` (`src/kanta/engine/data/`, the engine's coding system -> organisation
 and maakunta) is built from `sote` and `municipality_history` by `kanta.refs.orgs`, never downloaded and never edited:

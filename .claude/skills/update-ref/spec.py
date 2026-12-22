@@ -9,6 +9,7 @@ age_lo, age_hi, flags, n, people, NOTES; the tally adds the checks and the evide
         tally parse differs: status, lower or upper), 'undecided' (used empty); not answered in d or passed (p) yet
 Macros: norm(x) lowercase with only letters/digits kept (e.g. '117-155 g/l' -> '117155gl'); num(x) a number or null.
 An answer is yes (use the parse), no, or override:LO..HI (use these limits; one side may be empty: override:..4).
+The review's fixed queries: TODO, NEXT (one pass, "pairs"), WRITE, REPORT.
 """
 import re
 import textwrap
@@ -17,7 +18,7 @@ from kanta import config
 
 TABLE_FILE = config.REF_TEXT_LIMITS_FILE
 TALLY_NAME = "ref_text_tally.tsv"
-WORK = "/mnt/disks/data/claude/update_ref"
+WORK = config.TMP_ROOT / "review" / "ref"  # answers and batches, outside the repo
 FULL = {"used": "use"}  # use is a duckdb keyword: the review calls the column used
 TABLE_COLS = ["test_name", "ref_text", "used", "lower", "upper", "lower_override", "upper_override", "status", "rest",
               "sex_text", "age_lo", "age_hi", "flags", "n", "people", "NOTES"]
@@ -224,3 +225,73 @@ def card(r: dict, con, args, box, lines) -> list[str]:
     passed = con.sql("SELECT count(*) FROM p").fetchone()[0]
     rest += [("", ""), ("", f"[{left} left, this one included" + (f"; {passed} passed" if passed else "") + "]")]
     return out + [l.rstrip() for l in lines(rest)]
+
+
+TODO = [
+    ("to review, per kind", "SELECT kind, count(*) pairs, sum(CAST(n AS BIGINT)) n_rows FROM cand GROUP BY ALL ORDER BY ALL"),
+    ("used pairs this tally didn't see (they stay as they are: no rows behind them in this run)",
+     """SELECT count(*) not_seen FROM m WHERE used='yes'
+  AND NOT EXISTS (SELECT 1 FROM t WHERE t.test_name=m.test_name AND t.ref_text=m.ref_text)"""),
+]
+
+_SAME_LIMITS = "num(lo) IS NOT DISTINCT FROM num(c.lower) AND num(hi) IS NOT DISTINCT FROM num(c.upper)"
+_ITEM = "x.ref_text||' :: '||x.lo||' :: '||x.hi||' :: '||x.used"
+NEXT = {"pairs": f"""SELECT c.*,
+  (SELECT string_agg(x.test_name||' :: '||x.lo||' :: '||x.hi||' :: '||x.used, ' ;; ') FROM (SELECT * FROM dec
+     WHERE ref_text=c.ref_text AND test_name<>c.test_name ORDER BY CAST(n AS BIGINT) DESC LIMIT 5) x) same_text,
+  (SELECT count(*) FILTER (WHERE used='yes')||' used, '||count(*) FILTER (WHERE used='no')||' not used' FROM dec
+   WHERE test_name=c.test_name AND ref_text<>c.ref_text AND (c.lower<>'' OR c.upper<>'')
+     AND {_SAME_LIMITS} HAVING count(*)>0) same_limits_n,
+  (SELECT string_agg({_ITEM}, ' ;; ') FROM (SELECT * FROM dec
+     WHERE test_name=c.test_name AND ref_text<>c.ref_text AND (c.lower<>'' OR c.upper<>'')
+     AND {_SAME_LIMITS} ORDER BY CAST(n AS BIGINT) DESC LIMIT 4) x) same_limits,
+  (SELECT string_agg({_ITEM}, ' ;; ') FROM (SELECT * FROM dec
+     WHERE test_name=c.test_name AND ref_text<>c.ref_text AND norm(ref_text)<>norm(c.ref_text)
+     AND left(norm(ref_text), 6)=left(norm(c.ref_text), 6) AND NOT ({_SAME_LIMITS})
+     ORDER BY CAST(n AS BIGINT) DESC LIMIT 3) x) same_norm,
+  (SELECT string_agg({_ITEM}, ' ;; ') FROM (SELECT * FROM dec
+     WHERE test_name=c.test_name AND ref_text<>c.ref_text AND left(norm(ref_text), 6)<>left(norm(c.ref_text), 6)
+     AND NOT ({_SAME_LIMITS}) ORDER BY CAST(n AS BIGINT) DESC LIMIT 4) x) same_test
+FROM cand c
+ORDER BY CAST(c.n AS BIGINT) DESC, c.test_name, c.ref_text LIMIT 1"""}
+
+# The table written back: its rows with counts refreshed from the tally (old counts kept for pairs not in it: they were
+# >= 5 people when written) and the answers applied (use, overrides, notes when given; an answered pair takes the
+# tally's parse); the answered new pairs (parse and counts from the tally). With no answers and the table's own columns
+# as the tally it rebuilds the table byte for byte (tests/test_review.py).
+_FROM_TALLY = "CASE WHEN d.ref_text IS NOT NULL AND t.ref_text IS NOT NULL THEN t.{0} ELSE m.{0} END {0}"
+WRITE = f"""WITH base AS (
+  SELECT m.test_name, m.ref_text, coalesce(d.used, m.used) used,
+         {_FROM_TALLY.format('lower')}, {_FROM_TALLY.format('upper')},
+         coalesce(d.lower_override, m.lower_override) lower_override,
+         coalesce(d.upper_override, m.upper_override) upper_override,
+         {', '.join(_FROM_TALLY.format(c) for c in ('status', 'rest', 'sex_text', 'age_lo', 'age_hi', 'flags'))},
+         coalesce(t.n, m.n) n, coalesce(t.people, m.people) people, coalesce(nullif(d.NOTES, ''), m.NOTES) NOTES
+  FROM m LEFT JOIN t USING (test_name, ref_text) LEFT JOIN d USING (test_name, ref_text)),
+added AS (
+  SELECT d.test_name, d.ref_text, d.used, t.lower, t.upper, d.lower_override, d.upper_override, t.status, t.rest,
+         t.sex_text, t.age_lo, t.age_hi, t.flags, t.n, t.people, d.NOTES
+  FROM d JOIN t USING (test_name, ref_text)
+  WHERE NOT EXISTS (SELECT 1 FROM m WHERE m.test_name=d.test_name AND m.ref_text=d.ref_text))
+SELECT * FROM (SELECT * FROM base UNION ALL SELECT * FROM added)
+ORDER BY CAST(n AS BIGINT) DESC, test_name, ref_text"""
+
+_IN_USE = "coalesce(nullif({0}.{1}_override, ''), {0}.{1})"
+# m (the written table) against h (the table at HEAD); review.py adds the lost-rows check
+REPORT = [
+    ("added, per answer", """SELECT used, count(*) added FROM m
+WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.test_name=m.test_name AND h.ref_text=m.ref_text) GROUP BY ALL ORDER BY ALL"""),
+    ("use changed", """SELECT h.used was, m.used now, count(*) n FROM m JOIN h USING (test_name, ref_text)
+WHERE m.used<>h.used GROUP BY ALL ORDER BY ALL"""),
+    ("limits in use that changed (override set or removed, parse refreshed on a used pair)",
+     f"""SELECT m.test_name, m.ref_text, {_IN_USE.format('h', 'lower')} was_lo, {_IN_USE.format('h', 'upper')} was_hi,
+       {_IN_USE.format('m', 'lower')} lo, {_IN_USE.format('m', 'upper')} hi
+FROM m JOIN h USING (test_name, ref_text)
+WHERE m.used='yes' AND h.used='yes'
+  AND (num({_IN_USE.format('m', 'lower')}) IS DISTINCT FROM num({_IN_USE.format('h', 'lower')})
+    OR num({_IN_USE.format('m', 'upper')}) IS DISTINCT FROM num({_IN_USE.format('h', 'upper')}))"""),
+    ("counts refreshed, notes changed", """SELECT count(*) FILTER (WHERE m.n<>h.n) counts_refreshed,
+       count(*) FILTER (WHERE m.NOTES<>h.NOTES) notes_changed
+FROM m JOIN h USING (test_name, ref_text)"""),
+    ("pairs per use", "SELECT used, count(*) n FROM m GROUP BY ALL ORDER BY ALL"),
+]

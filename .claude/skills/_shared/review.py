@@ -9,10 +9,21 @@ skill's spec.py, given with --spec. Views every review has (short column names f
   t  the tally (--tally)
   d  the answers so far (<work>/decisions.tsv; the last line per key wins), passes left out
   p  the keys passed (answer "pass": skipped for now; no decision, no evidence, left out of what is to review)
-plus the spec's views (usually dec, the evidence, and cand, what is left to review).
+plus the spec's views (usually dec, the evidence, and cand, what is left to review). The spec also holds the review's
+fixed queries: what is to review (TODO), the next entry of a pass with its evidence (NEXT), the table written back
+(WRITE) and the report against HEAD (REPORT).
 
-  review.py --spec S --tally T < query.sql        print the result (several statements, each ending in ';' at a line
-                                                  end: each result printed; --save/--out take the last)
+  review.py --spec S --tally T --todo             what is to review (counts per kind), and the spec's other checks
+  review.py --spec S --tally T --next [PASS]      the next entry of a pass (default: the spec's first) with its
+                                                  evidence, saved as the batch (k = 1) for --card and --decide
+  review.py --spec S --tally T --write            write the table back: the table's rows with counts refreshed from
+                                                  the tally and the answers applied, plus the answered new keys;
+                                                  refuses (writes nothing) when a row would be lost, a key doubled or a
+                                                  new key isn't in the tally. Written whole, then moved into place
+  review.py --spec S --tally T --report           the written table against HEAD (added, changed, counts refreshed);
+                                                  exit 1 when a row at HEAD is gone
+  review.py --spec S --tally T < query.sql        any other query: print the result (several statements, each ending
+                                                  in ';' at a line end: each result printed; --save takes the last)
   review.py ... --save batch < query.sql          also save it as <work>/batch.tsv, numbered k = 1..n
   review.py --spec S --decide "1=<answer>"        record answers for the saved batch's rows ("1=a 2=b 3-5=c")
   review.py ... --decide "1=<a>" --note 1 "text"  ... with a NOTES text
@@ -26,7 +37,6 @@ plus the spec's views (usually dec, the evidence, and cand, what is left to revi
   review.py --spec S --tally T --run-info          the engine run the tally comes from: its log (<release>.log, in
                                                   the tally's folder or the one above), the run name, when the engine
                                                   ran, its code, and whether the reviewed table changed since
-  review.py ... --out FILE < query.sql            write the result as the table (full column names, tab, LF, no quoting)
   review.py ... --card --propose <a> --why "..."  the saved entry (batch.tsv, k = 1) as a card: the key boxed, the
                                                   proposal under it, then the spec's evidence lines
 """
@@ -34,6 +44,7 @@ import argparse
 import csv
 import importlib.util
 import io
+import os
 import re
 import subprocess
 import sys
@@ -43,7 +54,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from kanta import config, log_utils
+from kanta import config, log_utils, privacy
 from kanta.refs import lock as refs_lock
 
 BOX = 68  # inner width of the card's box
@@ -98,7 +109,15 @@ def connect(S, args) -> duckdb.DuckDBPyConnection:
     h = read(S, io.StringIO(head.stdout)) if head.returncode == 0 else m.iloc[:0]
     if not Path(args.tally).is_file():
         sys.exit(f"no tally at {args.tally}")
+    found = privacy.scan_file(args.tally)  # the tally's counts go into a committed table: people-gated or nothing
+    if found:
+        sys.exit("STOP: the tally has counts under the people threshold: nothing reviewed or written; the learner "
+                 "needs a fix\n" + "\n".join(found))
     t = read(S, args.tally)
+    doubled = t[t.duplicated(S.KEY, keep=False)]
+    if len(doubled):  # caught here, not at --write after the whole review
+        sys.exit(f"STOP: {len(doubled)} tally rows share a key: nothing reviewed or written; the learner needs a fix\n"
+                 + doubled[S.KEY].drop_duplicates().head(10).to_string(index=False))
     a = decisions(S, Path(args.work))
     passed = a[answer_col(S)] == PASS
     d, p = a[~passed], a.loc[passed, S.KEY]
@@ -270,6 +289,73 @@ def show_run_info(S, args):
         print(f"table:    {rel} in the run {run_sha[:12]}; working tree: {same(tree_sha)}; HEAD: {same(head_sha)}")
 
 
+def keys(S, df: pd.DataFrame) -> set[tuple]:
+    return set(df[S.KEY].itertuples(index=False, name=None))
+
+
+def titled(con, queries: list[tuple[str, str]]):
+    """Each (title, query): the title, then the result."""
+    for title, sql in queries:
+        print(f"== {title}")
+        show(con.sql(sql).df())
+        print()
+
+
+def save_batch(S, df: pd.DataFrame, work: Path, name: str = "batch"):
+    df = df.copy()
+    df.insert(0, "k", [str(i) for i in range(1, len(df) + 1)])
+    write(S, df, work / f"{name}.tsv", list(df.columns), False)
+    return df
+
+
+def next_entry(S, args, con):
+    """The next entry of a pass (the spec's NEXT query), saved as the batch, shown with its evidence."""
+    name = args.next or next(iter(S.NEXT))
+    if name not in S.NEXT:
+        sys.exit(f"--next takes one of: {', '.join(S.NEXT)}")
+    df = con.sql(S.NEXT[name]).df().fillna(S.NA).astype(str)
+    if df.empty:
+        (Path(args.work) / "batch.tsv").unlink(missing_ok=True)
+        return print(f"nothing left in the {name} pass")
+    row = save_batch(S, df, Path(args.work)).iloc[0]
+    width = max(len(c) for c in row.index)
+    print("\n".join(f"{c:<{width}}  {v}" for c, v in row.items()))
+
+
+def write_table(S, args, con):
+    """The spec's WRITE query as the table: checked (no row of the table lost, no key twice, every new key from the
+    tally), written whole next to the table, then moved over it (the repo syncs at once: never a half-written file)."""
+    df = con.sql(S.WRITE).df().fillna(S.NA).astype(str)
+    missing = [c for c in S.TABLE_COLS if c not in df.columns]
+    if missing:
+        sys.exit(f"the write query lacks the table's columns {missing}: not written")
+    doubled = df[df.duplicated(S.KEY, keep=False)]
+    if len(doubled):
+        sys.exit(f"{len(doubled)} rows share a key: not written\n{doubled[S.KEY].head(10).to_string(index=False)}")
+    old, new = keys(S, con.sql("SELECT * FROM m").df()), keys(S, df)
+    tally = keys(S, con.sql("SELECT * FROM t").df())
+    if old - new:
+        sys.exit(f"{len(old - new)} row(s) of the table would be lost: not written")
+    if (new - old) - tally:
+        sys.exit(f"{len((new - old) - tally)} new key(s) not in the tally: not written")
+    out = Path(args.table)
+    part = out.with_name(f".{out.name}.writing")
+    write(S, df, part, S.TABLE_COLS, True)
+    os.replace(part, out)
+    print(f"wrote {out}: {len(old)} rows kept, {len(new - old)} added, {len(df)} in all")
+
+
+def report(S, con):
+    """The spec's REPORT queries (m, now the written table, against h, the table at HEAD); exit 1 if a row is gone."""
+    if not table_changed(S):
+        print("the table is the same as HEAD: nothing was written (run --write first)")
+    titled(con, S.REPORT)
+    lost = keys(S, con.sql("SELECT * FROM h").df()) - keys(S, con.sql("SELECT * FROM m").df())
+    print(f"lost: {len(lost)} row(s) at HEAD not in the table")
+    if lost:
+        sys.exit("STOP: rows were lost; the table must keep every row it had")
+
+
 def show(df: pd.DataFrame):
     with pd.option_context("display.max_rows", 500, "display.max_colwidth", 90, "display.width", 250):
         print(df.to_string(index=False, justify="left", max_colwidth=120) if len(df) else "(no rows)")
@@ -283,13 +369,16 @@ def main():
     ap.add_argument("--tally", help="the learner's tally (required, except with --decide)")
     ap.add_argument("--work", help="decisions folder (default: the spec's)")
     ap.add_argument("--save", metavar="NAME", help="save the result as <work>/NAME.tsv with a k column")
+    ap.add_argument("--todo", action="store_true", help="what is to review, and the spec's other checks")
+    ap.add_argument("--next", nargs="?", const="", metavar="PASS", help="the next entry of a pass, saved as the batch")
+    ap.add_argument("--write", action="store_true", help="write the table back (answers applied, counts refreshed)")
+    ap.add_argument("--report", action="store_true", help="the written table against HEAD; exit 1 if a row is lost")
     ap.add_argument("--decide", metavar="ANSWERS", help='answers for the saved batch: "1=<a> 2=<b> 3-5=<c>"')
     ap.add_argument("--run-info", action="store_true", help="the engine run the tally comes from (its log next to it)")
     ap.add_argument("--clear-passes", action="store_true", help="forget the passes: the passed entries come up again")
     ap.add_argument("--status", action="store_true", help="where the last review stands (answers, table vs HEAD)")
     ap.add_argument("--commit", metavar="RUN", help="commit the table alone as 'data: <table> from RUN' (body on stdin)")
     ap.add_argument("--note", nargs=2, action="append", metavar=("K", "TEXT"), help="NOTES for batch row K")
-    ap.add_argument("--out", metavar="FILE", help="write the result as the table")
     ap.add_argument("--card", action="store_true", help="print the saved entry as a card (with --propose, --why)")
     ap.add_argument("--propose", default="?", help="the proposed answer, for --card")
     ap.add_argument("--why", help="the proposal's source and reason, for --card")
@@ -315,24 +404,24 @@ def main():
         r = read(S, Path(args.work) / "batch.tsv").iloc[0].to_dict()
         print("\n".join(S.card(r, con, args, box, lines)))
         return
+    if args.todo:
+        return titled(con, S.TODO)
+    if args.next is not None:
+        return next_entry(S, args, con)
+    if args.write:
+        return write_table(S, args, con)
+    if args.report:
+        return report(S, con)
 
     statements = [st for st in re.split(r";[ \t]*(?:\n|$)", sys.stdin.read()) if st.strip()]
     *before, last = statements or ["SELECT 'no query' AS error"]
-    for st in before:  # several statements: each result printed (CREATE etc. print nothing), --save/--out take the last
+    for st in before:  # several statements: each result printed (CREATE etc. print nothing), --save takes the last
         rel = con.sql(st)
         if rel is not None:
             show(rel.df())
     df = con.sql(last).df().fillna(S.NA).astype(str)
-    if args.out:
-        missing = [c for c in S.TABLE_COLS if c not in df.columns]
-        if missing:
-            sys.exit(f"--out needs the table's columns; missing {missing}")
-        write(S, df, Path(args.out), S.TABLE_COLS, True)
-        print(f"wrote {args.out} ({len(df)} rows)")
-        return
     if args.save:
-        df.insert(0, "k", [str(i) for i in range(1, len(df) + 1)])
-        write(S, df, Path(args.work) / f"{args.save}.tsv", list(df.columns), False)
+        df = save_batch(S, df, Path(args.work), args.save)
     show(df)
 
 

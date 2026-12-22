@@ -58,8 +58,8 @@ image only use the package (`python -m kanta.<...>`).
 
 Dependencies point one way, and `tests/test_layers.py` checks it: `scripts/` → `kanta`, never back; `learn`, `report`,
 `products`, `qc_portal` and `refs` never import each other; they and the pipeline share code only through the core
-(`config`, `runs`, `privacy`, `sp`, `log_utils`, `output`, `refs.lock`) and the engine's reference tables. Steps
-pass results to each other as files.
+(`config`, `runs`, `privacy`, `sp`, `log_utils`, `output`, `refs.lock`) and the engine's reference tables; the
+skills' code (`.claude/skills/`) imports only the core. Steps pass results to each other as files.
 
 ### Tests and checks
 
@@ -75,7 +75,7 @@ pass results to each other as files.
 
 Agents read `AGENTS.md` (and a folder's own: `src/kanta/engine/AGENTS.md` for engine changes,
 `src/kanta/learn/AGENTS.md` for learners and learned tables). Claude Code also loads `CLAUDE.md` and the shared
-`.claude/`: skills `/engine-change`, `/learn-update` (a table a learner proposes whole: abnormality), `/refs-update`,
+`.claude/`: skills `/engine-change`, `/refs-update`,
 `/update-posneg` and `/update-ref` (these two review a tally into their table and commit it on its own); a hook that
 runs the quick checks (`test_layers`, `test_structure`, the privacy scan) before a turn ends; goldens, fetched files
 and `published/` protected from direct edits, edits to the engine's tables asked first. Personal setup goes in
@@ -397,13 +397,14 @@ The external files are pinned in [`src/kanta/refs/refs.lock.tsv`](/src/kanta/ref
 date, freeze date and a note. The engine never downloads: a run stops when a file doesn't match the lock, and
 `python -m kanta.refs` is the only way to change one (`/refs-update` walks through it). Every fetch or freeze is a
 data commit of its own: the file (if any) and the lock. One table edited here is in the lock too, so it can be
-frozen: `unit_mapping.txt` (source `internal`), pinned only while frozen.
+frozen: `unit_mapping.txt` (source `internal`), pinned only while frozen. Only the files in the lock can be frozen:
+the other tables in `engine/data/` (learned or edited here) change only through their own data commits.
 
 | Command | What it does |
 |---|---|
 | `python -m kanta.refs verify` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI) |
 | `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it); one deadline for the whole check (`--deadline`, 120 s). Ends with a table (frozen, file against the lock, upstream) and the STOP / ACT / INFO lines |
-| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`) |
+| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`. `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
 | `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
 
 **Freezes.** A freeze date is the first day `fetch` refuses to change a file (a freeze dated today holds at once), so a
@@ -439,7 +440,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 | `unit_mapping.txt` | internal (chain, step 1) | by hand, reviewed on a dry run with `kanta.report.unit_review`; frozen with `freeze thl` / `unit_mapping` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
 | `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |
 | `pos_text_mapping.tsv` | internal | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg` | (OMOP concept, or `*` for any test; free text) → positive or negative (`extracted::IS_POS`) |
-| `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → `/learn-update` | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
+| `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → [rules](/src/kanta/learn/AGENTS.md) | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
 | `omop_qc.tsv` | internal | by hand | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
 
 ## WDL
@@ -450,7 +451,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | Task | What it produces |
 |---|---|
 | `run_engine` | The engine output, the release file, `_errors.parquet`, `_unit_lookup.tsv` and the log (its `META` lines at the top: a hash of the code, each `engine/data` table's sha256, the refs lock; [`kanta.log_utils`](/src/kanta/log_utils.py)) |
-| `learn` | The tables and tallies for the next run: the per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md), `/learn-update`), `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
+| `learn` | The tables and tallies for the next run: the per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)), `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
 | `report` | The reports on the engine output ([`kanta.report`](/src/kanta/report/README.md)), in two lanes side by side. Reruns each new day (it takes the release name) and names its files with it: the summary tables per test name × unit, for the OMOP mappings (`summaries`; the published ones are in [`published/summaries/`](/published/summaries/)); `<release>_release_diff.html`, what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded (`release_diff`); `<release>_unit_mapping_review.tsv`, `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) (`unit_review`) |
 | `products` | The data products unpacked from the engine output ([`kanta.products`](/src/kanta/products/README.md)), named with the release name like `report`: the Nightingale metabolomics panel and risk scores, from free text (`metabolomics`) |
 | `release` | The engine outputs named with the release name (`<prefix>_<YYYY_MM_DD>`); it starts as soon as `run_engine` ends |

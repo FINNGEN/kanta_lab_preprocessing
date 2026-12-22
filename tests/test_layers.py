@@ -4,6 +4,7 @@
   pipeline  engine, intake                                              core; never each other
   tools     learn, report, products, qc_portal, refs                    core and pipeline; never each other
   scripts/  dev tooling, research                                       the package; never each other
+  .claude/skills/  the skills' code (review runner and specs)           only the core
   nothing in the package imports scripts/, and nobody edits sys.path
 
 Code two tools need moves down into the core; results pass between steps as files.
@@ -17,6 +18,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "src" / "kanta"
 SCRIPTS = REPO / "scripts"
+SKILLS = REPO / ".claude" / "skills"
 
 CORE = {"config", "runs", "privacy", "sp", "log_utils", "output", "refs.lock"}
 PIPELINE = {"engine", "intake"}
@@ -105,6 +107,10 @@ def script_files():
     return tracked(SCRIPTS)
 
 
+def skill_files():
+    return tracked(SKILLS)
+
+
 @pytest.mark.parametrize("path", src_files(), ids=lambda p: str(p.relative_to(SRC)))
 def test_package_imports_point_down(path):
     unit = unit_of_file(path)
@@ -120,7 +126,7 @@ def test_package_imports_point_down(path):
     assert not bad, f"{path.relative_to(REPO)}:\n  " + "\n  ".join(bad)
 
 
-@pytest.mark.parametrize("path", src_files() + script_files(), ids=lambda p: str(p.relative_to(REPO)))
+@pytest.mark.parametrize("path", src_files() + script_files() + skill_files(), ids=lambda p: str(p.relative_to(REPO)))
 def test_no_sys_path_edits(path):
     text = path.read_text(encoding="utf-8")
     assert "sys.path" not in text, f"{path.relative_to(REPO)} edits sys.path: import from the kanta package instead"
@@ -139,6 +145,15 @@ def test_scripts_import_only_the_package(path):
             names = ["." if node.level else (node.module or "").split(".")[0]]
         bad += [f"{node.lineno}: {n}" for n in names if n == "." or n in siblings]
     assert not bad, f"{path.relative_to(REPO)} imports other scripts: {bad}"
+
+
+@pytest.mark.parametrize("path", skill_files(), ids=lambda p: str(p.relative_to(REPO)))
+def test_skill_code_imports_only_the_core(path):
+    """The skills' code (the review runner, its specs) runs next to a conversation, on aggregates: it may read the
+    core (config, paths, privacy, the refs lock), never the pipeline or another tool."""
+    bad = [f"{line}: {module}" for line, module in kanta_imports(path)
+           if module.startswith(".") or unit_of_module(module) not in CORE]
+    assert not bad, f"{path.relative_to(REPO)} imports beyond the core: {bad}"
 
 
 def test_layer_table_covers_the_package():

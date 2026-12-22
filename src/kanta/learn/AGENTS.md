@@ -16,6 +16,7 @@ write into `engine/data/` themselves: they propose a table or a tally, and a per
 - A proposed table is committed only after: the privacy scan of the table finds nothing (a finding is fixed in the
   learner, never by masking cells by hand), `pytest tests` passes, the engine on synthetic data changes only what the
   table drives, and the commit holds the table alone (`data: <table> from <run>`).
-- Which skill: a table a learner proposes whole (today `abnormality`) through `/learn-update`; a table decided row by
-  row from a learner's tally through its review skill (`/update-posneg` for `pos_text_mapping.tsv`, `/update-ref` for
+- A table a learner proposes whole (today `abnormality`) comes from the WDL `learn` task, which also scans it
+  (`abnormality_table`): copy it over the committed table, then the commit rules above. A table decided row by row
+  from a learner's tally goes through its review skill (`/update-posneg` for `pos_text_mapping.tsv`, `/update-ref` for
   `ref_text_limits.tsv`). A new learned table follows one of the two, and gets its section in `README.md`.

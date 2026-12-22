@@ -415,6 +415,11 @@ def cmd_fetch(args, lock):
                          f"python -m kanta.refs freeze {freeze_unit(name)} YYYY-MM-DD --next-release, then fetch.")
     if args.hotfix and not frozen:
         raise SystemExit(f"{name} isn't frozen: fetch it without --hotfix")
+    for b, src in SOURCES.items():  # a table rebuilt from this one refuses too, before anything is written
+        if name in src.built_from and is_frozen(_entry(b, lock), today) and not args.hotfix:
+            raise SystemExit(f"{b} (built from {name}) is frozen since {lock[b]['frozen_from']} but {name} isn't: "
+                             f"the {freeze_unit(b)} tables freeze together (python -m kanta.refs verify; "
+                             f"python -m kanta.refs freeze {freeze_unit(b)} DATE). Nothing written.")
     note = f"hotfix {today}: {args.hotfix}" if args.hotfix else ""
     if built and args.from_file:
         raise SystemExit(f"{name} is built from {', '.join(SOURCES[name].built_from)}, not taken from a file")

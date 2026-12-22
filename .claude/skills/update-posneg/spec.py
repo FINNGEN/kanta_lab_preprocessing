@@ -9,7 +9,8 @@ Macros (regex, for similar texts): norm(x) lowercase with only letters/digits/+ 
 (e.g. 'negat' or 'neg,pos'); template(x) norm(x) with every pos/neg word replaced by '#' ("Tulos: NEG" and
 "tulos POS" -> 'tulos#'); start(x) its first 40 letters/digits, lowercase (lab reports that share their opening
 sentence but differ in appended fields); plus(x) its '+' grades (e.g. '++', '1+', '(+)'). Order by CAST(COUNT AS BIGINT).
-An answer is 0, 1 or NA (or pass, handled by review.py).
+An answer is 0, 1 or NA (or pass, handled by review.py). The review's fixed queries: TODO, NEXT (passes "any": the
+'*' entries; "test": the test-specific ones), WRITE, REPORT.
 """
 import re
 from pathlib import Path
@@ -18,7 +19,7 @@ from kanta import config
 
 TABLE_FILE = config.POS_TEXT_MAP_FILE
 TALLY_NAME = "pos_text_tally.tsv"
-WORK = "/mnt/disks/data/claude/update_posneg"
+WORK = config.TMP_ROOT / "review" / "posneg"  # answers and batches, outside the repo
 FULL = {"OMOP": "harmonization_omop::OMOP_ID", "TEXT": "MEASUREMENT_FREE_TEXT", "IS_POS": "extracted::IS_POS"}
 TABLE_COLS = ["OMOP", "TEXT", "IS_POS", "DECIDED", "DESC", "COUNT", "Npeople", "NOTES"]
 KEY = ["OMOP", "TEXT"]
@@ -165,3 +166,88 @@ def card(r: dict, con, args, box, lines) -> list[str]:
         rest.append(("copies to", f"{copies} test row{'s' if copies != 1 else ''}" if copies else "no test rows"))
     rest.append(("", f"[{left} left in this pass, this one included" + (f"; {passed} passed" if passed else "") + "]"))
     return out + lines(rest)
+
+
+_COUNTS = ("'1:'||count(*) FILTER (WHERE IS_POS='1')||' 0:'||count(*) FILTER (WHERE IS_POS='0')||' NA:'||"
+           "count(*) FILTER (WHERE IS_POS='NA')")
+_KIND = "CASE WHEN OMOP='*' THEN 'any test' ELSE 'test' END kind"
+_NEW_AUTO = """FROM t JOIN dec s ON s.OMOP='*' AND s.TEXT=t.TEXT
+WHERE t.OMOP<>'*' AND NOT EXISTS (SELECT 1 FROM m WHERE m.OMOP=t.OMOP AND m.TEXT=t.TEXT)"""
+
+TODO = [
+    ("to review, per pass and status", f"SELECT {_KIND}, status, count(*) n FROM cand GROUP BY ALL ORDER BY ALL"),
+    ("test rows out of sync with their '*' row (the write step sets them to the '*' values; expect none)",
+     """SELECT x.OMOP, x.TEXT, x.IS_POS, x.DECIDED, s.IS_POS star, s.DECIDED star_decided
+FROM m x JOIN m s ON s.TEXT=x.TEXT AND s.OMOP='*'
+WHERE x.OMOP<>'*' AND (x.IS_POS<>s.IS_POS OR x.DECIDED<>s.DECIDED)"""),
+    ("new test keys of decided '*' texts: they take the '*' value when written, without a question",
+     f"SELECT count(*) n, coalesce(sum(CAST(t.COUNT AS BIGINT)), 0) n_rows {_NEW_AUTO}"),
+]
+
+NEXT = {
+    "any": f"""SELECT c.OMOP, c.TEXT, c.COUNT, c.Npeople, c.status,
+  (SELECT string_agg('"'||x.TEXT||'"='||x.IS_POS, ' ') FROM (SELECT * FROM dec WHERE OMOP='*'
+     AND norm(TEXT)=norm(c.TEXT) AND TEXT<>c.TEXT LIMIT 4) x) same_norm,
+  (SELECT string_agg('"'||x.TEXT||'"='||x.IS_POS, ' ') FROM (SELECT * FROM dec WHERE OMOP='*'
+     AND template(TEXT)=template(c.TEXT) AND norm(TEXT)<>norm(c.TEXT)
+     ORDER BY CAST(COUNT AS BIGINT) DESC LIMIT 4) x) same_template,
+  (SELECT {_COUNTS} FROM dec WHERE OMOP='*'
+     AND start(TEXT)=start(c.TEXT) AND template(TEXT)<>template(c.TEXT) HAVING count(*)>0) same_start,
+  words(c.TEXT) words,
+  (SELECT {_COUNTS} FROM dec WHERE OMOP='*' AND words(TEXT)=words(c.TEXT) AND words(c.TEXT)<>'') same_words,
+  (SELECT string_agg(x.OMOP||'='||x.IS_POS, ' ') FROM m x WHERE x.TEXT=c.TEXT AND x.OMOP<>'*') test_rows
+FROM cand c WHERE c.OMOP='*'
+ORDER BY CAST(c.COUNT AS BIGINT) DESC, c.TEXT LIMIT 1""",
+    "test": f"""SELECT c.OMOP, c."DESC", c.TEXT, c.COUNT, c.Npeople, c.status,
+  (SELECT string_agg(x.OMOP||'='||x.IS_POS, ' ') FROM (SELECT * FROM dec WHERE TEXT=c.TEXT AND OMOP NOT IN ('*', c.OMOP)
+     LIMIT 8) x) same_text,
+  plus(c.TEXT) grade,
+  (SELECT {_COUNTS} FROM dec WHERE OMOP=c.OMOP AND TEXT<>c.TEXT
+          AND plus(TEXT)=plus(c.TEXT) AND plus(c.TEXT)<>'') same_grade,
+  (SELECT string_agg('"'||x.TEXT||'"='||x.IS_POS, ' ') FROM (SELECT * FROM dec WHERE OMOP=c.OMOP AND TEXT<>c.TEXT
+     ORDER BY CAST(COUNT AS BIGINT) DESC LIMIT 6) x) same_test
+FROM cand c WHERE c.OMOP<>'*'
+ORDER BY CAST(c.COUNT AS BIGINT) DESC, c.OMOP, c.TEXT LIMIT 1""",
+}
+
+# The table written back: its rows with counts refreshed from the tally (old counts kept for keys not in it: they were
+# >= 5 people when written) and the answers applied (value, DECIDED 1, notes when given); the answered new keys; the
+# new test keys of decided '*' texts; then each '*' row's value and DECIDED copied to the test rows of its text.
+# With no answers and the table's own counts as the tally it rebuilds the table byte for byte (tests/test_review.py).
+WRITE = """WITH base AS (
+  SELECT m.OMOP, m.TEXT, coalesce(d.IS_POS, m.IS_POS) IS_POS,
+         CASE WHEN d.TEXT IS NULL THEN m.DECIDED ELSE '1' END DECIDED, m."DESC",
+         coalesce(t.COUNT, m.COUNT) COUNT, coalesce(t.Npeople, m.Npeople) Npeople,
+         coalesce(nullif(d.NOTES, ''), m.NOTES) NOTES
+  FROM m LEFT JOIN t USING (OMOP, TEXT) LEFT JOIN d USING (OMOP, TEXT)),
+added AS (
+  SELECT d.OMOP, d.TEXT, d.IS_POS, '1' DECIDED, t."DESC", t.COUNT, t.Npeople, coalesce(nullif(d.NOTES, ''), 'NA') NOTES
+  FROM d JOIN t USING (OMOP, TEXT)
+  WHERE NOT EXISTS (SELECT 1 FROM m WHERE m.OMOP=d.OMOP AND m.TEXT=d.TEXT)),
+star AS (SELECT TEXT, IS_POS, DECIDED FROM base WHERE OMOP='*'
+         UNION ALL SELECT TEXT, IS_POS, DECIDED FROM added WHERE OMOP='*'),
+auto AS (
+  SELECT t.OMOP, t.TEXT, NULL IS_POS, NULL DECIDED, t."DESC", t.COUNT, t.Npeople, 'NA' NOTES FROM t
+  WHERE t.OMOP<>'*' AND t.TEXT IN (SELECT TEXT FROM star WHERE DECIDED='1')
+    AND NOT EXISTS (SELECT 1 FROM m WHERE m.OMOP=t.OMOP AND m.TEXT=t.TEXT)
+    AND NOT EXISTS (SELECT 1 FROM d WHERE d.OMOP=t.OMOP AND d.TEXT=t.TEXT)),
+rows AS (SELECT * FROM base UNION ALL SELECT * FROM added UNION ALL SELECT * FROM auto)
+SELECT r.OMOP, r.TEXT,
+       CASE WHEN r.OMOP<>'*' AND s.TEXT IS NOT NULL THEN s.IS_POS ELSE r.IS_POS END IS_POS,
+       CASE WHEN r.OMOP<>'*' AND s.TEXT IS NOT NULL THEN s.DECIDED ELSE r.DECIDED END DECIDED,
+       r."DESC", r.COUNT, r.Npeople, r.NOTES
+FROM rows r LEFT JOIN star s ON s.TEXT=r.TEXT AND r.OMOP<>'*'
+ORDER BY CAST(r.COUNT AS BIGINT) DESC, r.OMOP, r.TEXT"""
+
+# m (the written table) against h (the table at HEAD); review.py adds the lost-rows check
+REPORT = [
+    ("added, per pass and value", f"""SELECT {_KIND}, IS_POS, count(*) added FROM m
+WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.OMOP=m.OMOP AND h.TEXT=m.TEXT) GROUP BY ALL ORDER BY ALL"""),
+    ("IS_POS or DECIDED changed", """SELECT h.IS_POS was, m.IS_POS now, h.DECIDED was_decided, m.DECIDED now_decided,
+       count(*) n
+FROM m JOIN h USING (OMOP, TEXT) WHERE m.IS_POS<>h.IS_POS OR m.DECIDED<>h.DECIDED GROUP BY ALL ORDER BY ALL"""),
+    ("counts refreshed, notes changed", """SELECT count(*) FILTER (WHERE m.COUNT<>h.COUNT) counts_refreshed,
+       count(*) FILTER (WHERE m.NOTES<>h.NOTES) notes_changed
+FROM m JOIN h USING (OMOP, TEXT)"""),
+    ("rows per DECIDED", f"SELECT {_KIND}, DECIDED, count(*) n FROM m GROUP BY ALL ORDER BY ALL"),
+]

@@ -361,6 +361,17 @@ def test_fetch_of_a_frozen_file_needs_a_hotfix_reason(monkeypatch, tmp_path):
     assert L.read_lock()["injection"]["note"] == ""
 
 
+def test_fetch_refuses_when_a_table_built_from_it_is_frozen(monkeypatch, tmp_path):
+    """A hand-edited lock: org_codes frozen, sote not. fetch sote would rebuild org_codes, so it refuses before it
+    downloads or writes anything: lock unchanged."""
+    L = freeze_lock(monkeypatch, tmp_path, org_codes="2026-01-01")
+    before = config.REFS_LOCK_FILE.read_bytes()
+    monkeypatch.setattr(refs_cli, "_download", lambda *a, **k: pytest.fail("downloaded before refusing"))
+    with pytest.raises(SystemExit, match="org_codes .built from sote. is frozen since 2026-01-01"):
+        refs_cli.main(["fetch", "sote"])
+    assert config.REFS_LOCK_FILE.read_bytes() == before
+
+
 # --- the upstream check: frozen files skipped, three results, one deadline -------------------------------------------
 
 def upstream_lock(today, **dates):
