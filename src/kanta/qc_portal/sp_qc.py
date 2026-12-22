@@ -103,7 +103,7 @@ from kanta.privacy import (
     BELOW, MIN_N, SKETCH, _explode, cross_suppress, has_ids, merge_sketch, pset, pub, publish_tsv, share_cells, share_ok, sig_round, sketch_sql, suppress_group,
 )
 from kanta.qc_portal.common import (
-    BIN, ENGINE_DIR, LOC_CLASSES, OC_CLASSES, ORG_MAP, STAGES, _T_START, add_run_dir_arg, done_marker, end_profile, ensure_rows, group_mode_p, harmonisation_table, load_labels, loc_class, location_data, log, mark_done, outcome_counts, part_mtime, resolve_run_dir, spill_dir, sql_str, start_profile, up_to_date, wq_hist,
+    BIN, ENGINE_DIR, LOC_CLASSES, OC_CLASSES, ORG_MAP, STAGES, _T_START, add_run_dir_arg, done_marker, end_profile, ensure_rows, group_mode_p, load_labels, loc_class, location_data, log, mark_done, outcome_counts, part_mtime, resolve_run_dir, spill_dir, sql_str, start_profile, up_to_date, wq_hist,
 )
 
 
@@ -552,7 +552,7 @@ def period_gate(m, t0, t1):
 
 
 def detect(omop, data, args, labels, raw_cy=None):
-    """Flags, the per SP x year table, the range table, national limits, monthly series and per-SP totals. Every
+    """Flags, the per SP x year table and the range table. Every
     number that reaches an output passes a people gate here (see the People gates section). raw_cy: the raw run's
     SP x year table, for a x ULN / x LLN run: its year is shown only when the rows the scaled run leaves out (no
     limit) are none or >= MIN_N people, so that the two runs' row counts don't give that remainder away."""
@@ -784,7 +784,6 @@ def detect(omop, data, args, labels, raw_cy=None):
     # shown when it covers >= MIN_N people, its typical limit when >= MIN_N people carry it, the share at the typical
     # limit when also the rest is empty or >= MIN_N people
     range_rows, range_dev = [], []
-    nat = {}
     # the limits are the same in every run: only the raw run reports them. Only the published years count, so that a
     # lab's totals over all years add up to its shown years (a hidden year can't be worked out as the difference)
     rng_pub = rng.merge(cy.loc[cy["pub"], ["k_sp", "year"]], on=["k_sp", "year"]) if args.scale == "raw" else rng.iloc[:0]
@@ -818,10 +817,6 @@ def detect(omop, data, args, labels, raw_cy=None):
         spm["typ_ok"] = pub(spm["P_mode"])  # a limit value, not a count: shown whenever >= MIN_N people carry it
         spm["share_ok"] = spm["typ_ok"] & share_ok(spm["mode_n"], spm["P_mode"], spm["rows"] - spm["mode_n"],
                                                    spm["P_rest"])
-        for r in natm[natm["nat_ok"]].itertuples():
-            g = rr[(rr["sx"] == r.sx) & (rr["ag"] == r.ag)]
-            within = g.loc[(g[lim] - r.mode).abs() <= math.log10(1.1), "n"].sum() / g["n"].sum()
-            nat[(lim, r.sx, r.ag)] = (r.mode, r.rows, within)
         for r in spm.itertuples():
             range_rows.append({"limit": "upper" if lim == "lhi" else "lower", "sex": sex_label(r.sx), "age": r.ag,
                                "k_sp": r.k_sp, "rows": int(r.rows), "rows_ok": bool(r.rows_ok),
@@ -891,11 +886,10 @@ def detect(omop, data, args, labels, raw_cy=None):
         flags += outcome_flags(omop, cy, args)
     fdf = flag_frame(flags, labels)
     cy["sp"] = cy["k_sp"].map(labels.sp)
-    cs["sp"] = cs["k_sp"].map(labels.sp)
     ranges = pd.DataFrame(range_rows)
     if len(ranges):
         ranges["sp"] = ranges["k_sp"].map(labels.sp)
-    return fdf, cy, ranges, nat, series, cs
+    return fdf, cy, ranges
 
 
 def outcome_flags(omop, cy, args):
@@ -1383,20 +1377,6 @@ def write_outputs(omop, fdf, cy, ranges, args, timing=None):
     log("Wrote " + ", ".join(written))
 
 
-def markdown(df, cols):
-    lines = ["| " + " | ".join(cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
-    for r in df[cols].itertuples(index=False):
-        lines.append("| " + " | ".join(str(x) for x in r) + " |")
-    return "\n".join(lines)
-
-
-def concept_name(omop, table_file=None):
-    """The concept's name from the harmonisation table; None when not in it."""
-    t = harmonisation_table(table_file)
-    hit = t.loc[(t["concept_id"] == str(omop)) & (t["concept_name"] != "NA"), "concept_name"]
-    return hit.iloc[0] if len(hit) else None
-
-
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -1407,14 +1387,12 @@ def build_parser():
     p.add_argument("--omop", nargs="+", default=THREAD,
                    help="OMOP ids, space- or comma-separated (default: the QC-thread concepts)")
     p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows")
-    p.add_argument("--min-rows", type=int, default=100_000, help="With --all: OMOPs with at least this many rows")
+    p.add_argument("--min-rows", type=int, default=0, help="With --all: OMOPs with at least this many rows (default: every OMOP)")
     p.add_argument("--input", type=Path, default=None,
                    help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(ENGINE_DIR) + (f" (now {latest_engine_output()})" if latest_engine_output() else ""))
     p.add_argument("--org-map", type=Path, default=ORG_MAP,
                    help="The engine's org_codes.tsv.gz: fallback SP names when SERVICE_PROVIDER is a real OID (names come "
                         "from the rows' CODING_SYSTEM_MAP)")
-    p.add_argument("--harmonisation-table", type=Path, default=None,
-                   help="harmonisationTable.tsv for concept names (default: the engine's committed snapshot)")
     add_run_dir_arg(p)
     p.add_argument("--out", type=Path, default=None, help="Report folder (default: <run dir>/sp)")
     p.add_argument("--cache", type=Path, default=None,
@@ -1446,7 +1424,6 @@ def build_parser():
     p.add_argument("--outcome-rate", type=float, default=0.1, help="Outcome: share of rows disagreeing with own range")
     p.add_argument("--min-cell", type=int, default=100, help="Rows an SP x year (or SP range) needs to be judged")
     p.add_argument("--min-month", type=int, default=30, help="Rows an SP x month needs in the monthly series")
-    p.add_argument("--print-rows", type=int, default=15, help="Flags printed per OMOP in the terminal")
     p.add_argument("--extract-batch", type=int, default=40,
                    help="OMOPs extracted per pass over the input (more: fewer passes, more open files)")
     p.add_argument("--skip-done", action="store_true",
@@ -1541,7 +1518,7 @@ def main():
                     log(f"OMOP {omop}: no lab-year with at least {MIN_N} people: nothing to publish, skipped")
                     break
             with STAGES(f"detect {sc} (flags)"):
-                fdf, cy, ranges, _, _, _ = detect(omop, data, a, labels,
+                fdf, cy, ranges = detect(omop, data, a, labels,
                                                           res["raw"]["cy"] if sc != "raw" else None)
             if lflags:  # as a likely cause of the value flags around them (every run); the flags themselves: raw
                 fdf = location_causes(fdf, lflags)
@@ -1558,12 +1535,7 @@ def main():
                 continue
             with STAGES("write TSVs"):
                 write_outputs(omop, fdf, cy, ranges, a, timing)
-            counts = fdf["kind"].value_counts()
-            print(f"\nOMOP {omop}{' (' + sc + ')' if len(scales) > 1 else ''}: {len(fdf)} flags" + (
-                " (" + ", ".join(f"{k} {counts[k]}" for k in KINDS if k in counts.index) + ")" if len(fdf) else ""))
-            if len(fdf):
-                print(markdown(fdf.head(args.print_rows), ["kind", "sp", "period", "rows", "effect_x", "detail",
-                                                           "cause"]))
+            log(f"OMOP {omop}{' (' + sc + ')' if len(scales) > 1 else ''}: {len(fdf)} flags")
         with STAGES("write TSVs"):
             write_locations(omop, lt, labels, args)
         if not any(sc in res for sc in scales):

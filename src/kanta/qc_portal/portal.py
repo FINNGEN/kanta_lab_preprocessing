@@ -44,7 +44,7 @@ Privacy (a hard condition, as in sp_qc.py): every published number covers >= 5 p
 
 Usage
 -----
-  python3 portal.py [--min-rows N] [--omop ID ...] [--stage tables|site|all] [--out DIR]
+  python -m kanta.qc_portal site [--min-rows N] [--omop ID ...] [--stage tables|site|all]
 """
 import argparse
 import html
@@ -67,7 +67,7 @@ from kanta.runs import duckdb_connect
 MIN_N = 5  # fixed: every published number covers >= 5 people
 BELOW = P.BELOW
 P.MIN_N = MIN_N
-VERSION = "p26"  # p26: reference limits rounded to significant digits (tiny harmonized ones were 0); p25: composition cells pooled in a fixed order (shared with the LOINC group pages); p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram; p22: heaped bars sized to their position; p23: small end clusters noted, not drawn; p24: names without the kanta package
+VERSION = "p27"  # p27: a limit's share of the year's rows gated with share_ok; p26: reference limits rounded to significant digits (tiny harmonized ones were 0); p25: composition cells pooled in a fixed order (shared with the LOINC group pages); p17: finer value histogram (0.0005-log10 bins, ~60 bars); p18: concept info from harmonisationTable.tsv; p19: histogram bars on heaped values, distant clusters kept; p20: no sliver bars; p21: reference range under the histogram; p22: heaped bars sized to their position; p23: small end clusters noted, not drawn; p24: names without the kanta package
 CELL = ["test", "unit", "h_unit"]
 ABNORMAL = ("H", "L", "HH", "LL", "A", "AA")
 COUNTS = ("rows", "people", "n")
@@ -961,19 +961,25 @@ def lab_limits(omop, args, ids, labels):
     r = pd.read_parquet(p)
     r = r[(r["ag"] == "adult") & r["year"].notna()]
     lab_of = {k: lab for lab, k in zip(ids["label"], ids["k_sp"]) if lab in set(labels)} if ids is not None else {}
+
+    def shared(m):
+        """The modes >= MIN_N people carry; their share only where the rows at the mode and the rest are each nobody
+        or >= MIN_N people (P.share_ok, as sp_qc's ranges), else NaN."""
+        m = m[m["P_mode"] >= MIN_N]
+        ok = P.share_ok(m["mode_n"], m["P_mode"], m["rows"] - m["mode_n"], m["P_rest"])
+        return m.assign(share=m["mode_share"].where(ok))
+
     out = []
     for lim, col in (("upper", "hi_h"), ("lower", "lo_h")):
         d = r[r[col].notna()]
         if d.empty:
             continue
-        nat = C.group_mode_p(d, ["sx"], col)
-        nat = nat[nat["P_mode"] >= MIN_N]
+        nat = shared(C.group_mode_p(d, ["sx"], col))
         out += [{"label": "national", "year": None, "sex": "F" if str(x.sx) == "0" else "M", "limit": lim,
-                 "value": x.mode, "share": x.mode_share} for x in nat.itertuples()]
-        m = C.group_mode_p(d[d["k_sp"].isin(lab_of)], ["k_sp", "year", "sx"], col)
-        m = m[m["P_mode"] >= MIN_N]
+                 "value": x.mode, "share": x.share} for x in nat.itertuples()]
+        m = shared(C.group_mode_p(d[d["k_sp"].isin(lab_of)], ["k_sp", "year", "sx"], col))
         out += [{"label": lab_of[x.k_sp], "year": int(x.year), "sex": "F" if str(x.sx) == "0" else "M", "limit": lim,
-                 "value": x.mode, "share": x.mode_share} for x in m.itertuples()]
+                 "value": x.mode, "share": x.share} for x in m.itertuples()]
     return pd.DataFrame(out, columns=["label", "year", "sex", "limit", "value", "share"]).astype({"year": "Int64"})
 
 
@@ -3912,7 +3918,7 @@ def limit_card(lab, by, natl, yrs, vmin, vmax, link):
             for y, (v, sh) in sorted(series.items()):
                 g.append(f'<circle cx="{X(y):.1f}" cy="{Y(v):.1f}" r="3.6" fill="{col}" stroke="var(--surface)" '
                          f'stroke-width="1.2"><title>{y}, {SEX_NAME[sx]}, {lim}: {fnum(v)}'
-                         f'{"" if sh >= 0.9 else f" ({100 * sh:.0f}% of that year&#39;s rows)"}'
+                         f'{"" if np.isnan(sh) or sh >= 0.9 else f" ({100 * sh:.0f}% of that year&#39;s rows)"}'
                          f'{f"; national {fnum(nat)}" if nat else ""}</title></circle>')
             changes += [f"{SEX_NAME[sx]} {lim} {c}" for c in limit_changes(series)]
     what = E("; ".join(changes)) if changes else '<span class="muted">no change</span>'
@@ -4128,7 +4134,7 @@ def _concept_job(d):
     for k, p in files:
         rep[p.name] = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
         if bad := P.small_counts(rep[p.name], COUNTS):
-            raise SystemExit(f"{p}: counts under {MIN_N}: {'; '.join(bad[:5])}")
+            raise RuntimeError(f"{p}: counts under {MIN_N}: {'; '.join(bad[:5])}")  # not SystemExit: a pool worker would hang
     clabs = read_tsv(d / "labs.tsv") if (d / "labs.tsv").exists() else pd.DataFrame()
     if len(clabs):
         clabs["lab_id"], clabs["label"] = clabs["lab_id"].astype(str), clabs["label"].astype(str)
@@ -4224,7 +4230,10 @@ def stage_site(args, omops):
         for lab_id, entry in res["conc"]:
             lab_conc.setdefault(lab_id, []).append(entry)
     bar.close()
-    sums.sort(key=lambda s: -int(s["rows"]))
+    # the pages come back in any order: sort ties too, so two builds are the same byte for byte
+    sums.sort(key=lambda s: (-int(s["rows"]), int(s["omop"])))
+    for entries in lab_conc.values():
+        entries.sort(key=lambda e: int(e[0]))
     if len(labs):
         (part / "lab").mkdir()
         for n, pub in (("labs", "service_providers"), ("lab_orgs", "sp_organisations"), ("lab_years", "sp_years")):
