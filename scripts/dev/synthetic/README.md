@@ -6,7 +6,8 @@ summaries.
 
 It is the second and third level of an engine change's validation
 ([src/kanta/engine/AGENTS.md](/src/kanta/engine/AGENTS.md)): the small set (`--sizing log`, ~400k rows) for every
-change, the full set (`--sizing scaled`) for big ones, compared before and after with `compare_runs.py`.
+change, the full set (`--sizing scaled`) for big ones, compared before and after with
+`python -m kanta.report.release_diff --expect` (its verdict; `--help` for the fields and modes).
 
 ## Main
 
@@ -45,21 +46,6 @@ Writes into `--out`:
 - `privacy_traps.tsv`: the planted small groups
 - `synthetic.parquet`: the engine input (with `--run-intake`)
 
-**`compare_runs.py`**: compares two engine runs on the same input, per (test, unit) pair: OMOP id gained, lost or
-changed, unit fix, harmonised value, conversion and unit, QC and imputed outcome. Writes `<out>/pairs.tsv` and prints
-a summary.
-
-```
-python3 compare_runs.py <old>.parquet <new>.parquet [--out DIR] [--mode auto|rows|pairs] [--expect FIELDS|none] [--expect-tests TESTS]
-```
-
-`--expect` lists the fields allowed to change (`none`: nothing may change, e.g. a refactor) and `--expect-tests` the
-tests; any other change is reported as unexpected in `summary.json` and the exit code is 1 (`/engine-change` uses it).
-
-`rows` joins the two outputs row by row (small inputs); `pairs` uses group-bys only, so it is safe on a full run;
-`auto` (default) picks by size. On real data, `pairs.tsv` lists test names with row counts: it stays in the data
-environment.
-
 ## Example
 
 ```
@@ -67,5 +53,6 @@ python3 make_synthetic.py --out <set> --run-intake
 python -m kanta.engine --input-file <set>/synthetic.parquet --output-prefix <set>/engine_baseline/synthetic
 # change the engine
 python -m kanta.engine --input-file <set>/synthetic.parquet --output-prefix <set>/engine_new/synthetic
-python3 compare_runs.py <set>/engine_baseline/synthetic.parquet <set>/engine_new/synthetic.parquet
+python -m kanta.report.release_diff --old <set>/engine_baseline/synthetic.parquet --new <set>/engine_new/synthetic.parquet \
+    --out <set>/compare --expect <fields or none>
 ```

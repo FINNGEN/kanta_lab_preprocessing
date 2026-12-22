@@ -14,7 +14,7 @@ follow, is `.claude/skills/engine-change/SKILL.md` (`/engine-change` in Claude C
   3. The full set (`--sizing scaled`, ~3.4M rows, scaled from the real counts) for big changes.
 
   Run the engine on `synthetic.parquet` before and after the change and compare them with
-  `scripts/dev/synthetic/compare_runs.py --expect <fields> [--expect-tests <tests>]`: exit 0 means only the planned
+  `python -m kanta.report.release_diff --expect <fields> [--expect-tests <tests>]`: exit 0 means only the planned
   fields (and tests) changed; `--expect none` for a refactor.
 - Tables in `data/`: learned ones come from `kanta.learn` (a proposal a person reviews and commits), external ones
   only from `python -m kanta.refs fetch`; a hand edit of a curated table is a data commit of its own.

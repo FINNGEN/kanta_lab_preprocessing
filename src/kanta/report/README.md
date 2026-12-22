@@ -17,9 +17,13 @@ embedded; in the WDL's `report` task, against `engine.old_engine_parquet`, with 
    conversion factor, and which of them changed, with the rows they cover.
 4. **Reference limits**: rows by limit source and kind (low and high, low only, ...), the tests whose limit rows
    changed, high limits of 0 under a positive low one.
+5. **Verdict**: per field (unit, OMOP, harmonised unit and value, factor, QC, ...) the rows and tests that changed.
+   With `--expect` / `--expect-tests` (an engine change against its plan, `/engine-change`) every other change is
+   unexpected and the exit code is 1; the WDL runs without them.
 
 ```
 python -m kanta.report.release_diff --old <old>.parquet --new <new>.parquet [--old-errors F] [--new-errors F] [--out DIR] [--prefix NAME] [--test]
+                                 [--expect FIELDS|none] [--expect-tests TESTS] [--mode auto|rows|pairs]
 ```
 
 The errors files default to `<prefix>_errors.parquet` next to each run. Two `_RELEASE` files work too, without the

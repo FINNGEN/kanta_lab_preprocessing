@@ -71,7 +71,7 @@ skills' code (`.claude/skills/`) imports only the core. Steps pass results to ea
 | `.githooks/pre-commit` | on the staged versions: the commit rule below (`check_commits.py --staged`; merge commits skipped), then the privacy scan of files in `published/` and the package's `data/` folders; blocks the commit on a finding | every commit, once turned on per clone: `git config core.hooksPath .githooks` |
 | `.gitattributes` (`*.gz diff=gz`) | `git diff` / `git log -p` show the gzipped tables (`org_codes.tsv.gz`, `sote.txt.gz`) as text | once per clone: `git config diff.gz.textconv zcat` |
 | `scripts/dev/check_commits.py` | goldens and data tables (`src/kanta/**/data/`, the refs lock, `published/`) change only in commits of their own (a new file may come with its code) | CI (`commit_rules`); the pre-commit hook (`--staged`) |
-| `scripts/dev/synthetic/compare_runs.py --expect <fields>` | an engine change against its plan on synthetic data: exit 1 on any other change | every engine change |
+| `python -m kanta.report.release_diff --expect <fields>` | an engine change against its plan on synthetic data: exit 1 on any other change | every engine change |
 
 Agents read `AGENTS.md` and a folder's own (`src/kanta/engine/`, `src/kanta/learn/`, `src/kanta/qc_portal/`);
 Claude Code's skills, hooks and protected files are in `.claude/`. Personal setup goes in `CLAUDE.local.md` and
