@@ -266,9 +266,10 @@ def _verdict(name, e, status, today):
     if is_frozen(e, today):
         return f"INFO  {name}: CHANGED since the lock; frozen since {d}: for the next release"
     if d:
-        return (f"ACT   {name}: CHANGED since the lock; freezes on {d}: take it before then (/refs-update: "
-                f"python -m kanta.refs fetch {name}), or it waits for the next release")
-    return f"ACT   {name}: CHANGED since the lock: take it with /refs-update (python -m kanta.refs fetch {name})"
+        return (f"ACT   {name}: CHANGED since the lock; freezes on {d}: take it before then "
+                f"(python -m kanta.refs fetch {name}; how: src/kanta/refs/AGENTS.md), or it waits for the next release")
+    return (f"ACT   {name}: CHANGED since the lock: take it with python -m kanta.refs fetch {name} "
+            "(how: src/kanta/refs/AGENTS.md)")
 
 
 def _table(rows: list[list[str]]) -> list[str]:

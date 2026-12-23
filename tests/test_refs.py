@@ -453,7 +453,7 @@ def test_upstream_skips_frozen_files_and_names_the_decision(monkeypatch):
     assert table["thl"] == "no CHANGED 10 rows (was 9): NEW 1"
     assert text.index("table  ") < text.index("ACT   harmonisation")  # the decisions come after the table
     assert "ACT   harmonisation: CHANGED since the lock; freezes on 2027-02-01: take it before then" in text
-    assert "ACT   thl: CHANGED since the lock: take it with /refs-update" in text
+    assert "ACT   thl: CHANGED since the lock: take it with python -m kanta.refs fetch thl" in text
     # naming a frozen file, or --include-frozen, compares it: a change is for the next release
     out.clear()
     assert refs_cli.upstream(lock, ["injection"], out=out.append) == {"injection": "changed"}
