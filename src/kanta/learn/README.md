@@ -28,7 +28,7 @@ People gates: a concept seen in fewer than 5 people is left out. A limit is one 
 python -m kanta.learn.abnormality [--parquet_file <run>_RELEASE.parquet] [--thresholds 0.9 0.95 0.99] [--min-count 5] [--workers N] [--test]
 ```
 
-The walk runs in `--workers` processes (default: the CPUs, at most one per 2 GB of RAM), one concept each, with the results in the serial order. Rows tied on a value are ordered by person, so the people counts at a limit are the same from run to run.
+The walk runs in `--workers` processes (default: the CPUs), one concept each; their memory is bounded by `--batch-size` (at most two batches of rows in the workers at once), not by their number, with the results in the serial order. Rows tied on a value are ordered by person, so the people counts at a limit are the same from run to run.
 
 Outputs (in the current dir):
 

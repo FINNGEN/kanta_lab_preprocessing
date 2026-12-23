@@ -310,6 +310,7 @@ if __name__ == "__main__":
                         help="harmonisationTable.tsv for OMOP concept names (default: the engine's harmonisation table)")
     parser.add_argument("--test", action='store_true', help="Run in test mode with limited IDs")
     parser.add_argument("--workers", type=int, default=0,
-                        help="Worker processes for the per-concept walk (default: the CPUs, at most one per 2 GB of "
-                             f"RAM; here {default_threads()})")
+                        help="Worker processes for the per-concept walk (default: the CPUs; here "
+                             f"{default_threads()}). Their memory is bounded by --batch-size, not by their number: "
+                             "at most two batches of rows are in the workers at once")
     main(parser.parse_args())

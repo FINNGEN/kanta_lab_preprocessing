@@ -68,11 +68,15 @@ for that work, and go back to these rules afterwards.
 - In the repo, write only code and the files the user asks for: no outputs, caches (`__pycache__`,
   `.pytest_cache`), data dumps or figures.
 
-## Memory (the data environment has 16 GB and freezes on out-of-memory)
+## Memory (the data environment has 31 GB and freezes on out-of-memory: there is no swap)
 - In duckdb: no per-group `count(distinct …)` or quantiles over the full data. Use plain group-bys (they spill),
   two-stage distinct (group by key + person first), people sketches, and cached slim parquets.
-- Keep a memory limit (about 50% of RAM) and at most one thread per 2 GB of RAM (`kanta.runs.default_threads()`).
-  Run the largest jobs one at a time. The same applies to `clickhouse local`.
+- One duckdb query over the full data keeps a memory limit of about 50% of RAM (`kanta.runs.memory_limit()`), so
+  it spills before the machine runs out; its threads can be all the CPUs. The same applies to `clickhouse local`.
+- Parallel work is bounded by memory, not CPUs. A script that runs work in parallel (processes or threads) knows
+  the peak memory of one unit (a chunk, a batch, a job), from its size limit (the engine's `--chunk-size`,
+  abnormality's `--batch-size`) or from a measurement (a `--test` that records the peak, as the QC portal's), and
+  runs as many at once as fit in the RAM minus a margin.
 
 ## Sibling repos
 These assume the FinnGen repos are checked out side by side:
