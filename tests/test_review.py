@@ -180,6 +180,78 @@ def test_a_moved_concept_is_carried_over_as_one_group(repo, capsys):
     assert review.connect(S, args).sql(sql).fetchall() == [("111", "222", 2, 1)]
 
 
+def test_prune_lists_then_drops_only_what_is_safe(repo, tmp_path, monkeypatch, capsys):
+    """Concept 999 is gone from the harmonisation table (soft); 222's 4+ is only missing from the tally (hard)."""
+    _, root, table, work, git = repo
+    harmonisation = tmp_path / "harmonisationTable.tsv"
+    harmonisation.write_text("concept_id\tconcept_name\n222\tProtein\n")
+    monkeypatch.setattr(config, "HARMONISATION_TABLE_FILE", harmonisation)
+    S = review.load_spec(str(SPECS["posneg"]))
+    S.TABLE_FILE = table
+    rows = [["*", "NEG", "0", "1", "*"], ["222", "+", "1", "1", "Protein"], ["222", "4+", "1", "1", "Protein"],
+            ["999", "+", "1", "1", "Old"], ["999", "++", "NA", "0", "Old"], ["999", "+++", "1", "1", "Old"]]
+    write_tsv(pd.DataFrame([[*r, "9", "8", "NA"] for r in rows], columns=POS_COLS), table)
+    before = table.read_bytes()
+    tally = tmp_path / "tally" / "tally.tsv"
+    tally.parent.mkdir()
+    write_tsv(pd.DataFrame([["*", "NEG", "*", "9", "8"], ["222", "+", "Protein", "9", "8"]],
+                           columns=POS_COLS[:2] + ["DESC", "COUNT", "Npeople"]), tally)
+    log = tally.parent / "run.log"
+
+    def write_log(test, sha):
+        meta = [f"META args {'chunk_size=1 test=' + test}", f"META table engine/data/harmonisationTable.tsv sha256 {sha}"]
+        log.write_text("".join(f"2026-12-23 10:00:00 - INFO     - {x}\n" for x in meta))
+
+    def prune(kind, drop=None):
+        args = argparse.Namespace(table=str(table), tally=str(tally), work=str(work), prune=kind, drop=drop)
+        review.prune(S, args, review.connect(S, args))
+        return capsys.readouterr().out
+
+    sha = review.refs_lock.sha256(harmonisation)
+    write_log("True", "other")
+    (work / "decisions.tsv").write_text("OMOP\tTEXT\tIS_POS\tNOTES\n*\tNEG\tpass\t\n")
+    out = prune("soft")  # listing always works, and says what blocks the drop
+    assert "soft prune: 3 of 6 rows: 1 undecided, 1 decided and also on a row that stays, 1 decided only here" in out
+    for reason in ("answers or passes", "differs from HEAD", "full one", "another harmonisation table"):
+        assert reason in out
+    with pytest.raises(SystemExit, match="not dropped"):
+        prune("soft", [])
+    assert table.read_bytes() == before
+
+    git("commit", "-qam", "table")
+    (work / "decisions.tsv").unlink()
+    write_log("False", sha)
+    with pytest.raises(SystemExit, match="not the number of a row decided only here"):
+        prune("soft", ["2"])
+    assert table.read_bytes() == before
+    assert "dropped 2, 4 rows left" in prune("soft", [])
+    left = read_tsv(table)[POS_COLS[:2]].values.tolist()
+    assert left == [["*", "NEG"], ["222", "+"], ["222", "4+"], ["999", "+++"]]  # 999's +++: decided nowhere else
+
+    git("commit", "-qam", "soft prune")
+    assert "hard prune: 2 of 4 rows" in prune("hard")
+    assert "dropped 1, 3 rows left" in prune("hard", ["1"])
+
+
+def test_prune_waits_for_the_moved_concepts(repo, tmp_path, monkeypatch, capsys):
+    _, root, table, work, git = repo
+    harmonisation = tmp_path / "harmonisationTable.tsv"
+    harmonisation.write_text("concept_id\n222\n")
+    monkeypatch.setattr(config, "HARMONISATION_TABLE_FILE", harmonisation)
+    S = review.load_spec(str(SPECS["posneg"]))
+    S.TABLE_FILE = table
+    write_tsv(pd.DataFrame([["111", x, "1", "1", "Old", "90", "8", "NA"] for x in ("+", "++", "+++")],
+                           columns=POS_COLS), table)
+    git("commit", "-qam", "table")
+    tally = tmp_path / "tally.tsv"
+    write_tsv(pd.DataFrame([["222", x, "New", "90", "8"] for x in ("+", "++", "+++")],
+                           columns=POS_COLS[:2] + ["DESC", "COUNT", "Npeople"]), tally)
+    args = argparse.Namespace(table=str(table), tally=str(tally), work=str(work), prune="soft", drop=[])
+    with pytest.raises(SystemExit, match="1 moved concept"):
+        review.prune(S, args, review.connect(S, args))
+    assert len(read_tsv(table)) == 3
+
+
 # --- ref ---------------------------------------------------------------------------------------------------------------
 
 def test_ref_override_answer_takes_the_tally_parse(tmp_path):

@@ -24,6 +24,12 @@ fixed queries: what is to review (TODO), the next entry of a pass with its evide
                                                   new key isn't in the tally. Written whole, then moved into place
   review.py --spec S --tally T --report           the written table against HEAD (added, changed, counts refreshed);
                                                   exit 1 when a row at HEAD is gone
+  review.py --spec S --tally T --prune KIND        the rows a prune (a kind of the spec's PRUNE) would drop, numbered,
+                                                  saved as <work>/prune_KIND.tsv; the table isn't touched
+  review.py ... --prune KIND --drop [K ...]        drop them: decisions found on no other row ("only here") only when
+                                                  their number K is given. Refuses with answers or a changed table
+                                                  waiting, moved concepts left, or a tally not from a full run on
+                                                  today's harmonisation table
   review.py --spec S --tally T < query.sql        any other query: print the result (several statements, each ending
                                                   in ';' at a line end: each result printed; --save takes the last)
   review.py ... --save batch < query.sql          also save it as <work>/batch.tsv, numbered k = 1..n
@@ -342,9 +348,17 @@ def next_entry(S, args, con):
         print(f"(the first of {len(df)} entries in this group, k = 1-{len(df)})")
 
 
+def replace_table(S, args, df: pd.DataFrame):
+    """Written whole next to the table, then moved over it (the repo syncs at once: never a half-written file)."""
+    out = Path(args.table)
+    part = out.with_name(f".{out.name}.writing")
+    write(S, df, part, S.TABLE_COLS, True)
+    os.replace(part, out)
+
+
 def write_table(S, args, con):
     """The spec's WRITE query as the table: checked (no row of the table lost, no key twice, every new key from the
-    tally), written whole next to the table, then moved over it (the repo syncs at once: never a half-written file)."""
+    tally)."""
     df = con.sql(S.WRITE).df().fillna(S.NA).astype(str)
     missing = [c for c in S.TABLE_COLS if c not in df.columns]
     if missing:
@@ -358,11 +372,8 @@ def write_table(S, args, con):
         sys.exit(f"{len(old - new)} row(s) of the table would be lost: not written")
     if (new - old) - tally:
         sys.exit(f"{len((new - old) - tally)} new key(s) not in the tally: not written")
-    out = Path(args.table)
-    part = out.with_name(f".{out.name}.writing")
-    write(S, df, part, S.TABLE_COLS, True)
-    os.replace(part, out)
-    print(f"wrote {out}: {len(old)} rows kept, {len(new - old)} added, {len(df)} in all")
+    replace_table(S, args, df)
+    print(f"wrote {args.table}: {len(old)} rows kept, {len(new - old)} added, {len(df)} in all")
 
 
 def report(S, con):
@@ -374,6 +385,62 @@ def report(S, con):
     print(f"lost: {len(lost)} row(s) at HEAD not in the table")
     if lost:
         sys.exit("STOP: rows were lost; the table must keep every row it had")
+
+
+def prune_blockers(S, args, con, df: pd.DataFrame) -> list[str]:
+    """Why the rows can't be dropped now; empty when they can."""
+    out = []
+    if len(decisions(S, Path(args.work))):
+        out.append("answers or passes are waiting: write and commit the review first")
+    if table_changed(S):
+        out.append("the table differs from HEAD: commit it first (a prune is a commit of its own)")
+    moves = con.sql("SELECT count(DISTINCT OMOP) FROM moved").fetchone()[0]
+    if moves:
+        out.append(f"{moves} moved concept(s) not reviewed: their old rows are what shows the move (--next move)")
+    seen = keys(S, df) & keys(S, con.sql("SELECT * FROM t").df())
+    if seen:
+        out.append(f"{len(seen)} of the rows are in the tally: its run and the harmonisation table don't match")
+    log = find_log(Path(args.tally))
+    meta = log_utils.parse_header(log.read_text(encoding="utf-8", errors="replace")) if log else []
+    if "test=False" not in dict(meta).get("args", "").split():
+        out.append("the tally's run isn't known to be a full one (no engine log next to it, or a --test run)")
+    table = config.HARMONISATION_TABLE_FILE
+    ran_with = [v.split(" sha256 ")[1] for k, v in meta if k == "table" and v.split(" sha256 ")[0].endswith(table.name)]
+    if ran_with != [refs_lock.sha256(table)]:
+        out.append("the tally's run used another harmonisation table than today's")
+    return out
+
+
+def prune(S, args, con):
+    """List the rows of a prune, or drop them (args.drop: the numbers of the "only here" rows to drop as well)."""
+    queries = getattr(S, "PRUNE", {})
+    if args.prune not in queries:
+        sys.exit(f"--prune takes one of: {', '.join(queries) or 'nothing (this table has no prune)'}")
+    df = con.sql(queries[args.prune]).df().fillna(S.NA).astype(str)
+    df = save_batch(S, df, Path(args.work), f"prune_{args.prune}")
+    counts = df["kind"].value_counts()
+    total = con.sql("SELECT count(*) FROM m").fetchone()[0]
+    print(f"{args.prune} prune: {len(df)} of {total} rows: {counts.get('undecided', 0)} undecided, "
+          f"{counts.get('copied', 0)} decided and also on a row that stays, {counts.get('only here', 0)} decided only here")
+    blockers = prune_blockers(S, args, con, df)
+    if args.drop is None:
+        only = df[df["kind"] == "only here"]
+        if len(only):
+            print("\ndecided only here (kept unless their k is given to --drop):")
+            show(only.drop(columns=["kind", "DECIDED"]))
+        print(f"\nall of them: {Path(args.work) / f'prune_{args.prune}.tsv'}\nnothing dropped"
+              + "".join(f"\nblocked: {b}" for b in blockers))
+        return
+    if blockers:
+        sys.exit("not dropped:\n" + "\n".join(blockers))
+    unknown = set(args.drop) - set(df.loc[df["kind"] == "only here", "k"])
+    if unknown:
+        sys.exit(f"not the number of a row decided only here: {', '.join(sorted(unknown))}; nothing dropped")
+    drop = keys(S, df[(df["kind"] != "only here") | df["k"].isin(args.drop)])
+    m = con.sql("SELECT * FROM m").df()
+    keep = m[[k not in drop for k in m[S.KEY].itertuples(index=False, name=None)]]
+    replace_table(S, args, keep)
+    print(f"dropped {len(m) - len(keep)}, {len(keep)} rows left")
 
 
 def show(df: pd.DataFrame):
@@ -393,6 +460,8 @@ def main():
     ap.add_argument("--next", nargs="?", const="", metavar="PASS", help="the next entry of a pass, saved as the batch")
     ap.add_argument("--write", action="store_true", help="write the table back (answers applied, counts refreshed)")
     ap.add_argument("--report", action="store_true", help="the written table against HEAD; exit 1 if a row is lost")
+    ap.add_argument("--prune", metavar="KIND", help="list the rows a prune would drop (posneg: soft, hard)")
+    ap.add_argument("--drop", nargs="*", metavar="K", help="with --prune: drop them (K: 'only here' rows to drop too)")
     ap.add_argument("--decide", metavar="ANSWERS", help='answers for the saved batch: "1=<a> 2=<b> 3-5=<c>"')
     ap.add_argument("--run-info", action="store_true", help="the engine run the tally comes from (its log next to it)")
     ap.add_argument("--clear-passes", action="store_true", help="forget the passes: the passed entries come up again")
@@ -429,6 +498,8 @@ def main():
         return titled(con, S.TODO)
     if args.next is not None:
         return next_entry(S, args, con)
+    if args.prune:
+        return prune(S, args, con)
     if args.write:
         return write_table(S, args, con)
     if args.report:

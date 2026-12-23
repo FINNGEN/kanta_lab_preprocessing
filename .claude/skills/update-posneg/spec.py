@@ -16,7 +16,7 @@ start(x) its first 40 letters/digits, lowercase (lab reports that share their op
 sentence but differ in appended fields); plus(x) its '+' grades (e.g. '++', '1+', '(+)'). Order by CAST(COUNT AS BIGINT).
 An answer is 0, 1 or NA (or pass, handled by review.py). The review's fixed queries: TODO, NEXT (passes "move": one
 group per moved concept; "one:<OMOP>": that group's entries one at a time; "any": the '*' entries; "test": the
-test-specific ones), WRITE, REPORT.
+test-specific ones), WRITE, REPORT, PRUNE (the rows a soft or hard prune would drop).
 """
 import re
 import textwrap
@@ -321,6 +321,23 @@ SELECT r.OMOP, r.TEXT,
        r."DESC", r.COUNT, r.Npeople, r.NOTES
 FROM rows r LEFT JOIN star s ON s.TEXT=r.TEXT AND r.OMOP<>'*'
 ORDER BY CAST(r.COUNT AS BIGINT) DESC, r.OMOP, r.TEXT"""
+
+# The rows a prune would drop (review.py --prune), each with a kind: 'only here' = a decision no row that stays has
+# (same text, same value), dropped only when the user says so; 'copied' = one that does; 'undecided' = no decision.
+# soft: test rows of a concept gone from the harmonisation table (the engine can't assign it any more); hard: every row
+# whose key isn't in the tally, which must be the final release run's.
+_CONCEPTS = (f"(SELECT concept_id FROM read_csv('{config.HARMONISATION_TABLE_FILE}', delim='\t', header=true, "
+             "all_varchar=true, quote=''))")
+_PRUNE = """WITH x AS (SELECT m.*, {gone} gone FROM m),
+r AS (SELECT CASE WHEN DECIDED<>'1' THEN 'undecided'
+                  WHEN EXISTS (SELECT 1 FROM x s WHERE NOT s.gone AND s.TEXT=x.TEXT AND s.IS_POS=x.IS_POS
+                               AND s.DECIDED='1') THEN 'copied' ELSE 'only here' END kind, * EXCLUDE (gone)
+      FROM x WHERE gone)
+SELECT * FROM r ORDER BY list_position(['only here', 'copied', 'undecided'], kind), CAST(COUNT AS BIGINT) DESC, OMOP, TEXT"""
+PRUNE = {
+    "soft": _PRUNE.format(gone=f"(OMOP<>'*' AND OMOP NOT IN {_CONCEPTS})"),
+    "hard": _PRUNE.format(gone="NOT EXISTS (SELECT 1 FROM t WHERE t.OMOP=m.OMOP AND t.TEXT=m.TEXT)"),
+}
 
 # m (the written table) against h (the table at HEAD); review.py adds the lost-rows check
 REPORT = [
