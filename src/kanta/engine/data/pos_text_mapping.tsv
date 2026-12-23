@@ -570,7 +570,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 3041096	+++*	1	1	Erythrocytes [Presence] in Urine by Automated	177	139	NA
 *	Pos *	1	1	*	176	160	NA
 *	Vastaus: NEG Lomake	0	1	*	175	120	NA
-3045424	Tutkimuksen tulos: +/-	NA	0	Erythrocytes [Presence] in Urine	175	158	NA
+3045424	Tutkimuksen tulos: +/-	NA	1	Erythrocytes [Presence] in Urine	175	158	NA
 *	Resultat: pos Lomake	1	1	*	174	116	NA
 *	Tehty; NEGATIIVINEN; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	0	1	*	174	127	NA
 *	VÄRJÄYS:: NEGATIIVINEN; VILJELY:: NEGATIIVINEN	0	1	*	173	89	NA
@@ -749,6 +749,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 *	Tehty LÖYDÖS: (Värjäys) Negatiivinen	0	1	*	105	80	NA
 *	posit**	1	1	*	105	82	NA
 3007853	tehty; Staphylococcus aureus +++	1	1	Bacteria identified in Skin by Aerobe culture	105	94	NA
+3014137	tehty; Staphylococcus aureus +++	1	1	Bacteria identified in Wound shallow by Aerobe culture	105	94	NA
 3045683	02+,05+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	105	102	HLA genotype
 *	Tutkimuksen tulos: Negat. indeksi	0	1	*	104	103	NA
 3003344	Tutkimuksen tulos: ++	1	1	Hemoglobin [Presence] in Urine	104	91	NA
@@ -999,6 +1000,7 @@ harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC
 3029937	3+	1	1	Albumin [Presence] in Urine by Test strip	51	46	NA
 3037185	Provresultat: 3+	1	1	Protein [Presence] in Urine	51	32	NA
 3042936	tehty; Staphylococcus aureus +++; EI ANAEROBIKASVUA	1	1	Bacteria identified in Isolate by Culture	51	47	NA
+46234833	tehty; Staphylococcus aureus +++; EI ANAEROBIKASVUA	1	1	Bacteria identified in Abscess by Anaerobe+Aerobe culture	51	47	NA
 *	NEGATIIVINEN.	0	1	*	50	10	NA
 3014051	++*	1	1	Protein [Presence] in Urine by Test strip	50	34	NA
 3041096	Tutkimuksen tulos: ++	1	1	Erythrocytes [Presence] in Urine by Automated	50	48	NA
