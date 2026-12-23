@@ -17,11 +17,11 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3001501	0	<	mmol/l	IMPOSSIBLE_VALUE	NA	Glucose [Moles/volume] in Capillary blood by Glucometer
 3001501	75	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Glucose [Moles/volume] in Capillary blood by Glucometer
 3001604	100	>	e9/l	IMPOSSIBLE_VALUE	NA	Monocytes [#/volume] in Blood
-3002385	0	<	%	IMPOSSIBLE_VALUE	NA	Erythrocyte distribution width [Ratio]
-3002385	100	>	%	IMPOSSIBLE_VALUE	NA	Erythrocyte distribution width [Ratio]
+3002385	0	<	%	IMPOSSIBLE_VALUE	NA	Erythrocyte [DistWidth] in Red Blood Cells
+3002385	100	>	%	IMPOSSIBLE_VALUE	NA	Erythrocyte [DistWidth] in Red Blood Cells
 3003245	5	>	g/l	WRONG_UNIT	Probably wrong source unit	Complement C1 esterase inhibitor [Mass/volume] in Serum or Plasma
-3003338	100	<	g/l	WRONG_UNIT	Probably wrong source unit	MCHC [Mass/volume]
-3003338	1000	>	g/l	WRONG_UNIT	Probably wrong source unit	MCHC [Mass/volume]
+3003338	100	<	g/l	WRONG_UNIT	Probably wrong source unit	MCHC [Entitic Mass/volume] in Red Blood Cells
+3003338	1000	>	g/l	WRONG_UNIT	Probably wrong source unit	MCHC [Entitic Mass/volume] in Red Blood Cells
 3003434	10000	>	g/l	IMPLAUSIBLE_VALUE	NA	Protein [Mass/volume] in Pleural fluid
 3004410	0	<	mmol/mol	IMPOSSIBLE_VALUE	NA	Hemoglobin A1c/Hemoglobin.total in Blood
 3004410	250	>	mmol/mol	WRONG_UNIT	Probably wrong source unit	Hemoglobin A1c/Hemoglobin.total in Blood
@@ -32,7 +32,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3006184	600	>	g/l	IMPLAUSIBLE_VALUE	NA	Hemoglobin [Mass/volume] in Capillary blood
 3006217	0	<	%	IMPOSSIBLE_VALUE	NA	Methemoglobin/Hemoglobin.total in Arterial blood
 3006270	1500	>	nmol/l	IMPLAUSIBLE_VALUE	NA	Folate [Moles/volume] in Blood
-3006571	100	>	%	IMPOSSIBLE_VALUE	NA	Polymorphonuclear cells/100 leukocytes in Synovial fluid
+3006571	100	>	%	IMPOSSIBLE_VALUE	NA	Granulocytes/Leukocytes in Synovial fluid
 3007461	5000	>	e9/l	WRONG UNIT	Probably wrong unit for extracted values	Platelets [#/volume] in Blood
 3007821	100	>	mmol/l	WRONG_UNIT	Probably wrong source unit	Glucose [Moles/volume] in Serum or Plasma --baseline
 3008832	10000	>	nmol/l	WRONG_UNIT	Probably wrong source unit	Norclozapine [Moles/volume] in Serum or Plasma
@@ -40,14 +40,14 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3009343	6	<	ph	IMPOSSIBLE_VALUE	NA	pH of Capillary blood
 3009466	2500	>	umol/l	IMPLAUSIBLE_VALUE	NA	Valproate [Moles/volume] in Serum or Plasma
 3009508	200	>	mmol/l	WRONG_UNIT	Probably wrong source unit	Creatinine [Moles/volume] in Urine
-3009542	0	<=	%	IMPOSSIBLE_VALUE	Impossible values. Some values are exactly 0 which indicates faulty reading or something of the sort	Hematocrit [Volume Fraction] of Blood
-3009542	1	<	%	WRONG_UNIT	Ratios (e.g. 0.40) reported as %	Hematocrit [Volume Fraction] of Blood
-3009542	100	>	%	IMPOSSIBLE_VALUE	Impossible values. They can also stem from misreported unit (ratio,5) at source	Hematocrit [Volume Fraction] of Blood
+3009542	0	<=	%	IMPOSSIBLE_VALUE	Impossible values. Some values are exactly 0 which indicates faulty reading or something of the sort	Hematocrit [Volume Fraction] of Blood by calculation
+3009542	1	<	%	WRONG_UNIT	Ratios (e.g. 0.40) reported as %	Hematocrit [Volume Fraction] of Blood by calculation
+3009542	100	>	%	IMPOSSIBLE_VALUE	Impossible values. They can also stem from misreported unit (ratio,5) at source	Hematocrit [Volume Fraction] of Blood by calculation
 3010130	250	>	au/ml	IMPLAUSIBLE_VALUE	NA	Cytomegalovirus IgG Ab [Units/volume] in Serum or Plasma
 3010517	0	<	%	IMPOSSIBLE_VALUE	NA	Carboxyhemoglobin/Hemoglobin.total in Venous blood
 3010813	2000	>	e9/l	IMPLAUSIBLE_VALUE	NA	Leukocytes [#/volume] in Blood
 3010838	40	>	mmol/24h	IMPLAUSIBLE_VALUE	NA	Calcium [Moles/time] in 24 hour Urine
-3011412	30000	>	e6/l	IMPLAUSIBLE_VALUE	NA	CD3 cells [#/volume] in Blood [e9/l], sample-wise median
+3011412	30000	>	e6/l	IMPLAUSIBLE_VALUE	NA	CD3 cells [#/volume] in Blood
 3011960	50000	>	ng/l	IMPLAUSIBLE_VALUE	NA	Natriuretic peptide B [Mass/volume] in Serum or Plasma
 3012133	1000000	>	u/l	WRONG_UNIT	Probably wrong source unit	Amylase [Enzymatic activity/volume] in Body fluid
 3012388	6	<	ph	IMPOSSIBLE_VALUE	NA	pH of Mixed venous blood
@@ -55,8 +55,8 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3013742	5	>	g/l	WRONG UNIT	Probably wrong unit for extracted values	Prealbumin [Mass/volume] in Serum or Plasma
 3013826	0	<	mmol/l	IMPOSSIBLE_VALUE	NA	Glucose [Moles/volume] in Serum or Plasma
 3013826	75	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Glucose [Moles/volume] in Serum or Plasma
-3014037	500	>	%	IMPLAUSIBLE_VALUE	NA	CD3+CD4+ (T4 helper) cells/100 cells in Blood
-3014043	100	>	%	IMPOSSIBLE_VALUE	NA	Spermatozoa Nonprogressive/100 spermatozoa in Semen
+3014037	500	>	%	IMPLAUSIBLE_VALUE	NA	CD3+CD4+ (T4 helper) cells/cells in Blood
+3014043	100	>	%	IMPOSSIBLE_VALUE	NA	Spermatozoa Nonprogressive/Spermatozoa in Semen
 3014576	30	<	mmol/l	IMPLAUSIBLE_VALUE	NA	Chloride [Moles/volume] in Serum or Plasma
 3015183	200	>	mm/h	IMPLAUSIBLE_VALUE	NA	Erythrocyte sedimentation rate [Velocity] in Red Blood Cells
 3015377	15	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Calcium [Moles/volume] in Serum or Plasma
@@ -104,8 +104,8 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3023602	15	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Cholesterol in HDL [Moles/volume] in Serum or Plasma
 3024390	10000	>	nmol/l	WRONG_UNIT	Probably wrong source unit	25-hydroxyvitamin D3 [Moles/volume] in Serum or Plasma
 3024561	60	>	g/l	IMPOSSIBLE_VALUE	NA	Albumin [Mass/volume] in Serum or Plasma
-3024731	0	<=	fl	IMPOSSIBLE_VALUE	NA	MCV [Entitic volume]
-3024731	2000	>	fl	IMPOSSIBLE_VALUE	NA	MCV [Entitic volume]
+3024731	0	<=	fl	IMPOSSIBLE_VALUE	NA	MCV [Entitic mean volume] in Red Blood Cells
+3024731	2000	>	fl	IMPOSSIBLE_VALUE	NA	MCV [Entitic mean volume] in Red Blood Cells
 3024889	0	<	%	IMPOSSIBLE_VALUE	NA	Methemoglobin/Hemoglobin.total in Venous blood
 3024889	100	>	%	WRONG_UNIT	Probably wrong source unit	Methemoglobin/Hemoglobin.total in Venous blood
 3025271	0	==	e6/l	BELOW_RESOLUTION	Labs reporting in e9/l with two decimals send counts under about 5 e6/l as 0.00: too low to measure, not a usable value	CD3-CD16+CD56+ (Natural killer) cells [#/volume] in Blood
@@ -119,7 +119,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3029859	400	>	ml/min/173m2	IMPLAUSIBLE_VALUE	NA	Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Cystatin C-based formula/1.73 sq M
 3030366	40	>	mg/l	IMPLAUSIBLE_VALUE	NA	Cystatin C [Mass/volume] in Serum or Plasma
 3031248	30	<	mmol/l	IMPLAUSIBLE_VALUE	NA	Chloride [Moles/volume] in Arterial blood
-3031309	200	>	%	IMPOSSIBLE_VALUE	NA	Prolactin monomeric/Prolactin.total in Serum or Plasma [%], sample-wise median
+3031309	200	>	%	IMPOSSIBLE_VALUE	NA	Prolactin monomeric/Prolactin.total in Serum or Plasma
 3032080	10	>	inr	IMPLAUSIBLE_VALUE	NA	INR in Blood by Coagulation assay
 3033543	0.5	<	kg/l	WRONG_UNIT	Probably wrong source unit	Specific gravity of Urine
 3033543	2	>	kg/l	WRONG_UNIT	Probably wrong source unit	Specific gravity of Urine
@@ -131,7 +131,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3038211	100000	>	e6/l	WRONG_UNIT	Probably wrong source unit	CD3+CD8+ (T8 suppressor) cells [#/volume] in Specimen
 3038988	0	<	mmol/l	IMPOSSIBLE_VALUE	NA	Cholesterol in LDL [Moles/volume] in Serum or Plasma by calculation
 3038988	20	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Cholesterol in LDL [Moles/volume] in Serum or Plasma by calculation
-3039000	0	<	mmol/l	IMPOSSIBLE_VALUE	NA	Anion gap in Blood
+3039000	0	<	mmol/l	IMPOSSIBLE_VALUE	NA	Anion gap in Blood by calculation
 3039429	50000	>	nmol/l	IMPOSSIBLE_VALUE	NA	Cortisol [Moles/volume] in Saliva (oral fluid)
 3040151	0	<	mmol/l	IMPOSSIBLE_VALUE	NA	Glucose [Moles/volume] in Capillary blood
 3040151	75	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Glucose [Moles/volume] in Capillary blood
@@ -147,7 +147,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3051014	100	>	u/field	IMPLAUSIBLE_VALUE	NA	Leukocytes [#/area] in Urine sediment by Automated count
 3051593	10	>	1	IMPLAUSIBLE_VALUE	NA	INR in Capillary blood by Coagulation assay
 36660257	400	>	ml/min/173m2	IMPLAUSIBLE_VALUE	NA	Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine and Cystatin C-based formula (CKD-EPI)/1.73 sq M
-40764999	400	>	ml/min/173m2	IMPLAUSIBLE_VALUE	NA	Glomerular filtration rate/1.73 sq M.predicted [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (CKD-EPI)
+40764999	400	>	ml/min/173m2	IMPLAUSIBLE_VALUE	NA	Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (CKD-EPI)/1.73 sq M
 40769783	1000000	>	ng/l	IMPLAUSIBLE_VALUE	NA	Troponin T.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method
 40771025	10000	>	nmol/l	WRONG_UNIT	Probably wrong source unit	25-Hydroxyvitamin D3+25-Hydroxyvitamin D2 [Moles/volume] in Serum or Plasma
 40771878	1000000	>	u/l	WRONG_UNIT	Probably wrong source unit	Amylase [Enzymatic activity/volume] in Serum or Plasma --fasting
@@ -156,13 +156,13 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 42870529	20	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Cholesterol in LDL [Moles/volume] in Serum or Plasma by Direct assay
 43054903	300	>	pmol/l	IMPLAUSIBLE_VALUE	NA	Holo-transcobalamin II [Moles/volume] in Serum
 46235076	10000	>	umol/l	WRONG_UNIT	Probably wrong source unit	Creatinine [Moles/volume] in Serum, Plasma or Blood
-46236952	400	>	ml/min/173m2	IMPLAUSIBLE_VALUE	NA	Glomerular filtration rate/1.73 sq M.predicted [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (MDRD) [ml/min/173m2], sample-wise median
+46236952	400	>	ml/min/173m2	IMPLAUSIBLE_VALUE	NA	Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (MDRD)/1.73 sq M
 1091321	NA	NA	g/L	NA	NA	Hemoglobin [Mass/volume] in Venous blood by calculation
 1091526	NA	NA	g/L	NA	NA	Gamma globulin [Mass/volume] in Serum or Plasma
 1091762	NA	NA	g/L	NA	NA	Alpha 1 globulin [Mass/volume] in Serum or Plasma
 1092199	NA	NA	10*6/L	NA	NA	Hyaline casts [#/volume] in Urine
 1092292	NA	NA	g/L	NA	NA	Alpha 2 globulin [Mass/volume] in Serum or Plasma
-1175426	NA	NA	%	NA	NA	CD3 cells/100 lymphocytes in Blood
+1175426	NA	NA	%	NA	NA	CD3 cells/Lymphocytes in Blood
 1469712	NA	NA	ng/L	NA	NA	Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Serum, Plasma or Blood by Rapid immunoassay
 1616373	NA	NA	%	NA	NA	Oxygen saturation in Central venous blood
 1616794	NA	NA	mmol/L	NA	NA	Bicarbonate [Moles/volume] in Central venous blood
@@ -180,7 +180,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3001490	NA	NA	10*9/L	NA	NA	Nucleated erythrocytes [#/volume] in Blood
 3001784	NA	NA	%	NA	NA	Prostate Specific Ag Free/Prostate specific Ag.total in Serum or Plasma
 3001788	NA	NA	pmol/l	NA	NA	Aldosterone [Moles/volume] in Serum or Plasma
-3002030	NA	NA	%	NA	NA	Lymphocytes/100 leukocytes in Blood
+3002030	NA	NA	%	NA	NA	Lymphocytes/Leukocytes in Blood
 3002032	NA	NA	mmol/l	NA	NA	Base excess in Venous blood by calculation
 3002079	NA	NA	mmol/24h	NA	NA	Sodium [Moles/time] in 24 hour Urine
 3002173	NA	NA	g/l	NA	NA	Hemoglobin [Mass/volume] in Arterial blood
@@ -189,7 +189,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3003031	NA	NA	%	NA	NA	Transferrin.carbohydrate deficient.disialo/Transferrin.total in Serum or Plasma
 3003129	NA	NA	mmol/l	NA	NA	Base excess in Capillary blood by calculation
 3003181	NA	NA	mmol/l	NA	NA	Sodium [Moles/volume] in Urine
-3003329	NA	NA	%	NA	NA	Lymphocytes/100 leukocytes in Synovial fluid
+3003329	NA	NA	%	NA	NA	Lymphocytes/Leukocytes in Synovial fluid
 3003396	NA	NA	mmol/l	NA	NA	Base excess in Arterial blood by calculation
 3003458	NA	NA	mmol/l	NA	NA	Phosphate [Moles/volume] in Serum or Plasma
 3003785	NA	NA	ug/l	NA	NA	Carcinoembryonic Ag [Mass/volume] in Serum or Plasma
@@ -199,7 +199,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3004327	NA	NA	10*9/L	NA	NA	Lymphocytes [#/volume] in Blood by Automated count
 3004490	NA	NA	mmol/l	NA	NA	Bicarbonate [Moles/volume] standard in Capillary blood
 3004789	NA	NA	g/l	NA	NA	Transferrin [Mass/volume] in Serum or Plasma
-3004809	NA	NA	%	NA	NA	Band form neutrophils/100 leukocytes in Blood
+3004809	NA	NA	%	NA	NA	Band form neutrophils/Leukocytes in Blood
 3004915	NA	NA	u/ml	NA	NA	Chlamydophila pneumoniae IgA Ab [Units/volume] in Serum
 3005013	NA	NA	ug/l	NA	NA	Prostate Specific Ag Free [Mass/volume] in Serum or Plasma
 3005082	NA	NA	nmol/l	NA	NA	Progesterone [Moles/volume] in Serum or Plasma
@@ -207,7 +207,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3005322	NA	NA	u/ml	NA	NA	IgE [Units/volume] in Serum or Plasma
 3005353	NA	NA	%	NA	NA	Prothrombin activity actual/normal in Platelet poor plasma by Coagulation assay
 3005491	NA	NA	mmol/L	NA	NA	Lactate [Moles/volume] in Plasma venous
-3005532	NA	NA	%	NA	NA	Lymphocytes/100 leukocytes in Pleural fluid
+3005532	NA	NA	%	NA	NA	Lymphocytes/Leukocytes in Pleural fluid
 3005715	NA	NA	mg/l	NA	NA	Vancomycin [Mass/volume] in Serum or Plasma
 3005719	NA	NA	g/l	NA	NA	IgG [Mass/volume] in Serum or Plasma
 3005757	NA	NA	%	NA	NA	Coagulation factor V activity actual/normal in Platelet poor plasma by Coagulation assay
@@ -218,7 +218,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3006237	NA	NA	10*3.[arb'U]/L	NA	NA	Chlamydophila pneumoniae IgG Ab [Units/volume] in Serum
 3006315	NA	NA	e9/l	NA	NA	Basophils [#/volume] in Blood
 3006442	NA	NA	umol/l	NA	NA	Creatine [Moles/volume] in Serum or Plasma
-3006504	NA	NA	%	NA	NA	Eosinophils/100 leukocytes in Blood
+3006504	NA	NA	%	NA	NA	Eosinophils/Leukocytes in Blood
 3006538	NA	NA	mmol/L	NA	NA	Bicarbonate [Moles/volume] standard in Mixed venous blood
 3006576	NA	NA	mmol/l	NA	NA	Bicarbonate [Moles/volume] in Blood
 3006588	NA	NA	10*3.[arb'U]/L	NA	NA	Cancer Ag 15-3 [Units/volume] in Serum or Plasma
@@ -229,7 +229,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3007164	NA	NA	g/l	NA	NA	IgA [Mass/volume] in Serum or Plasma
 3007220	NA	NA	u/l	NA	NA	Creatine kinase [Enzymatic activity/volume] in Serum or Plasma
 3007368	NA	NA	mg/l	NA	NA	IgG [Mass/volume] in Cerebral spinal fluid
-3007449	NA	NA	%	NA	NA	CD3+CD8+ (T8 suppressor) cells/100 cells in Blood
+3007449	NA	NA	%	NA	NA	CD3+CD8+ (T8 suppressor) cells/cells in Blood
 3007628	NA	NA	mmol/l	NA	NA	Bicarbonate [Moles/volume] standard in Venous blood
 3007778	NA	NA	ratio	NA	NA	Kappa light chains/Lambda light chains [Mass Ratio] in Serum
 3007847	NA	NA	u/ml	NA	NA	Interleukin 2 Receptor Soluble [Units/volume] in Serum or Plasma
@@ -271,7 +271,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3012789	NA	NA	mmol/L	NA	NA	Triglyceride [Moles/volume] in Specimen
 3013005	NA	NA	umol/l	NA	NA	Retinol [Moles/volume] in Serum or Plasma
 3013115	NA	NA	e9/l	NA	NA	Eosinophils [#/volume] in Blood
-3013166	NA	NA	%	NA	NA	Neutrophils/100 leukocytes in Synovial fluid
+3013166	NA	NA	%	NA	NA	Neutrophils/Leukocytes in Synovial fluid
 3013201	NA	NA	mg/l	NA	NA	Beta-2-Microglobulin [Mass/volume] in Serum or Plasma
 3013247	NA	NA	mg/g	NA	NA	Albumin in CSF/Albumin in Serum or Plasma
 3013290	NA	NA	kpa	NA	NA	Carbon dioxide [Partial pressure] in Blood
@@ -279,7 +279,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3013603	NA	NA	ug/l	NA	NA	Prostate specific Ag [Mass/volume] in Serum or Plasma
 3013650	NA	NA	e9/l	NA	NA	Neutrophils [#/volume] in Blood by Automated count
 3013721	NA	NA	u/l	NA	NA	Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma
-3013727	NA	NA	%	NA	NA	Leukocytes other/100 leukocytes in Blood
+3013727	NA	NA	%	NA	NA	Leukocytes other/Leukocytes in Blood
 3013869	NA	NA	%	NA	NA	Basophils/Leukocytes in Blood by Automated count
 3014007	NA	NA	%	NA	NA	Fractional oxyhemoglobin in Arterial blood
 3014111	NA	NA	mmol/l	NA	NA	Lactate [Moles/volume] in Serum or Plasma
@@ -295,7 +295,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3015916	NA	NA	u/ml	NA	NA	Alpha-1-Fetoprotein [Units/volume] in Serum or Plasma
 3015956	NA	NA	%	NA	NA	Eosinophils/Leukocytes in Blood by Manual count
 3016038	NA	NA	mmol/l	NA	NA	Potassium [Moles/volume] in Urine
-3016228	NA	NA	%	NA	NA	CD19 cells/100 cells in Blood
+3016228	NA	NA	%	NA	NA	CD19 cells/cells in Blood
 3016244	NA	NA	mu/l	NA	NA	Insulin [Units/volume] in Serum or Plasma
 3016293	NA	NA	mmol/l	NA	NA	Bicarbonate [Moles/volume] in Serum or Plasma
 3016407	NA	NA	g/l	NA	NA	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
@@ -305,13 +305,13 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3016616	NA	NA	umol/l	NA	NA	Dehydroepiandrosterone sulfate (DHEA-S) [Moles/volume] in Serum or Plasma
 3016701	NA	NA	mmol/l	NA	NA	Glucose [Moles/volume] in Serum or Plasma --2 hours post dose glucose
 3016724	NA	NA	umol/l	NA	NA	Homocysteine [Moles/volume] in Serum or Plasma
-3017181	NA	NA	%	NA	NA	Myelocytes/100 leukocytes in Blood
+3017181	NA	NA	%	NA	NA	Myelocytes/Leukocytes in Blood
 3017315	NA	NA	u/l	NA	NA	Amylase [Enzymatic activity/volume] in Urine
-3017354	NA	NA	%	NA	NA	Segmented neutrophils/100 leukocytes in Blood
+3017354	NA	NA	%	NA	NA	Segmented neutrophils/Leukocytes in Blood
 3017446	NA	NA	nmol/l	NA	NA	Testosterone [Moles/volume] in Serum or Plasma
 3017732	NA	NA	e9/l	NA	NA	Neutrophils [#/volume] in Blood
 3017817	NA	NA	mg	NA	NA	Protein [Mass] in Urine collected for unspecified duration
-3018010	NA	NA	%	NA	NA	Neutrophils/100 leukocytes in Blood
+3018010	NA	NA	%	NA	NA	Neutrophils/Leukocytes in Blood
 3018095	NA	NA	e6/l	NA	NA	Leukocytes [#/volume] in Urine
 3018171	NA	NA	u/l	NA	NA	Choriogonadotropin [Units/volume] in Serum or Plasma
 3018229	NA	NA	%	NA	NA	Myelocytes/Leukocytes in Blood by Manual count
@@ -319,7 +319,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3018387	NA	NA	au/ml	NA	NA	Mycoplasma pneumoniae IgG Ab [Units/volume] in Serum
 3018677	NA	NA	s	NA	NA	aPTT in Platelet poor plasma by Coagulation assay
 3018980	NA	NA	umol/l	NA	NA	carBAMazepine [Moles/volume] in Serum or Plasma
-3019069	NA	NA	%	NA	NA	Monocytes/100 leukocytes in Blood
+3019069	NA	NA	%	NA	NA	Monocytes/Leukocytes in Blood
 3019145	NA	NA	ug/l	NA	NA	Choriogonadotropin.beta subunit free [Mass/volume] in Serum or Plasma
 3019198	NA	NA	e9/l	NA	NA	Lymphocytes [#/volume] in Blood
 3019225	NA	NA	ph	NA	NA	pH of Specimen
@@ -348,7 +348,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3021614	NA	NA	iu/ml	NA	NA	Rheumatoid factor [Units/volume] in Serum or Plasma
 3021901	NA	NA	%	NA	NA	Oxygen saturation in Capillary blood
 3021960	NA	NA	nmol/l	NA	NA	Folate [Moles/volume] in Serum or Plasma
-3022096	NA	NA	%	NA	NA	Basophils/100 leukocytes in Blood
+3022096	NA	NA	%	NA	NA	Basophils/Leukocytes in Blood
 3022250	NA	NA	u/l	NA	NA	Lactate dehydrogenase [Enzymatic activity/volume] in Serum or Plasma by Lactate to pyruvate reaction
 3022407	NA	NA	%	NA	NA	Monocytes/Leukocytes in Blood by Manual count
 3022493	NA	NA	mg/l	NA	NA	Free Hemoglobin [Mass/volume] in Plasma
@@ -396,9 +396,9 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3027456	NA	NA	nmol/l	NA	NA	Digoxin [Moles/volume] in Serum or Plasma
 3027475	NA	NA	e6/l	NA	NA	Erythrocytes [#/volume] in Cerebral spinal fluid
 3027801	NA	NA	kpa	NA	NA	Oxygen [Partial pressure] in Arterial blood
-3027831	NA	NA	%	NA	NA	CD3-CD16+CD56+ (Natural killer) cells/100 cells in Blood
+3027831	NA	NA	%	NA	NA	CD3-CD16+CD56+ (Natural killer) cells/cells in Blood
 3027923	NA	NA	nmol/l	NA	NA	C peptide [Moles/volume] in Serum or Plasma
-3027945	NA	NA	%	NA	NA	Reticulocytes/100 erythrocytes in Blood
+3027945	NA	NA	%	NA	NA	Reticulocytes/Erythrocytes in Blood
 3027946	NA	NA	kpa	NA	NA	Carbon dioxide [Partial pressure] in Arterial blood
 3027953	NA	NA	u/l	NA	NA	Aldolase [Enzymatic activity/volume] in Serum or Plasma
 3028026	NA	NA	g/l	NA	NA	IgM [Mass/volume] in Serum or Plasma
@@ -436,7 +436,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3035637	NA	NA	ng/l	NA	NA	Corticotropin [Mass/volume] in Plasma
 3035715	NA	NA	e9/l	NA	NA	Granulocytes [#/volume] in Blood
 3035880	NA	NA	ph	NA	NA	pH of Pleural fluid
-3035933	NA	NA	%	NA	NA	Granulocytes/100 leukocytes in Blood
+3035933	NA	NA	%	NA	NA	Granulocytes/Leukocytes in Blood
 3035995	NA	NA	u/l	NA	NA	Alkaline phosphatase [Enzymatic activity/volume] in Serum or Plasma
 3035999	NA	NA	mmol/l	NA	NA	Lactate [Moles/volume] in Cerebral spinal fluid
 3036035	NA	NA	%	NA	NA	von Willebrand factor (vWf) Ag actual/normal in Platelet poor plasma by Immunoassay
@@ -466,7 +466,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3045156	NA	NA	kpa	NA	NA	Carbon dioxide [Partial pressure] adjusted to patient's actual temperature in Arterial blood
 3045414	NA	NA	NA	NA	NA	Leukocytes [Presence] in Urine
 3045684	NA	NA	u/l	NA	NA	Alkaline phosphatase.other fractions [Enzymatic activity/volume] in Serum or Plasma
-3045716	NA	NA	mmol/l	NA	NA	Anion gap in Serum or Plasma
+3045716	NA	NA	mmol/l	NA	NA	Anion gap in Serum or Plasma by calculation
 3047169	NA	NA	mg/l	NA	NA	Lambda light chains.free [Mass/volume] in Serum or Plasma
 3047181	NA	NA	mmol/l	NA	NA	Lactate [Moles/volume] in Blood
 3047826	NA	NA	ug/l	NA	NA	Mullerian inhibiting substance [Mass/volume] in Serum or Plasma
@@ -485,8 +485,8 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 21490586	NA	NA	°c	NA	NA	Blood temperature
 21491346	NA	NA	10*6/L	NA	NA	Pathologic casts [#/volume] in Urine by Automated count
 21491979	NA	NA	mu/l	NA	NA	Prolactin monomeric [Units/volume] in Serum or Plasma
-21494814	NA	NA	%	NA	NA	CD8 cells/100 lymphocytes in Specimen
-21494815	NA	NA	%	NA	NA	CD4 cells/100 lymphocytes in Specimen
+21494814	NA	NA	%	NA	NA	CD8 cells/Lymphocytes in Specimen
+21494815	NA	NA	%	NA	NA	CD4 cells/Lymphocytes in Specimen
 36032269	NA	NA	pmol/l	NA	NA	Testosterone Free [Moles/volume] in Serum or Plasma by calculation
 36306105	NA	NA	ng/L	NA	NA	Troponin I.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method
 40757349	NA	NA	ratio	NA	NA	CD3+CD4+ (T4 helper) cells/CD3+CD8+ (T8 suppressor cells) cells [# Ratio] in Blood
