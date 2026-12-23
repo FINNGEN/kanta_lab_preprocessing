@@ -41,6 +41,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3009466	2500	>	umol/l	IMPLAUSIBLE_VALUE	NA	Valproate [Moles/volume] in Serum or Plasma
 3009508	200	>	mmol/l	WRONG_UNIT	Probably wrong source unit	Creatinine [Moles/volume] in Urine
 3009542	0	<=	%	IMPOSSIBLE_VALUE	Impossible values. Some values are exactly 0 which indicates faulty reading or something of the sort	Hematocrit [Volume Fraction] of Blood
+3009542	1	<	%	WRONG_UNIT	Ratios (e.g. 0.40) reported as %	Hematocrit [Volume Fraction] of Blood
 3009542	100	>	%	IMPOSSIBLE_VALUE	Impossible values. They can also stem from misreported unit (ratio,5) at source	Hematocrit [Volume Fraction] of Blood
 3010130	250	>	au/ml	IMPLAUSIBLE_VALUE	NA	Cytomegalovirus IgG Ab [Units/volume] in Serum or Plasma
 3010517	0	<	%	IMPOSSIBLE_VALUE	NA	Carboxyhemoglobin/Hemoglobin.total in Venous blood
@@ -95,8 +96,10 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3023081	0	<	%	IMPOSSIBLE_VALUE	NA	Carboxyhemoglobin/Hemoglobin.total in Blood
 3023103	50	>	mmol/l	IMPLAUSIBLE_VALUE	Probably wrong unit for extracted values	Potassium [Moles/volume] in Serum or Plasma
 3023230	0	<=	%	IMPOSSIBLE_VALUE	Impossible values. Some values are exactly 0 which indicates faulty reading or something of the sort	Hematocrit [Volume Fraction] of Arterial blood by calculation
+3023230	1	<	%	WRONG_UNIT	Ratios (e.g. 0.40) reported as %	Hematocrit [Volume Fraction] of Arterial blood by calculation
 3023230	100	>	%	IMPOSSIBLE_VALUE	Impossible values. They can also stem from misreported unit (ratio,5) at source	Hematocrit [Volume Fraction] of Arterial blood by calculation
 3023314	0	<=	%	IMPOSSIBLE_VALUE	Impossible values. Some values are exactly 0 which indicates faulty reading or something of the sort	Hematocrit [Volume Fraction] of Blood by Automated count
+3023314	1	<	%	WRONG_UNIT	Ratios (e.g. 0.40) reported as %	Hematocrit [Volume Fraction] of Blood by Automated count
 3023314	100	>	%	IMPOSSIBLE_VALUE	Impossible values. They can also stem from misreported unit (ratio,5) at source	Hematocrit [Volume Fraction] of Blood by Automated count
 3023602	15	>	mmol/l	IMPLAUSIBLE_VALUE	NA	Cholesterol in HDL [Moles/volume] in Serum or Plasma
 3024390	10000	>	nmol/l	WRONG_UNIT	Probably wrong source unit	25-hydroxyvitamin D3 [Moles/volume] in Serum or Plasma
@@ -105,7 +108,7 @@ harmonization_omop::OMOP_ID	THRESHOLD	SIDE	UNIT	QC_NOTES	MISC	conceptName
 3024731	2000	>	fl	IMPOSSIBLE_VALUE	NA	MCV [Entitic volume]
 3024889	0	<	%	IMPOSSIBLE_VALUE	NA	Methemoglobin/Hemoglobin.total in Venous blood
 3024889	100	>	%	WRONG_UNIT	Probably wrong source unit	Methemoglobin/Hemoglobin.total in Venous blood
-3025271	10	<	e6/l	WRONG_UNIT	Probably wrong source unit	CD3-CD16+CD56+ (Natural killer) cells [#/volume] in Blood
+3025271	0	==	e6/l	BELOW_RESOLUTION	Labs reporting in e9/l with two decimals send counts under about 5 e6/l as 0.00: too low to measure, not a usable value	CD3-CD16+CD56+ (Natural killer) cells [#/volume] in Blood
 3025684	10	>	iu/ml	IMPLAUSIBLE_VALUE	NA	Heparin unfractionated [Units/volume] in Platelet poor plasma by Chromogenic method
 3026361	0.5	<	e12/l	IMPOSSIBLE_VALUE	Issue with wrong mapping that can be addressed here for the time being	Erythrocytes [#/volume] in Blood
 3026361	10	==	e12/l	EXTRACTION_ISSUE	10E12/l gets extracted as 10. Ambguous free text entry	Erythrocytes [#/volume] in Blood
