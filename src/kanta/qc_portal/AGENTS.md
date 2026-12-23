@@ -35,17 +35,33 @@ the portal; by name in sp_qc): use them, don't write new ones. Shared machinery 
 - The Service Provider naming rule lives in `kanta.sp` (`Labels`). Change it there only;
   sp_qc and the portal import it (through `common.py`).
 - Caches are keyed on inputs and versions: bump `VERSION` / `LABS_VERSION` (portal) or `BASE_VERSION` (sp_qc row
-  cache) when a cached table's content changes. Write caches atomically (`C.copy_atomic`, `C.parquet_ok`).
+  cache) when a cached table's content changes. A concept's whole job is cached on those versions (`job_key` in
+  `__main__.py`): a change to a step's output without a version bump is not rerun. Write caches atomically
+  (`C.copy_atomic`, `C.parquet_ok`).
 - One OMOP's failure is logged and skipped; it never stops the run.
 - One folder per input: every output and cache of a run lives in `qc/<input name>/` (`C.resolve_run_dir`), never
   shared between inputs. New outputs go inside it.
 - Anything over the whole input goes through the per-OMOP row cache and cached slim parquets (hashes, counts), never
-  row-level strings in duckdb hash tables. In `run_qc_all.sh`, the memory limit is split across jobs.
+  row-level strings in duckdb hash tables.
 - LOINC groups: the landing table shows each concept's LOINC group(s), searchable. Only groups with more
   than one OMOP concept get their own page (and a row in a groups tab); a single-concept group is plain text on the
   concept row. The concept -> group map comes from the run's data (`GROUP_CONCEPT_ID`), not the table file. Group
   pages rerun the per-concept queries on the members' cached rows (never sum published tables) and are gated at
   group level, including against the concept pages and overlapping groups.
+
+## Running many concepts (`run`)
+- Cache as much as possible: whatever covers the whole input is built once per input in step 1, never from the set
+  of concepts run so far; all per-concept work lives in the concept job, which runs whole or not at all.
+- The schedule rests on measured estimates of each job's peak memory and time from its rows and threads (and SP ×
+  years for time), with the constants in `__main__.py`. Each job is given its estimated memory, and the scheduler
+  fills `--overbook` × `--memory-limit` with as many jobs as fit, the longest first, while enough memory is really
+  free; failed jobs run again at once with more memory. The overbooking is tuned on R15 (1.3; 1.45 froze the VM):
+  retune it with full runs (`--force`) at several values after a change to the estimates. Gains come
+  from many concepts at once, not from more threads per job (most of a job is single-threaded pandas).
+- The same estimates drive the progress bar (the schedule replayed, corrected by the finished jobs).
+- `--test` is the calibration run and keeps its format: the same concepts, one at a time, seconds per step and peak
+  memory into `logs/<time>/job_times.tsv`. After a change to a step's memory or time, rerun it (with the thread
+  counts the scheduler uses) and refresh the constants.
 
 ## Page conventions
 - Say "Service Provider" in page text, never "lab".

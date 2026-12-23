@@ -136,36 +136,6 @@ class Stages:
 STAGES = Stages()
 
 
-def start_profile(args):
-    """--profile: a cProfile of the whole run (stopped and reported by end_profile)."""
-    if not getattr(args, "profile", False):
-        return None
-    import cProfile
-    pr = cProfile.Profile()
-    pr.enable()
-    return pr
-
-
-def end_profile(pr, args, name):
-    """The stage table; with --profile the 25 functions with the most own time and the 25 with the most cumulative
-    time, and the raw profile in --cache/profile/<name>_<time>.prof (snakeviz / pstats)."""
-    STAGES.report(name)
-    if pr is None:
-        return
-    import io
-    import pstats
-    pr.disable()
-    d = Path(args.cache) / "profile"
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{name}_{time.strftime('%Y%m%d_%H%M%S')}.prof"
-    pr.dump_stats(f)
-    for key in ("tottime", "cumulative"):
-        out = io.StringIO()
-        pstats.Stats(pr, stream=out).strip_dirs().sort_stats(key).print_stats(25)
-        print(f"\nProfile, by {key} (top 25):\n" + "\n".join(out.getvalue().splitlines()[6:]), flush=True)
-    print(f"\nProfile saved: {f}", flush=True)
-
-
 t0 = time.time()
 
 
@@ -185,26 +155,6 @@ def wq_hist(bins, n, q):
 
 # The naming rule lives in kanta.sp, so the reports and the portal name the SPs the same way.
 Labels = sp_names.Labels
-
-
-def up_to_date(path, rows_dir):
-    """--skip-done: the output exists and was written after the OMOP's rows were cached (a new input re-extracts the
-    rows, so its outputs count as not done). Parameters and code changes are not checked: run without the flag then."""
-    p = Path(path)
-    if not p.exists():
-        return False
-    return not Path(rows_dir).exists() or p.stat().st_mtime >= Path(rows_dir).stat().st_mtime
-
-
-def done_marker(cache, script, omop, sfx=""):
-    """An OMOP's "done" stamp, written when a script finished it: --skip-done reads it. In the cache, out of the
-    folders the portal reads."""
-    return Path(cache) / "done" / f"{script}_{omop}{sfx}"
-
-
-def mark_done(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch()
 
 
 def load_labels(args, rows):
@@ -316,6 +266,9 @@ from read_parquet({sql_str(inp)})
 where {where} and ({num('v')} is not null or {num('v_raw')} is not null)"""
 
 
+_SAID = set()  # the row caches already reported as cached by this process
+
+
 def ensure_rows(omops, args, con):
     """The rows of `omops` (None: every OMOP) from --input, cached per OMOP under --cache/rows_<input name>/omop=<id>/.
     The OMOPs not cached yet are extracted together in one pass over the input (a partitioned write, no sort); the
@@ -354,36 +307,90 @@ def ensure_rows(omops, args, con):
     if todo == []:
         if not meta_p.exists():  # a new cache with nothing extracted yet (omop_counts): record its input
             meta_p.write_text(json.dumps(meta, indent=1) + "\n")
-        log(f"Rows: cached ({root})")
+        if str(root) not in _SAID:  # once per process, not at every cache it backs
+            _SAID.add(str(root))
+            log(f"Rows: cached ({root})")
         return root
     types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
     part = root / ".part"
     got = []
-    # one pass per batch of --extract-batch OMOPs: a partitioned write with thousands of partitions at once (--all)
-    # made duckdb lose its own files
-    batches = [None] if todo is None else [todo[i:i + args.extract_batch] for i in range(0, len(todo), args.extract_batch)]
+
+    def split(src):
+        """src (rows with an omop column) -> one folder per OMOP in the cache."""
+        shutil.rmtree(part, ignore_errors=True)
+        con.sql(f"copy ({src}) to {sql_str(part)} (format parquet, partition_by (omop), compression zstd)")
+        for d in sorted(part.glob("omop=*")):
+            shutil.rmtree(root / d.name, ignore_errors=True)
+            os.replace(d, root / d.name)
+            got.append(d.name.split("=", 1)[1])
+        shutil.rmtree(part, ignore_errors=True)
+
+    # one pass over the input. A partitioned write with thousands of partitions at once made duckdb lose its own
+    # files, so more than --extract-batch OMOPs go first into buckets (OMOP mod n) of at most that many OMOPs each,
+    # then each bucket is split into its OMOPs (a pass over that bucket's rows only)
+    q = extract_query(inp, types, todo)
     with cache_lock(root):
-        for bi, batch in enumerate(batches):
-            shutil.rmtree(part, ignore_errors=True)
-            log(f"Rows: pass {bi + 1} of {len(batches)} over {inp.name} for " +
-                ("every OMOP" if batch is None else f"{len(batch)} OMOP(s): {', '.join(batch[:12])}"
-                 + (" ..." if len(batch) > 12 else "")))
-            con.sql(f"copy ({extract_query(inp, types, batch)}) to {sql_str(part)} (format parquet, "
-                    f"partition_by (omop), compression zstd)")
-            for d in sorted(part.glob("omop=*")):
-                o = d.name.split("=", 1)[1]
-                shutil.rmtree(root / d.name, ignore_errors=True)
-                os.replace(d, root / d.name)
-                got.append(o)
-            shutil.rmtree(part, ignore_errors=True)
+        if todo is not None and len(todo) <= args.extract_batch:
+            log(f"Rows: one pass over {inp.name} for {len(todo)} OMOP(s): {', '.join(todo[:12])}"
+                + (" ..." if len(todo) > 12 else ""))
+            split(q)
+        else:
+            nb = 64 if todo is None else -(-len(todo) // args.extract_batch)
+            buckets = root / ".buckets"
+            shutil.rmtree(buckets, ignore_errors=True)
+            log(f"Rows: one pass over {inp.name} for {'every OMOP' if todo is None else f'{len(todo)} OMOP(s)'}, "
+                f"into {nb} buckets ...")
+            con.sql(f"copy (select *, omop % {nb} bkt from ({q})) to {sql_str(buckets)} "
+                    f"(format parquet, partition_by (bkt), compression zstd)")
+            for d in sorted(buckets.glob("bkt=*")):
+                split(f"select * from read_parquet({sql_str(str(d / '*.parquet'))}, hive_partitioning = false)")
+            shutil.rmtree(buckets, ignore_errors=True)
     if todo is None:
         meta["all"] = True
     else:
         meta["empty"] = sorted(set(meta["empty"]) | (set(todo) - set(got)))
     meta_p.write_text(json.dumps(meta, indent=1) + "\n")
-    log(f"Rows: {len(got)} OMOP(s) cached in {root}" + (f"; no rows for {', '.join(sorted(set(todo) - set(got)))}"
-                                                         if todo and set(todo) - set(got) else ""))
+    none = sorted(set(todo or []) - set(got))  # (no rows with a value: e.g. pos / neg tests)
+    log(f"Rows: {len(got)} OMOP(s) cached in {root}" + (f"; {len(none)} with no rows with a value (e.g. "
+                                                         f"{', '.join(none[:5])})" if none else ""))
     return root
+
+
+LOAD_MAX = 5_000_000  # rows_src: a concept with more rows is read from its files each time (memory); `run` sets it
+# from each job's share of the memory (load_max)
+LOAD_BYTES = 300  # memory per loaded row: about 25 columns, 16 bytes per string (inline up to 12), the SP id longer
+_LOADED = {}
+
+
+def load_max(memory_gb):
+    """The most rows a job with memory_gb of duckdb memory loads, in half of it (the queries need the rest; a temp table
+    spills beyond the limit too): 15.7 GB -> 26M rows, 2.2 GB -> 3.7M."""
+    return int(memory_gb * 1e9 / 2 / LOAD_BYTES)
+
+
+def value_rows(part):
+    """A concept's rows with a value (its folder in the row cache; 0 when it has none), from the parquet metadata."""
+    import pyarrow.parquet as pq
+    return sum(pq.ParquetFile(f).metadata.num_rows for f in Path(part).glob("*.parquet")) if Path(part).is_dir() else 0
+
+
+def rows_src(con, part):
+    """A concept's cached rows (its folder in the row cache) as a duckdb source for a query: loaded into a temp table
+    by the first step that reads them and read from there by the others (sp_qc's three scales, the audit, the portal's
+    tables). A concept of more than LOAD_MAX rows is read from its files each time. rows_src(con, None) frees it."""
+    if part is None or _LOADED.get("key") != (id(con), str(part)):
+        if _LOADED.pop("table", None):
+            con.sql("drop table if exists rows_cur")
+        _LOADED.clear()
+    if part is None:
+        return None
+    if "src" not in _LOADED:
+        src = f"read_parquet({sql_str(str(Path(part) / '*.parquet'))})"
+        if value_rows(part) <= LOAD_MAX:
+            con.sql(f"create or replace temp table rows_cur as select * from {src}")
+            src, _LOADED["table"] = "rows_cur", True
+        _LOADED.update(key=(id(con), str(part)), src=src)
+    return _LOADED["src"]
 
 
 class cache_lock:
@@ -520,22 +527,22 @@ def location_data(omop, path, con):
 
 
 def sp_composition(args, con):
-    """The results of every OMOP in the row cache (with --all: every OMOP with >= --min-rows rows, nearly all results),
-    per SP x coding-system organisation x year: rows n and a people sketch p; and the exact people per SP. For the QC
-    portal's lab pages: what the SP names are made of, and how it changed. Read from the cached rows (parsed, hashed,
-    a few columns), not the engine output: one pass to SP x org x year x person, and both tables from that; cached next
-    to the rows, rebuilt when the cached OMOPs change."""
+    """Every result of the input (the rows the row cache would hold: a mapped OMOP and a value), per SP x
+    coding-system organisation x year: rows n and a people sketch p; and the exact people per SP. For the QC portal's
+    lab pages: what the SP names are made of, and how it changed. One pass over the whole input (a few columns,
+    plain group-bys), cached next to the rows once per input (the row cache is dropped when the input changes), so it
+    does not depend on which concepts have been run."""
     root = ensure_rows([], args, con)
     p_oy, p_pp, meta_p = root / "sp_org_year.parquet", root / "sp_people.parquet", root / "sp_composition.json"
-    parts = sorted(root.glob("omop=*"))
-    want = {"omops": len(parts), "mtime": max((part_mtime(p) or 0 for p in parts), default=0)}
-    fresh = parquet_ok(p_oy) and parquet_ok(p_pp) and meta_p.exists() and json.loads(meta_p.read_text()) == want
-    if not fresh and parts:
-        src = f"read_parquet({sql_str(str(root / 'omop=*' / '*.parquet'))})"
+    want = {"over": "every result of the input"}  # (an older one was over the cached OMOPs only: rebuilt)
+    if not (parquet_ok(p_oy) and parquet_ok(p_pp) and meta_p.exists() and json.loads(meta_p.read_text()) == want):
+        inp = Path(args.input).resolve()
+        types = {r[0]: r[1] for r in con.sql(f"describe select * from read_parquet({sql_str(inp)})").fetchall()}
         tmp = root / "sp_person.parquet"
-        log(f"Rows: labs x coding-system organisation x year over the {len(parts)} cached OMOP(s) ...")
+        log(f"Rows: labs x coding-system organisation x year over every result in {inp.name} ...")
         con.sql("set enable_progress_bar = true")
-        copy_atomic(con, f"select sp k_sp, org, year, f, count(*) n from {src} group by all", tmp)
+        copy_atomic(con, f"select sp k_sp, org, year, f, count(*) n from ({extract_query(inp, types, None)}) "
+                         f"group by all", tmp)
         t = f"read_parquet({sql_str(str(tmp))})"
         copy_atomic(con, f"select k_sp, org, year, sum(n)::bigint n, min(f, {SKETCH}) filter (where f is not null) p "
                          f"from {t} group by all", p_oy)
@@ -544,8 +551,6 @@ def sp_composition(args, con):
         tmp.unlink()
         meta_p.write_text(json.dumps(want) + "\n")
         log(f"Rows: labs x organisation x year -> {p_oy}")
-    if not parts:
-        return (pd.DataFrame(columns=["k_sp", "org", "year", "n", "p"]), pd.DataFrame(columns=["k_sp", "people"]))
     return pd.read_parquet(p_oy), pd.read_parquet(p_pp)
 
 

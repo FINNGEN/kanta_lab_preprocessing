@@ -42,9 +42,7 @@ Privacy (a hard condition, as in sp_qc.py): every published number covers >= 5 p
     on people), their TSVs checked again on the way.
   - A last scan over the built site (every TSV, every count in the HTML) refuses the build if a count of 1-4 appears.
 
-Usage
------
-  python -m kanta.qc_portal site [--min-rows N] [--omop ID ...] [--stage tables|site|all]
+Step 3 of `python -m kanta.qc_portal run` (main(argv); `run --site-only` runs it alone).
 """
 import argparse
 import html
@@ -542,7 +540,7 @@ def gate_cells_comp(cells):
 def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
     """The gated tables of one concept, or None when it covers fewer than MIN_N people / --min-rows rows (every row:
     with a value or not). everyone: (rows, people) over every row (sp_qc's omop_people.parquet), or None."""
-    R = f"read_parquet({C.sql_str(str(part / '*.parquet'))})"
+    R = C.rows_src(con, part)
     X = "coalesce(test, 'NA') test, coalesce(unit, 'NA') unit, coalesce(h_unit, 'NA') h_unit"
     q = lambda sql: con.sql(sql).df()  # noqa: E731
     sk = lambda keys, src: q(P.sketch_sql(keys, src))  # noqa: E731
@@ -581,7 +579,7 @@ def omop_tables(omop, part, con, args, files, ids=None, everyone=None):
         r = sel(ref)
         yes, no = r[r["has_ref"]], r[~r["has_ref"]]
         with_ref = share(yes["n"].sum(), npeople(yes["p"]), no["n"].sum(), npeople(no["p"]))
-        m = sel(rmode).sort_values("n", ascending=False)
+        m = sel(rmode).sort_values(["n", "lo", "hi"], ascending=[False, True, True], kind="stable")  # ties: fixed
         typ = fmt_lim(m["lo"].iloc[0], m["hi"].iloc[0]) if len(m) and npeople([m["p"].iloc[0]]) >= MIN_N else ""
         o = sel(oc)
         y, n_ = o[o["ab"]], o[~o["ab"]]
@@ -713,7 +711,7 @@ def region_table(con, root, labels, labs, sps, pop_file):
 
 
 def lab_tables(args, con):
-    """The labs (SPs) over the results of every OMOP in the row cache, into --tables/labs/: labs.tsv (one row per lab of >= MIN_N people: its
+    """The labs (SPs) over every result of the input (C.sp_composition), into --tables/labs/: labs.tsv (one row per lab of >= MIN_N people: its
     label as sp_qc names it, people, % of the listed labs' results, years, the organisation it is named after and that
     organisation's share, % without an organisation), lab_orgs.tsv (its organisations' shares, small ones pooled),
     lab_years.tsv (the shares per period, years pooled to >= MIN_N people; the lab's top 4 organisations, other, none).
@@ -986,6 +984,20 @@ def lab_limits(omop, args, ids, labels):
 _TAB = {}  # the tables stage's shared context for its workers (set before forking)
 
 
+def tables_context(args, con, workers=1, own_con=False):
+    """What every concept's tables need: the labs (built here, or read from their cache) and each OMOP's rows and
+    people over every row, into _TAB for table_job. own_con: table_job uses con (a `run` concept job). Returns the row
+    cache folder."""
+    root = args.cache / f"rows_{Path(args.input).stem}"
+    ids = lab_tables(args, con)
+    pp_p = root / C.OMOP_PEOPLE  # rows and exact people per OMOP over every row (private: never published as such)
+    everyone = ({str(r.omop): (int(r.rows), int(r.people)) for r in pd.read_parquet(pp_p).itertuples()}
+                if pp_p.exists() else {})
+    _TAB.update(args=args, root=root, ids=ids, labs_mtime=(args.tables / "labs" / "meta.json").stat().st_mtime,
+                everyone=everyone, con=con if own_con else None, pid=os.getpid() if own_con else None, workers=workers)
+    return root
+
+
 def _worker_con():
     """This process's own duckdb connection (a forked worker must not use its parent's), with 1 / workers of the
     memory limit and of the threads, its spill files in a folder of its own."""
@@ -1000,9 +1012,15 @@ def _worker_con():
     return _TAB["con"]
 
 
-def _table_job(omop):
-    """One concept's tables (in a worker), cached: (omop, None) when kept, (omop, reason) when left out."""
+def table_job(omop):
+    """One concept's tables (in a worker), cached: (omop, None) when kept, (omop, reason) when left out. The tables
+    do not depend on --min-rows (built and cached as with 0, so one cache serves every run); a concept under it is
+    left out here."""
     args, root, ids, labs_mtime, everyone = (_TAB[k] for k in ("args", "root", "ids", "labs_mtime", "everyone"))
+    rows_all = (everyone.get(omop) or (0,))[0]
+    if args.min_rows and rows_all < args.min_rows:
+        return omop, f"under {args.min_rows} rows"
+    args = argparse.Namespace(**{**vars(args), "min_rows": 0})
     part = root / f"omop={omop}"
     files = report_files(omop, args)
     only = not part.is_dir()  # no rows with a value: the where-the-results-are part only (e.g. a pos / neg test)
@@ -1010,8 +1028,8 @@ def _table_job(omop):
             p.name == f"sp_qc_{omop}_locations.tsv" for _, p in files):
         return omop, f"no cached rows in {root} (run sp_qc.py or audit.py with --omop {omop})"
     tdir = args.tables / f"omop_{omop}"
-    want = {"version": VERSION, "min_rows": args.min_rows, "rows_mtime": None if only else C.part_mtime(part),
-            "everyone": everyone.get(omop),
+    want = {"version": VERSION, "rows_mtime": None if only else C.part_mtime(part),
+            "everyone": list(everyone.get(omop) or []),  # a list, as JSON reads it back (a tuple never matched)
             "input": str(Path(args.input).resolve()), "labs_mtime": labs_mtime,
             "harmonisation_table": (lambda t: [str(t.resolve()), t.stat().st_mtime] if t.exists() else str(t))(
                 Path(args.harmonisation_table or C.HARMONISATION_TABLE)),
@@ -1031,7 +1049,7 @@ def _table_job(omop):
     for p in [*tdir.glob("*.tsv"), *tdir.glob("audit_meta.json")]:
         p.unlink()
     if t is None:
-        why = f"under {args.min_rows} rows or fewer than {MIN_N} people"
+        why = f"fewer than {MIN_N} people"
         meta_p.write_text(json.dumps({"want": want, "dropped": why}, indent=1) + "\n")
         return omop, why
     for name, df in t.items():
@@ -1051,19 +1069,13 @@ def stage_tables(args):
     if not omops:
         return []
     con = duckdb_connect(args.memory_limit, args.threads, C.spill_dir(args.cache, "portal"))
-    root = args.cache / f"rows_{Path(args.input).stem}"
-    ids = lab_tables(args, con)
-    labs_mtime = (args.tables / "labs" / "meta.json").stat().st_mtime
+    root = tables_context(args, con, max(1, min(args.table_workers, len(omops))))
     kept, dropped = [], {}
-    pp_p = root / C.OMOP_PEOPLE  # rows and exact people per OMOP over every row (private: never published as such)
-    everyone = ({str(r.omop): (int(r.rows), int(r.people)) for r in pd.read_parquet(pp_p).itertuples()}
-                if pp_p.exists() else {})
     # the concepts, --table-workers at a time (forked processes, each with its own duckdb connection and 1 / N of the
-    # memory and threads); each reads its own cached rows and writes its own folder
-    _TAB.update(args=args, root=root, ids=ids, labs_mtime=labs_mtime, everyone=everyone, con=None,
-                workers=max(1, min(args.table_workers, len(omops))))
+    # memory and threads); each reads its own cached rows and writes its own folder. Those `run` built in its concept
+    # jobs are cached already
     bar = Progress("Tables: concepts", len(omops))
-    for oi, (omop, why) in enumerate(pool_map(_table_job, omops, args.table_workers, chunksize=1), 1):
+    for oi, (omop, why) in enumerate(pool_map(table_job, omops, args.table_workers, chunksize=1), 1):
         bar.update(oi, f"OMOP {omop}")
         if why is None:
             kept.append(omop)
@@ -3059,7 +3071,7 @@ def ratio_s(r):
 
 
 def lab_link(lab_id, label, paged, up=""):
-    """A lab's name, linked when it has a page (the --top-labs largest)."""
+    """A lab's name, linked to its page."""
     return f'<a href="{up}lab/{E(lab_id)}.html">{E(label)}</a>' if lab_id in paged else E(label)
 
 
@@ -4200,10 +4212,8 @@ def stage_site(args, omops):
     ids_by_label = dict(zip(labs["label"], labs["lab_id"])) if len(labs) else {}
     lab_region = ({lid: r for lid, r in zip(labs["lab_id"], labs["region"]) if isinstance(r, str) and r}
                   if len(labs) and "region" in labs.columns else {})
-    # pages (and charts) for the --top-labs largest labs only; every lab stays in the searchable table
-    n_pages = len(labs) if args.top_labs <= 0 else args.top_labs  # 0: every service provider gets a page
-    paged = frozenset(labs.sort_values("pct_results", ascending=False).head(n_pages)["lab_id"]) if len(labs) \
-        else frozenset()
+    # a page for every service provider in the table (each covers >= MIN_N people; its page reads gated tables only)
+    paged = frozenset(labs["lab_id"]) if len(labs) else frozenset()
     gdir = args.tables / GROUPS
     have_page = {d.name.split("_")[1] for d in tdirs}
     gtab = read_tsv(gdir / "groups.tsv").astype({"group": str}) if (gdir / "groups.tsv").exists() else pd.DataFrame()
@@ -4329,8 +4339,6 @@ def build_parser():
                    help="Population by maakunta (src/kanta/qc_portal/data/fetch_maakunta_population.py), for the coverage")
     p.add_argument("--map", type=Path, default=Path(__file__).resolve().parent / "data" / "maakunta_map.json",
                    help="Simplified maakunta boundaries for the region maps (src/kanta/qc_portal/data/fetch_maakunta_map.py)")
-    p.add_argument("--top-labs", type=int, default=20,
-                   help="Service providers (largest by share of results) that get a page; 0: all. All are in the table")
     p.add_argument("--force", action="store_true", help="Rebuild every concept's tables")
     p.add_argument("--table-workers", type=int, default=None,
                    help="Concepts whose tables are built at once (forked processes; each with 1 / N of --memory-limit "
@@ -4363,8 +4371,8 @@ def auto_table_workers():
     return max(1, min(cpus, (avail - RESERVE_MB) // WORKER_MB))
 
 
-def main():
-    args = build_parser().parse_args()
+def main(argv=None):
+    args = build_parser().parse_args(argv)
     C.resolve_run_dir(args, {"cache": "cache", "sp_dir": "sp", "audit_dir": "audit", "tables": "tables", "out": "site"})
     if args.table_workers is None:
         args.table_workers = auto_table_workers()
@@ -4382,6 +4390,3 @@ def main():
     if args.stage in ("site", "all"):
         stage_site(args, omops)
 
-
-if __name__ == "__main__":
-    main()

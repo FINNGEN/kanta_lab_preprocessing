@@ -48,14 +48,11 @@ Stage, from cleaned-pre-inj::MEASUREMENT_UNIT (source) vs MEASUREMENT_UNIT (post
                                          injection broke a right unit)
   no unit    no unit after injection;  unknown: the input has no pre-injection unit column (a release)
 
-Usage
------
-  python3 audit.py --omop ID[,ID ...] | --all [--min-rows N]  [--input PARQUET] [--out-dir DIR] [--cache DIR]
-  python3 audit.py ID                                          (one OMOP, as before)
+Run by `python -m kanta.qc_portal run` (audit_one, after sp_qc in each concept's job).
 
 Three steps per OMOP, each cached under --cache/audit/omop=<id>/ and redone only when its input changes:
   rows     the OMOP's rows, from sp_qc.py's row cache (--cache/rows_<input name>/omop=<id>/: extracted from --input
-           in batches of --extract-batch OMOPs per pass, shared with sp_qc.py; --input defaults to the most recent run in
+           in one pass, shared with sp_qc.py; --input defaults to the most recent run in
            $KANTA_DATA_ROOT/engine)
   groups   groups.parquet: test x source unit x unit x harmonized unit x sex x age x range x 0.01-log10 value bin x
            factor, with rows and a people sketch (the 5 smallest person hashes); rebuilt when the rows change
@@ -84,7 +81,7 @@ input cached as rows_<input>/outcomes.parquet): each row's location pattern comb
                                           pos/neg rows per pos / neg: shares only
   omop_<id>_ref_audit_test_locations.tsv  per test name: % of its rows with a number, a text, pos / neg, nothing
 A concept with no numeric rows to check (too few people, or no canonical range, e.g. a pos / neg test) gets this part
-only. --all counts every row, so such concepts are included.
+only. `run` counts every row, so such concepts are included.
 
 Privacy (as sp_qc.py; a hard condition): every published number covers >= 5 people (kanta.privacy.MIN_N, fixed), not just rows.
   - A group is shown when its rows cover >= 5 people (merged sketches), else BELOW_THRESHOLD with no statistics. Within
@@ -101,7 +98,6 @@ import argparse
 import json
 import math
 import os
-import traceback
 from pathlib import Path
 
 import numpy as np
@@ -110,7 +106,6 @@ import pandas as pd
 from kanta import privacy as P  # people sketches, gating, publish_tsv
 from kanta.engine import reference_data
 from kanta.qc_portal import common as C  # row cache, run folders, names
-from kanta.runs import duckdb_connect
 from kanta.qc_portal.verdicts import (
     FLAGGED, NO_VALUE, VERDICTS, concept_info, fmt, outcomes_wide, test_locations_wide,
 )
@@ -184,7 +179,7 @@ def build_groups(omop, part, cdir, con, force):
     if path.exists() and meta_p.exists() and not force and json.loads(meta_p.read_text()) == want:
         log(f"OMOP {omop}: groups cached ({path})")
         return key_order(pd.read_parquet(path))
-    src = f"read_parquet({C.sql_str(str(part / '*.parquet'))})"
+    src = C.rows_src(con, part)
     has_src = con.sql(f"select count(src_unit) from {src}").fetchone()[0] > 0
     rows = f"""(select coalesce(test, 'NA') test, {"coalesce(src_unit, 'NA')" if has_src else "'?'"} src_unit,
                        coalesce(unit, 'NA') unit, coalesce(h_unit, 'NA') h_unit,
@@ -755,11 +750,6 @@ def write_tsvs(stem, tables):
 def build_parser():
     p = argparse.ArgumentParser(description=" ".join(__doc__.strip().splitlines()[2:4]),
                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument("omop_id", nargs="?", help="One OMOP_ID to audit (same as --omop ID)")
-    p.add_argument("--omop", nargs="+", default=[], help="OMOP_IDs to audit (space- or comma-separated)")
-    p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows (all rows, "
-                   "with a number or not)")
-    p.add_argument("--min-rows", type=int, default=0, help="With --all: OMOPs with at least this many rows (default: every OMOP)")
     p.add_argument("--input", type=Path, default=None,
                    help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(C.ENGINE_DIR) + (f" (now {C.latest_engine_output()})" if C.latest_engine_output() else ""))
     C.add_run_dir_arg(p)
@@ -768,7 +758,7 @@ def build_parser():
     p.add_argument("--cache", type=Path, default=None,
                    help="sp_qc.py's cache: the rows (rows_<input>/, shared) and this script's groups and tables (audit/) "
                         "(default: <run dir>/cache)")
-    p.add_argument("--extract-batch", type=int, default=40, help="OMOPs extracted per pass over the input")
+    p.add_argument("--extract-batch", type=int, default=40, help="Row extraction: OMOPs per bucket")
     p.add_argument("--force", action="store_true", help="Rebuild the groups and tables (not the shared rows)")
     p.add_argument("--harmonisation-table", type=Path, default=None,
                    help="harmonisationTable.tsv: concept names, quantity, harmonized unit and the candidate units for the "
@@ -787,12 +777,6 @@ def build_parser():
     p.add_argument("--ks-d", type=float, default=0.3,
                    help="A test name's distribution differs from the rest of the concept at this KS D")
     p.add_argument("--ks-min-n", type=int, default=20, help="Harmonized rows a test name (and the rest) needs for the KS test")
-    p.add_argument("--skip-done", action="store_true",
-                   help="Skip the OMOPs already done (their stamp in --cache/done/) since their rows "
-                        "were cached, e.g. after lowering --min-rows; parameters and code changes are not checked")
-    p.add_argument("--profile", action="store_true",
-                   help="Also profile the run (cProfile): the top functions at the end, the raw profile in --cache/profile/ "
-                        "(the time per stage is always reported)")
     p.add_argument("--memory-limit", default=f"{int(C.RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads")
     return p
@@ -843,62 +827,10 @@ def audit_one(omop, rows, args, con, outcomes=(None, None)):
         write_outcome_tsvs(stem, out)
 
 
-def main():
-    args = build_parser().parse_args()
-    C.resolve_run_dir(args, {"out_dir": "audit", "cache": "cache"})
-    prof = C.start_profile(args)
-    omops = ([args.omop_id] if args.omop_id else []) + [x for o in args.omop for x in o.split(",") if x.strip()]
-    omops = list(dict.fromkeys(o.strip() for o in omops))
-    if not omops and not args.all:
-        raise SystemExit("Give OMOP ids (an id, or --omop ID[,ID ...]) or --all")
-    bad = [o for o in omops if not o.isdigit()]
-    if bad:
-        raise SystemExit(f"Not an OMOP id: {', '.join(bad)}")
-    if args.input is None:
-        raise SystemExit(f"No engine output found in {C.ENGINE_DIR}: pass --input <engine_output>.parquet")
-    log(f"input: {Path(args.input).resolve()}")
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-    con = duckdb_connect(args.memory_limit, args.threads, C.spill_dir(args.cache, "audit"))
-    log(f"Input: {args.input}")
-    # the shared row cache (sp_qc.py's): --force here rebuilds this script's groups and tables, not the rows
+def setup(args, con):
+    """Per process, before its OMOPs: the row cache folder and where-the-results-are per OMOP x test (every row) with
+    its cache time (the run command fills these caches first; here they are only read)."""
     rargs = argparse.Namespace(input=args.input, cache=args.cache, force=False, extract_batch=args.extract_batch)
-    with C.STAGES("outcome caches"):
-        oc = C.outcome_counts(rargs, con)  # every row: where the results are
-    if args.all:  # every row counts (a concept of pos / neg results has few numbers but is audited too)
-        c = oc.groupby("omop", as_index=False)["n"].sum()
-        omops = list(dict.fromkeys(omops + [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values(
-            "n", ascending=False)["omop"]]))
-    with C.STAGES("rows (cache check / extraction)"):
-        rows = C.ensure_rows(omops, rargs, con)
-    outcomes = (oc, (C.ensure_rows([], rargs, con) / C.OUTCOMES).stat().st_mtime) if oc is not None else (None, None)
-    log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out_dir}")
-    failed = []
-    for i, omop in enumerate(omops, 1):
-        log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
-        done = C.done_marker(args.cache, "audit", omop)  # the stamp is written last: there, the OMOP is done
-        if args.skip_done and C.up_to_date(done, rows / f"omop={omop}"):
-            log(f"OMOP {omop}: done already, skipped (--skip-done)")
-            log(f"RESULT OMOP {omop} ok")
-            continue
-        try:
-            audit_one(omop, rows, args, con, outcomes)
-            C.mark_done(done)
-            log(f"RESULT OMOP {omop} ok")  # run_qc_all.sh's group jobs: how each OMOP ended
-        except SystemExit as e:  # one OMOP's problem (e.g. no canonical range) does not stop the others
-            if len(omops) == 1:
-                raise
-            log(f"OMOP {omop}: skipped: {e}")
-            log(f"RESULT OMOP {omop} skipped")
-        except Exception:  # an unexpected error: logged with its traceback, the run goes on
-            if len(omops) == 1:
-                raise
-            failed.append(omop)
-            log(f"OMOP {omop}: FAILED, skipped:\n{traceback.format_exc()}")
-            log(f"RESULT OMOP {omop} failed")
-    if failed:
-        log(f"{len(failed)} OMOP(s) failed: {', '.join(failed)} (tracebacks above)")
-    C.end_profile(prof, args, "audit_" + (omops[0] if len(omops) == 1 else f"{len(omops)}omops"))
-
-
-if __name__ == "__main__":
-    main()
+    oc = C.outcome_counts(rargs, con)
+    rows = C.ensure_rows([], rargs, con)
+    return rows, (oc, (rows / C.OUTCOMES).stat().st_mtime)

@@ -148,10 +148,12 @@ task learn {
     String docker
   }
 
+  Int cpus = 32
   command <<<
     set -euxo pipefail
-    # Abnormality limits per OMOP_ID (engine table).
-    python3 -m kanta.learn.abnormality --parquet_file ~{release_parquet}
+    # Abnormality limits per OMOP_ID (engine table): one walk process per CPU; their memory is bounded by the batch
+    # size (at most two 10M-row batches in the workers at once), not by their number.
+    python3 -m kanta.learn.abnormality --parquet_file ~{release_parquet} --workers ~{cpus}
     # Tally for /update-posneg.
     python3 -m kanta.learn.posneg ~{engine_parquet}
     # Tally for /update-ref (row-level cache in ./tmp, not an output).
@@ -167,7 +169,7 @@ task learn {
 
   runtime {
     docker: docker
-    cpu: 32
+    cpu: "~{cpus}"
     memory: "32 GB"
     disks: "local-disk ~{ceil(size(release_parquet, 'GB') * 3 + size(engine_parquet, 'GB') * 2) + 20} HDD"
   }
