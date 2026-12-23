@@ -196,7 +196,7 @@ flowchart TD
   end
   learn -.->|review, copy<br/>incl. reference limits| data
   run_engine -.->|engine output| inj["Unit injection<br/>kanta_lab_injection"]
-  report -.->|summaries, incl. the<br/>reference limits filled| harm["OMOP mapping<br/>kanta_lab_harmonisation_public"]
+  report -.->|summaries, incl. the<br/>reference limits filled| harm["OMOP mapping<br/>kanta_lab_harmonisation"]
   inj -.->|refs fetch injection| refs
   harm -.->|refs fetch harmonisation| refs
   release --> qc["kanta.qc_portal<br/>value QC and portal, outside the WDL"]
@@ -344,7 +344,7 @@ below all start from its tidied parquet.
 2. **Dry run with the new injection** (`/refs-update injection`) and the reference limits of step 1. Its `summaries`
    outputs go to the OMOP mapping (`summaryReference` carries the mean reference limits per test × unit, the ones
    filled from `ref_text_limits.tsv` included)
-   ([FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)).
+   ([FINNGEN/kanta_lab_harmonisation](https://github.com/FINNGEN/kanta_lab_harmonisation)).
    **Step 2 ends by freezing the injection** (`freeze injection <date>`).
 3. **OMOP feedback loop.** With the updated mapping (`/refs-update harmonisation`), rerun and check the results with
    the phenotype team; repeat until the OMOP mapping is set. **Step 3 ends by fetching the final mapping and freezing
@@ -365,7 +365,7 @@ flowchart TD
   run1 -->|reference limits| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   data -->|reference limits<br/>plugged in| run2
   inj -->|refs fetch injection| run2["2. Dry run"]
-  run2 -->|summaries, incl.<br/>reference limits;<br/>freeze injection| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
+  run2 -->|summaries, incl.<br/>reference limits;<br/>freeze injection| omop["OMOP mapping<br/>kanta_lab_harmonisation"]
   omop -->|refs fetch harmonisation| run3["3. Rerun, review with<br/>the phenotype team"]
   run3 -->|update the mapping,<br/>rerun until set| run3
   run3 -->|mapping set:<br/>freeze harmonisation| run4["4. Run on the final<br/>OMOP mapping"]
@@ -400,7 +400,7 @@ the other tables in `engine/data/` (learned or edited here) change only through 
 |---|---|
 | `python -m kanta.refs verify [--brief]` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI). `--brief` leaves out the file listing |
 | `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it). Ends with a table (frozen, upstream) and the ACT / INFO lines. Only upstream: `verify` checks the files against the lock |
-| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`: the branch is the one in the lock's source URL, and `--branch` (or `--url`) moves it. `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
+| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`: the branch is the one in the lock's source URL, and `--branch` (or `--url`) moves it. `harmonisation` is in a private repository: check and fetch it with a GitHub login that can read it (`gh auth login`, or `GITHUB_TOKEN`). `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
 | `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
 
 **Freezes.** A freeze date is the first day `fetch` refuses to change a file (a freeze dated today holds at once), so a
@@ -431,7 +431,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 |---|---|---|---|
 | `thl_lab_id_abbrv_map.txt` | external: THL (chain, step 1) | `kanta.refs fetch thl` (`/refs-update`) | THL's national lab code list: national test code → test name (abbreviation); names the national tests |
 | `injection_results.tsv` | external: [kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection) (chain, step 2) | made upstream from a dry run's output; `kanta.refs fetch injection` (`/refs-update`) | primary unit injection: per test name, the unit to give a value with none, from the value distributions of the units seen for that test |
-| `harmonisationTable.tsv` | external: [kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public) (chain, step 3) | made upstream from the summaries; `kanta.refs fetch harmonisation` (`/refs-update`) | test name × unit → OMOP concept, harmonised unit and conversion; its `UNIT` where it differs from `MEASUREMENT_UNIT` is the secondary injection (e.g. b-hkr `osuus` → `ratio`) |
+| `harmonisationTable.tsv` | external: [kanta_lab_harmonisation](https://github.com/FINNGEN/kanta_lab_harmonisation) (chain, step 3) | made upstream from the summaries; `kanta.refs fetch harmonisation` (`/refs-update`) | test name × unit → OMOP concept, harmonised unit and conversion; its `UNIT` where it differs from `MEASUREMENT_UNIT` is the secondary injection (e.g. b-hkr `osuus` → `ratio`) |
 | `org_codes.tsv.gz`, built from `refs/data/`: `sote.txt.gz`, `municipality_history.tsv` | external: THL's sote organisation register and Statistics Finland's municipality classifications (coding) | `kanta.refs fetch sote` / `municipality_history` (`/refs-update`). Either fetch rebuilds `org_codes` (`kanta.refs.orgs`; `fetch org_codes` after a change to its rules) | organisation code → name and maakunta (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`); the engine reads only `org_codes`, the other two are its inputs |
 | `unit_mapping.txt` | internal (chain, step 1) | by hand, reviewed on a dry run with `kanta.report.unit_review`; frozen with `freeze thl` / `unit_mapping` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
 | `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |

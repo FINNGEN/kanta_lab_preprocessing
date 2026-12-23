@@ -16,7 +16,8 @@ python -m kanta.refs check <name>
 `check` ends with a table (frozen, file against the lock, upstream) and STOP / ACT / INFO lines: act on STOP and ACT
 first, and say what each INFO means for this update. Report the change (rows added, removed, changed; for the
 harmonisation and injection tables, which tests). `--branch` applies only to the GitHub files (`injection`,
-`harmonisation`). The THL sources (`thl`, `sote`) are on koodistopalvelu.kanta.fi, reachable only from Finland and
+`harmonisation`). `harmonisation` is in a private repository: it needs a GitHub login that can read it (`gh auth
+login`, or `GITHUB_TOKEN`). The THL sources (`thl`, `sote`) are on koodistopalvelu.kanta.fi, reachable only from Finland and
 allowed countries: if the download fails, say so and give the command for the user to run on a machine that can
 reach it.
 
@@ -56,7 +57,7 @@ alone with `python -m kanta.refs fetch org_codes`. `verify` fails when it differ
   and `CODING_SYSTEM_MAAKUNTA`.
 
 ## 4. Sibling repositories
-The harmonisation table comes from kanta_lab_harmonisation_public and the injection results from kanta_lab_injection:
+The harmonisation table comes from kanta_lab_harmonisation and the injection results from kanta_lab_injection:
 name the upstream commit or branch in the commit message. If the change needs work upstream, say what, there.
 
 ## 5. Commit on its own
