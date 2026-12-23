@@ -15,7 +15,9 @@ fixed queries: what is to review (TODO), the next entry of a pass with its evide
 
   review.py --spec S --tally T --todo             what is to review (counts per kind), and the spec's other checks
   review.py --spec S --tally T --next [PASS]      the next entry of a pass (default: the spec's first) with its
-                                                  evidence, saved as the batch (k = 1) for --card and --decide
+                                                  evidence, saved as the batch (k = 1) for --card and --decide;
+                                                  a pass of groups saves the whole group (k = 1..n); PASS:KEY keeps
+                                                  to one key, where the pass takes one
   review.py --spec S --tally T --write            write the table back: the table's rows with counts refreshed from
                                                   the tally and the answers applied, plus the answered new keys;
                                                   refuses (writes nothing) when a row would be lost, a key doubled or a
@@ -26,6 +28,7 @@ fixed queries: what is to review (TODO), the next entry of a pass with its evide
                                                   in ';' at a line end: each result printed; --save takes the last)
   review.py ... --save batch < query.sql          also save it as <work>/batch.tsv, numbered k = 1..n
   review.py --spec S --decide "1=<answer>"        record answers for the saved batch's rows ("1=a 2=b 3-5=c")
+  review.py --spec S --decide carry                record the saved batch's own `carry` values (a group of entries)
   review.py ... --decide "1=<a>" --note 1 "text"  ... with a NOTES text
   review.py --spec S --decide "1=pass"             pass the entry: skip it for now (a later answer replaces the pass)
   review.py --spec S --clear-passes                forget the passes, so the passed entries come up again
@@ -161,6 +164,10 @@ def decide(S, args):
     batch = read(S, work / "batch.tsv").set_index("k")
     notes = {k: v for k, v in (args.note or [])}
     rows = []
+    if args.decide.strip().lower() == "carry":
+        if "carry" not in batch:
+            sys.exit("the saved batch has no values to carry over: answer it with 1=<value>")
+        args.decide = " ".join(f"{k}={v}" for k, v in batch["carry"].items())
     for item in args.decide.split():
         spec, _, value = item.partition("=")
         try:
@@ -318,16 +325,21 @@ def save_batch(S, df: pd.DataFrame, work: Path, name: str = "batch"):
 
 def next_entry(S, args, con):
     """The next entry of a pass (the spec's NEXT query), saved as the batch, shown with its evidence."""
-    name = args.next or next(iter(S.NEXT))
+    name, _, only = (args.next or next(iter(S.NEXT))).partition(":")
     if name not in S.NEXT:
         sys.exit(f"--next takes one of: {', '.join(S.NEXT)}")
+    if bool(only) != ("getvariable('only_key')" in S.NEXT[name]):
+        sys.exit(f"the {name} pass {'takes no key' if only else f'needs a key: --next {name}:<key>'}")
+    con.execute("SET VARIABLE only_key = $1", [only])
     df = con.sql(S.NEXT[name]).df().fillna(S.NA).astype(str)
     if df.empty:
         (Path(args.work) / "batch.tsv").unlink(missing_ok=True)
-        return print(f"nothing left in the {name} pass")
+        return print(f"nothing left in the {args.next or name} pass")
     row = save_batch(S, df, Path(args.work)).iloc[0]
     width = max(len(c) for c in row.index)
     print("\n".join(f"{c:<{width}}  {v}" for c, v in row.items()))
+    if len(df) > 1:
+        print(f"(the first of {len(df)} entries in this group, k = 1-{len(df)})")
 
 
 def write_table(S, args, con):
