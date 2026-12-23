@@ -16,6 +16,11 @@ workflow engine {
     # defaults to <run>_errors.parquet next to it (the engine's naming)
     File old_engine_parquet
     File? old_errors_parquet
+    # the QC portal (kanta.qc_portal run) on the engine output; off to skip it. Memory sets its speed more than CPUs:
+    # each concept job is booked at its predicted peak (a 12M-row concept ~10 GB), see the task
+    Boolean run_portal = true
+    Int portal_cpus = 64
+    Int portal_memory_gb = 48
   }
 
   String downstream_docker = select_first([qc_docker, engine_docker])
@@ -62,6 +67,17 @@ workflow engine {
     docker = downstream_docker
   }
 
+  # The QC portal, a static site: side by side with learn, report and products
+  if (run_portal) {
+    call portal {
+      input:
+      engine_parquet = run_engine.engine_parquet,
+      docker = downstream_docker,
+      cpus = portal_cpus,
+      memory_gb = portal_memory_gb
+    }
+  }
+
   # Only the engine outputs: it starts as soon as run_engine is done, side by side with learn, report and products
   call release {
     input:
@@ -90,6 +106,9 @@ workflow engine {
     Array[File] units = [release.unit_lookup, report.unit_mapping_review]
     Array[File] tallies = learn.tallies
     File abnormality_table = learn.abnormality_table
+    # the site (unpack it where it is served: tar -xzf) and the run's logs (job_times.tsv, schedule.log, per concept)
+    File? portal_site = portal.site
+    File? portal_logs = portal.logs
   }
 }
 
@@ -254,6 +273,41 @@ task products {
     cpu: 2
     memory: "16 GB"
     disks: "local-disk ~{ceil(size(engine_parquet, 'GB') * 3 / 2) + 20} HDD"
+  }
+}
+
+
+task portal {
+  input {
+    File engine_parquet
+    String docker
+    Int cpus
+    Int memory_gb
+  }
+
+  String name = basename(engine_parquet, ".parquet")
+  command <<<
+    set -euxo pipefail
+    mkdir -p tmp
+    export TMPDIR="$(pwd)/tmp"
+    # Every concept a job of its own, as many at once as fit in the memory (the RAM but 2 GB, booked up to 1.3x);
+    # the run folder (caches, reports, tables, ~160k files) stays here: only the site and the logs leave the task.
+    python3 -m kanta.qc_portal run --input ~{engine_parquet} --run-dir qc --memory-limit ~{memory_gb - 2}
+    tar -czf "~{name}_qc_portal.tar.gz" -C qc portal
+    tar -czf "~{name}_qc_portal_logs.tar.gz" -C qc logs
+  >>>
+
+  output {
+    File site = "~{name}_qc_portal.tar.gz"
+    File logs = "~{name}_qc_portal_logs.tar.gz"
+  }
+
+  runtime {
+    docker: docker
+    cpu: "~{cpus}"
+    memory: "~{memory_gb} GB"
+    # the input, the row cache (about its size again) and the reports, tables and site
+    disks: "local-disk ~{ceil(size(engine_parquet, 'GB') * 5) + 100} SSD"
   }
 }
 

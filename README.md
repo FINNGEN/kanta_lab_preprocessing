@@ -52,7 +52,7 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.learn` | tables the engine reads, learned from a run: the abnormality limits, and the tallies the review skills read (pos/neg texts, reference-text limits) | WDL task `learn` |
 | `kanta.report` | the summaries for the OMOP mapping, the release diff, the unit-rule review | WDL task `report` |
 | `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks `products`, `intake.tidyup` |
-| `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run\|sp\|audit\|site` |
+| `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run`, WDL task `portal` |
 | `published/` | what has left the secure environment (aggregates only): `published/summaries/` | |
 | `scripts/dev/`, `scripts/analysis/` | dev tooling (synthetic data, run comparison, the commit-rule check) and research; never imported, never in a WDL | |
 
@@ -192,6 +192,7 @@ flowchart TD
     run_engine --> learn["learn<br/>kanta.learn: abnormality,<br/>posneg, ref_text_limits"]
     run_engine --> report["report<br/>kanta.report: summaries,<br/>release_diff, unit_review"]
     run_engine --> products["products<br/>kanta.products: metabolomics"]
+    run_engine --> portal["portal (run_portal)<br/>kanta.qc_portal: value QC and site"]
     run_engine --> release["release<br/>engine files named with the release name"]
   end
   learn -.->|review, copy<br/>incl. reference limits| data
@@ -199,7 +200,6 @@ flowchart TD
   report -.->|summaries, incl. the<br/>reference limits filled| harm["OMOP mapping<br/>kanta_lab_harmonisation"]
   inj -.->|refs fetch injection| refs
   harm -.->|refs fetch harmonisation| refs
-  release --> qc["kanta.qc_portal<br/>value QC and portal, outside the WDL"]
 ```
 
 ## Intake
@@ -450,6 +450,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | `learn` | The tables and tallies for the next run: the per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)), `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
 | `report` | The reports on the engine output ([`kanta.report`](/src/kanta/report/README.md)), in two lanes side by side. Reruns each new day (it takes the release name) and names its files with it: the summary tables per test name × unit, for the OMOP mappings (`summaries`; the published ones are in [`published/summaries/`](/published/summaries/)); `<release>_release_diff.html`, what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded (`release_diff`); `<release>_unit_mapping_review.tsv`, `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) (`unit_review`) |
 | `products` | The data products unpacked from the engine output ([`kanta.products`](/src/kanta/products/README.md)), named with the release name like `report`: the Nightingale metabolomics panel and risk scores, from free text (`metabolomics`) |
+| `portal` | Only with `run_portal` (default on): the QC portal on the engine output ([`kanta.qc_portal`](/src/kanta/qc_portal/README.md)), one job per concept, as many at once as fit in `portal_memory_gb` (default 48; `portal_cpus` 64). Out come the site, `<run>_qc_portal.tar.gz` (unpack it where it is served), and its logs, `<run>_qc_portal_logs.tar.gz` (per-concept timings and peak memory); the caches and intermediate tables stay in the task |
 | `release` | The engine outputs named with the release name (`<prefix>_<YYYY_MM_DD>`); it starts as soon as `run_engine` ends |
 
 The tables and tallies these tasks produce go into `src/kanta/engine/data/` only through the skills named above
