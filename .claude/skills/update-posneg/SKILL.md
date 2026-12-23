@@ -1,6 +1,6 @@
 ---
 name: update-posneg
-description: Review the free-text pos/neg table (src/kanta/engine/data/pos_text_mapping.tsv) with a tally from an engine run (kanta.learn.posneg) as input. Goes through new keys and undecided rows one at a time (any-test pos/neg texts first, then test-specific "+" texts), suggests a value from earlier decisions on similar texts (regex) and then common sense, records the answers, and writes the table back with refreshed counts. Then privacy scan, pytest, synthetic check and a data commit.
+description: Review the free-text pos/neg table (src/kanta/engine/data/pos_text_mapping.tsv) with a tally from an engine run (kanta.learn.posneg) as input. Decisions of concepts the mapping moved are carried over first, one question per concept; then goes through new keys and undecided rows one at a time (any-test pos/neg texts first, then test-specific "+" texts), suggests a value from earlier decisions on similar texts (regex) and then common sense, records the answers, and writes the table back with refreshed counts. Then privacy scan, pytest, synthetic check and a data commit.
 argument-hint: <path to pos_text_tally.tsv (required)>
 ---
 
@@ -59,7 +59,7 @@ the table changed since that run. A changed table is fine (the review compares t
 now), but say so. No log, or one without a META header: ask which run the tally is from.
 
 ## 2. What is to review
-`q --todo`: entries per pass and status, test rows out of sync with their `*` row (the write step fixes them: say
+`q --todo`: concepts that look moved, entries per pass and status, test rows out of sync with their `*` row (the write step fixes them: say
 so), and the new test keys of decided `*` texts (they take the `*` value without a question). Report the numbers.
 
 ## 3. Suggestions: earlier decisions first, then common sense
@@ -81,10 +81,12 @@ Each suggestion names where it comes from; the first level with evidence decides
    several results (`gluk neg ... veri 1+`), a reference or method text, a question (`pos?`) → NA, say why.
 
 **Test-specific entries**
-1. `same_text`: the same text decided on other tests → their value (they agree, or show the split).
-2. `same_grade`: decided texts with the same `+` grade on the same test → counts per value.
-3. `same_test`: other decided texts on the same test (most rows first).
-4. Common sense, from the test (`DESC`): a `+` grade on a presence test (urine strip, `[Presence]`) → 1; an HLA
+1. `info`: why the entry is there. A concept that moved, with this text decided on the old one → that value.
+2. `same_analyte`, `same_text`: the same text decided on concepts with the same analyte, and counts per value over all
+   other tests → their value (they agree, or show the split).
+3. `same_grade`: decided texts with the same `+` grade on the same test → counts per value.
+4. `same_test`: other decided texts on the same test (most rows first).
+5. Common sense, from the test (`DESC`): a `+` grade on a presence test (urine strip, `[Presence]`) → 1; an HLA
    genotype (`02+.05+`, `02-,0302+`), allele list or blood group (`A Rh+`) → NA: a genotype is no positive or negative
    result (the HLA rows carry the note `HLA genotype`); 0 is rare (allowed).
 
@@ -92,8 +94,25 @@ Mixed evidence: show the counts and say it's mixed; don't take the majority sile
 against a common-sense rule (a `+` grade on a urine strip decided NA) is a likely earlier mistake: propose by the
 rule, and show the decision with its value on the card. When in doubt suggest NA and say what is unclear.
 
-## 4. The passes, one entry at a time
-The any-test pass first (`q --next any`), then the test pass (`q --next test`): each prints the next entry (most
+## 4. The passes
+### Moved concepts first, one question per concept
+A new harmonisation table can give the same tests another concept (`Protein [Presence] in Urine by Test strip` →
+`Protein [Presence] in Urine`): every `+` text then comes up as new although it was decided before. `q --next move`
+finds such a concept from the counts alone (view `moves` in `spec.py`: the new concept gained the texts and rows the
+old one lost) and saves its texts as the batch, each with the old concept's value (`carry`). It is an inference, so
+the user confirms it; compare the two names yourself, which the counts can't.
+
+Print `q --card --propose "carry all <n> over" --why "<reason>"` and ask with AskUserQuestion (the card as the
+question; header the analyte), with four options: "Carry all over", "One by one", "Pass", "Stop". Mark the first
+"(Recommended)", or "One by one" when the names mean different things, or texts decided on both concepts disagree.
+- Carry all over: `q --decide carry`.
+- One by one: `q --next one:<new OMOP>` until it is empty, each entry asked as below with the old value proposed.
+- Pass: `q --decide "1-<n>=pass"`.
+
+Then `q --next move` again, until nothing is left.
+
+### Then one entry at a time
+The any-test pass (`q --next any`), then the test pass (`q --next test`): each prints the next entry (most
 rows first) with its evidence columns and saves it as the batch. Decide the proposal (step 3), then print the card:
 `q --card --propose <value> --why "<level>: <reason, a few words>"`. It boxes TEXT and OMOP, puts the proposal under
 the box, then status, the evidence found, how many test rows the value is copied to, and how many entries are left.
@@ -136,7 +155,8 @@ there:
 ```bash
 clickhouse local -q "SELECT \"extracted::IS_POS\" v, count() n FROM file('$RUN', Parquet) GROUP BY v ORDER BY v"
 ```
-Report: tally run, entries reviewed per pass and value (new / undecided), passed, values copied to test rows, IS_POS
+Report: tally run, decisions carried over per moved concept (old → new), entries reviewed per pass and value (new /
+undecided), passed, values copied to test rows, IS_POS
 and DECIDED changes, counts refreshed, rows still undecided, checks.
 
 When every check passed, commit the table alone. This skill commits its own table (running it is the ask); it never

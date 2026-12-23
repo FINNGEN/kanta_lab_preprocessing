@@ -8,7 +8,10 @@ given: the build context is `git archive` of INPUTS, and uncommitted edits are l
 doesn't (a copy of the files without .git, e.g. a synced folder), the commit comes from GitHub: by default the branch
 whose latest commit has exactly the files here (compared by git's content hashes, no git needed); none matching stops
 the build with the files that differ (commit and push first). BRANCH / COMMIT builds that one from GitHub instead.
-The tag is the commit, `kanta:<short sha>`, with --version appended for bookkeeping (`kanta:<short sha>-v4`).
+The tag is the commit, then the branch it was built from (when it was), then --version, joined by "_" (a "/" or "_"
+inside a branch or version becomes "-", so "_" only ever separates): `kanta:9e2018c_harm-update_portal`,
+`kanta:9e2018c_harm-update`, or `kanta:9e2018c` for a commit named by its sha. The branch is also the image's label
+kanta.branch.
 
 Inside the build the reference tables are checked against the refs lock (docker/Dockerfile: RUN python -m kanta.refs
 verify); a mismatch stops the build, so nothing unverified is pushed. What changed upstream is a question for an
@@ -94,8 +97,9 @@ def differences(here: dict, there: dict) -> list[str]:
                   + [f"not in it    {p}" for p in here.keys() - there.keys()])
 
 
-def github_commit(ref: str | None) -> str:
-    """The full sha to build: REF resolved on GitHub, or the branch whose latest commit equals the files here."""
+def github_commit(ref: str | None) -> tuple[str, str | None]:
+    """The full sha to build and its branch (None for a commit named by its sha): REF resolved on GitHub, or the
+    branch whose latest commit equals the files here."""
     here = local_blobs()
     if ref:
         sha = github(f"commits/{ref}")["sha"]
@@ -103,13 +107,13 @@ def github_commit(ref: str | None) -> str:
         if diff:
             print(f"NOTE: the files here differ from {ref} @ {sha[:7]}; building {sha[:7]} as asked:\n"
                   + "\n".join(f"  {d}" for d in diff[:20]) + (f"\n  … {len(diff) - 20} more" if len(diff) > 20 else ""))
-        return sha
+        return sha, (None if sha.startswith(ref) else ref)
     branches = github("branches?per_page=100")
     found = {b["name"]: (b["commit"]["sha"], differences(here, commit_blobs(b["commit"]["sha"]))) for b in branches}
     same = {name: sha for name, (sha, diff) in found.items() if not diff}
     if same:
         print("The files here are " + ", ".join(f"{n} @ {s[:7]}" for n, s in same.items()) + " on GitHub")
-        return next(iter(same.values()))  # several: the same files, so the same image
+        return next(iter(same.values())), next(iter(same))  # several: the same files, so the same image
     name, (sha, diff) = min(found.items(), key=lambda kv: len(kv[1][1]))
     raise SystemExit(f"No branch on GitHub has exactly the files here (no git here, so the image must be a pushed "
                      f"commit). Closest: {name} @ {sha[:7]}, {len(diff)} file(s) differ:\n"
@@ -139,7 +143,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ref", nargs="?", help="branch or commit to build (default: HEAD; without git, the branch on "
                                            "GitHub whose latest commit has exactly the files here)")
-    ap.add_argument("--version", help="appended to the tag for bookkeeping: kanta:<short sha>-<version>, e.g. v4")
+    ap.add_argument("--version", help="appended to the tag for bookkeeping: kanta:<short sha>_<branch>_<version>, e.g. "
+                                      "portal")
     ap.add_argument("--image", default="kanta", help="image name (default: kanta)")
     ap.add_argument("--registry", choices=list(REGISTRIES), default="refinery",
                     help="the registry to push to (default: refinery)")
@@ -150,18 +155,23 @@ def main():
     use_git = has_git()
     if use_git:
         sha = git("rev-parse", "--verify", f"{args.ref or 'HEAD'}^{{commit}}")
+        is_branch = args.ref and any(
+            subprocess.run(["git", "-C", str(REPO), "show-ref", "--verify", "--quiet", r]).returncode == 0
+            for r in (f"refs/heads/{args.ref}", f"refs/remotes/origin/{args.ref}"))
+        branch = (args.ref if is_branch else None) if args.ref else (git("branch", "--show-current") or None)
     else:
         print(f"No git here: the commit comes from GitHub ({GITHUB})")
-        sha = github_commit(args.ref)
+        sha, branch = github_commit(args.ref)
     rev = sha[:7]
-    tag = f"{rev}-{args.version}" if args.version else rev
+    part = lambda s: re.sub(r"[/_]", "-", s)  # noqa: E731  "_" only separates the parts
+    tag = "_".join([rev] + [part(s) for s in (branch, args.version) if s])
     if not DOCKER_TAG.fullmatch(tag):
         raise SystemExit(f"Not a valid Docker tag: {tag!r} (letters, digits, '.', '_', '-'; at most 128 characters)")
     image = f"{REGISTRIES[args.registry]}{args.image}:{tag}"
 
     # the commit's files as the build context; the Dockerfile verifies the reference tables against the lock
     cmd = ["docker", "build", "-t", image, "-f", "docker/Dockerfile", "--build-arg", f"GIT_REV={rev}",
-           *shlex.split(args.args), "-"]
+           *(["--label", f"kanta.branch={branch}"] if branch else []), *shlex.split(args.args), "-"]
     if use_git:
         print(f"Building commit {rev} ({git('log', '-1', '--format=%s', sha)}) → {image}")
         dirty = git("status", "--porcelain", "--", *INPUTS)

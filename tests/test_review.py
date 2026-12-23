@@ -137,6 +137,49 @@ def test_write_refuses_to_lose_a_row(tmp_path):
     assert (tmp_path / "table.tsv").read_bytes() == before
 
 
+def test_a_moved_concept_is_carried_over_as_one_group(repo, capsys):
+    """Concept 111's texts turn up under 222 with about the same rows: one group, each text with its old value, also
+    after an answer inside it. 333 shares the texts but not the rows, 444 only two texts: no groups."""
+    S, root, table, work, git = repo
+    old = [["111", "+", "1", "1", "Protein by strip", "900"], ["111", "++", "1", "1", "Protein by strip", "300"],
+           ["111", "+/-", "NA", "1", "Protein by strip", "50"], ["*", "NEG", "0", "1", "*", "9"]]
+    write_tsv(pd.DataFrame([[*r, "8", "NA"] for r in old], columns=POS_COLS), table)
+    git("commit", "-qam", "table")
+    new = [["222", "+", "920"], ["222", "++", "310"], ["222", "+/-", "55"], ["222", "3+", "20"],
+           ["333", "+", "30"], ["333", "++", "20"], ["333", "+/-", "10"], ["444", "+", "900"], ["444", "++", "300"]]
+    tally = table.parent / "tally.tsv"
+    write_tsv(pd.DataFrame([[o, x, "Protein", n, "8"] for o, x, n in new],
+                           columns=POS_COLS[:2] + ["DESC", "COUNT", "Npeople"]), tally)
+    args = argparse.Namespace(table=str(table), tally=str(tally), work=str(work), next="move", note=None,
+                              propose="carry", why=None)
+    con = review.connect(S, args)
+    assert con.sql("SELECT OMOP, old_omop FROM moves").fetchall() == [("222", "111")]
+    review.next_entry(S, args, con)
+    batch = read_tsv(work / "batch.tsv")
+    assert dict(zip(batch["TEXT"], batch["carry"])) == {"+": "1", "++": "1", "+/-": "NA"}
+    text = "\n".join(S.card(batch.iloc[0].to_dict(), con, args, review.box, review.lines))
+    assert "previous decisions probably still hold" in text and "1 more on this concept" in text
+
+    args.next = "one:222"  # opened one by one: the first text gets another value, the rest stays a group
+    review.next_entry(S, args, con)
+    args.decide = "1=NA"
+    review.decide(S, args)
+    args.next = "move"
+    review.next_entry(S, args, review.connect(S, args))
+    args.decide = "carry"
+    review.decide(S, args)
+    capsys.readouterr()
+    con = review.connect(S, args)
+    review.next_entry(S, args, con)
+    assert "nothing left in the move pass" in capsys.readouterr().out
+    review.write_table(S, args, con)
+    got = read_tsv(table)
+    got = got[got["harmonization_omop::OMOP_ID"] == "222"]
+    assert dict(zip(got["MEASUREMENT_FREE_TEXT"], got["extracted::IS_POS"])) == {"+": "NA", "++": "1", "+/-": "NA"}
+    title, sql = next(q for q in S.REPORT if "carried over" in q[0])
+    assert review.connect(S, args).sql(sql).fetchall() == [("111", "222", 2, 1)]
+
+
 # --- ref ---------------------------------------------------------------------------------------------------------------
 
 def test_ref_override_answer_takes_the_tally_parse(tmp_path):

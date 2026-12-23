@@ -52,7 +52,7 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.learn` | tables the engine reads, learned from a run: the abnormality limits, and the tallies the review skills read (pos/neg texts, reference-text limits) | WDL task `learn` |
 | `kanta.report` | the summaries for the OMOP mapping, the release diff, the unit-rule review | WDL task `report` |
 | `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks `products`, `intake.tidyup` |
-| `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run\|sp\|audit\|site` |
+| `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run`, WDL task `portal` |
 | `published/` | what has left the secure environment (aggregates only): `published/summaries/` | |
 | `scripts/dev/`, `scripts/analysis/` | dev tooling (synthetic data, run comparison, the commit-rule check) and research; never imported, never in a WDL | |
 
@@ -108,10 +108,10 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `harmonization_omop::MEASUREMENT_VALUE` | `MEASUREMENT_VALUE_HARMONIZED` | Value in the OMOP concept's target unit | The value times the factor, or through the formula in `X` (e.g. `(X+23.50)/10.93`, rounded to 2 decimals), given by the row's test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). Only for MAPPED rows with a conversion; `NA` otherwise or when the value isn't numeric. |
 | `harmonization_omop::MEASUREMENT_UNIT` | `MEASUREMENT_UNIT_HARMONIZED` | Target unit of the harmonized value | UCUM, as in the harmonisation table (e.g. `g/L`, `10*9/L`, `mm[Hg]`, `1` for INR, pH and specific gravity). |
 | `harmonization_omop::IS_UNIT_VALID` | NA | Whether the harmonisation table can convert the unit | The units of its MAPPED rows with a conversion, built when the table is loaded. |
-| `harmonization_omop::OMOP_ID` | `OMOP_CONCEPT_ID` | OMOP concept of the test | Looked up by test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). `0`: in the table but not MAPPED (NOT-MAPPED, IGNORE, ERROR); `NA`: not in the table. |
+| `harmonization_omop::OMOP_ID` | `OMOP_CONCEPT_ID` | OMOP concept of the test | Looked up by test name and unit in [`harmonisationTable.tsv`](/src/kanta/engine/data/harmonisationTable.tsv). `0`: in the table but not MAPPED (NOT-MAPPED, UNDECIDED, IGNORE, ERROR); `NA`: not in the table. |
 | `harmonization_omop::OMOP_NAME` | `OMOP_CONCEPT_NAME` | Name of the OMOP concept | The table's `concept_name`, MAPPED rows only (`NA` otherwise). |
 | `harmonization_omop::OMOP_QUANTITY` | `OMOP_QUANTITY` | Quantity of the OMOP mapping | The LOINC property (`has_property`), e.g. substance concentration, mass fraction. |
-| `harmonization_omop::MAPPING_STATUS` | NA | Status of the row's mapping | The table's `mapping_status`: MAPPED, NOT-MAPPED, IGNORE or `ERROR:<reason>` (tables from before 2026-12 said APPROVED / NOT-APPROVED: read as MAPPED / NOT-MAPPED). |
+| `harmonization_omop::MAPPING_STATUS` | NA | Status of the row's mapping | The table's `mapping_status`: MAPPED, NOT-MAPPED, UNDECIDED, IGNORE or `ERROR:<reason>` (tables from before 2026-12 said APPROVED / NOT-APPROVED: read as MAPPED / NOT-MAPPED). |
 | `harmonization_omop::GROUP_CONCEPT_ID` | `GROUP_CONCEPT_ID` | LOINC group(s) of the OMOP concept | From the harmonisation table, MAPPED rows only; `;`-joined when the concept is in several groups. |
 | `harmonization_omop::GROUP_CONCEPT_NAME` | `GROUP_CONCEPT_NAME` | Name(s) of those LOINC groups | `;`-joined in the same order as `GROUP_CONCEPT_ID`. |
 | `harmonization_omop::VOCABULARY_ID` | NA | Vocabulary of the OMOP concept | `LOINC` or `SNOMED`; MAPPED rows only. |
@@ -192,14 +192,14 @@ flowchart TD
     run_engine --> learn["learn<br/>kanta.learn: abnormality,<br/>posneg, ref_text_limits"]
     run_engine --> report["report<br/>kanta.report: summaries,<br/>release_diff, unit_review"]
     run_engine --> products["products<br/>kanta.products: metabolomics"]
+    run_engine --> portal["portal (run_portal)<br/>kanta.qc_portal: value QC and site"]
     run_engine --> release["release<br/>engine files named with the release name"]
   end
   learn -.->|review, copy<br/>incl. reference limits| data
   run_engine -.->|engine output| inj["Unit injection<br/>kanta_lab_injection"]
-  report -.->|summaries, incl. the<br/>reference limits filled| harm["OMOP mapping<br/>kanta_lab_harmonisation_public"]
+  report -.->|summaries, incl. the<br/>reference limits filled| harm["OMOP mapping<br/>kanta_lab_harmonisation"]
   inj -.->|refs fetch injection| refs
   harm -.->|refs fetch harmonisation| refs
-  release --> qc["kanta.qc_portal<br/>value QC and portal, outside the WDL"]
 ```
 
 ## Intake
@@ -344,7 +344,7 @@ below all start from its tidied parquet.
 2. **Dry run with the new injection** (`/refs-update injection`) and the reference limits of step 1. Its `summaries`
    outputs go to the OMOP mapping (`summaryReference` carries the mean reference limits per test × unit, the ones
    filled from `ref_text_limits.tsv` included)
-   ([FINNGEN/kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public)).
+   ([FINNGEN/kanta_lab_harmonisation](https://github.com/FINNGEN/kanta_lab_harmonisation)).
    **Step 2 ends by freezing the injection** (`freeze injection <date>`).
 3. **OMOP feedback loop.** With the updated mapping (`/refs-update harmonisation`), rerun and check the results with
    the phenotype team; repeat until the OMOP mapping is set. **Step 3 ends by fetching the final mapping and freezing
@@ -365,7 +365,7 @@ flowchart TD
   run1 -->|reference limits| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   data -->|reference limits<br/>plugged in| run2
   inj -->|refs fetch injection| run2["2. Dry run"]
-  run2 -->|summaries, incl.<br/>reference limits;<br/>freeze injection| omop["OMOP mapping<br/>kanta_lab_harmonisation_public"]
+  run2 -->|summaries, incl.<br/>reference limits;<br/>freeze injection| omop["OMOP mapping<br/>kanta_lab_harmonisation"]
   omop -->|refs fetch harmonisation| run3["3. Rerun, review with<br/>the phenotype team"]
   run3 -->|update the mapping,<br/>rerun until set| run3
   run3 -->|mapping set:<br/>freeze harmonisation| run4["4. Run on the final<br/>OMOP mapping"]
@@ -400,7 +400,7 @@ the other tables in `engine/data/` (learned or edited here) change only through 
 |---|---|
 | `python -m kanta.refs verify [--brief]` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI). `--brief` leaves out the file listing |
 | `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it). Ends with a table (frozen, upstream) and the ACT / INFO lines. Only upstream: `verify` checks the files against the lock |
-| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`: the branch is the one in the lock's source URL, and `--branch` (or `--url`) moves it. `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
+| `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`: the branch is the one in the lock's source URL, and `--branch` (or `--url`) moves it. `harmonisation` is in a private repository: check and fetch it with a GitHub login that can read it (`gh auth login`, or `GITHUB_TOKEN`). `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
 | `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
 
 **Freezes.** A freeze date is the first day `fetch` refuses to change a file (a freeze dated today holds at once), so a
@@ -431,7 +431,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 |---|---|---|---|
 | `thl_lab_id_abbrv_map.txt` | external: THL (chain, step 1) | `kanta.refs fetch thl` (`/refs-update`) | THL's national lab code list: national test code → test name (abbreviation); names the national tests |
 | `injection_results.tsv` | external: [kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection) (chain, step 2) | made upstream from a dry run's output; `kanta.refs fetch injection` (`/refs-update`) | primary unit injection: per test name, the unit to give a value with none, from the value distributions of the units seen for that test |
-| `harmonisationTable.tsv` | external: [kanta_lab_harmonisation_public](https://github.com/FINNGEN/kanta_lab_harmonisation_public) (chain, step 3) | made upstream from the summaries; `kanta.refs fetch harmonisation` (`/refs-update`) | test name × unit → OMOP concept, harmonised unit and conversion; its `UNIT` where it differs from `MEASUREMENT_UNIT` is the secondary injection (e.g. b-hkr `osuus` → `ratio`) |
+| `harmonisationTable.tsv` | external: [kanta_lab_harmonisation](https://github.com/FINNGEN/kanta_lab_harmonisation) (chain, step 3) | made upstream from the summaries; `kanta.refs fetch harmonisation` (`/refs-update`) | test name × unit → OMOP concept, harmonised unit and conversion; its `UNIT` where it differs from `MEASUREMENT_UNIT` is the secondary injection (e.g. b-hkr `osuus` → `ratio`) |
 | `org_codes.tsv.gz`, built from `refs/data/`: `sote.txt.gz`, `municipality_history.tsv` | external: THL's sote organisation register and Statistics Finland's municipality classifications (coding) | `kanta.refs fetch sote` / `municipality_history` (`/refs-update`). Either fetch rebuilds `org_codes` (`kanta.refs.orgs`; `fetch org_codes` after a change to its rules) | organisation code → name and maakunta (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`); the engine reads only `org_codes`, the other two are its inputs |
 | `unit_mapping.txt` | internal (chain, step 1) | by hand, reviewed on a dry run with `kanta.report.unit_review`; frozen with `freeze thl` / `unit_mapping` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
 | `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |
@@ -450,6 +450,7 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 | `learn` | The tables and tallies for the next run: the per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)), `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
 | `report` | The reports on the engine output ([`kanta.report`](/src/kanta/report/README.md)), in two lanes side by side. Reruns each new day (it takes the release name) and names its files with it: the summary tables per test name × unit, for the OMOP mappings (`summaries`; the published ones are in [`published/summaries/`](/published/summaries/)); `<release>_release_diff.html`, what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded (`release_diff`); `<release>_unit_mapping_review.tsv`, `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) (`unit_review`) |
 | `products` | The data products unpacked from the engine output ([`kanta.products`](/src/kanta/products/README.md)), named with the release name like `report`: the Nightingale metabolomics panel and risk scores, from free text (`metabolomics`) |
+| `portal` | Only with `run_portal` (default on): the QC portal on the engine output ([`kanta.qc_portal`](/src/kanta/qc_portal/README.md)), one job per concept, as many at once as fit in `portal_memory_gb` (default 48; `portal_cpus` 64). Out come the site, `<run>_qc_portal.tar.gz` (unpack it where it is served), and its logs, `<run>_qc_portal_logs.tar.gz` (per-concept timings and peak memory); the caches and intermediate tables stay in the task |
 | `release` | The engine outputs named with the release name (`<prefix>_<YYYY_MM_DD>`); it starts as soon as `run_engine` ends |
 
 The tables and tallies these tasks produce go into `src/kanta/engine/data/` only through the skills named above

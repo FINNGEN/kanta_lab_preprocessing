@@ -41,6 +41,33 @@ def test_download_returns_a_file(monkeypatch):
     assert sources.download("https://example.org/file.txt") == b"a;b\n1;2\n"
 
 
+@pytest.mark.parametrize("url,sent", [
+    ("https://raw.githubusercontent.com/FINNGEN/r/refs/heads/b/t.tsv", True),
+    ("https://api.github.com/repos/FINNGEN/r/commits/b", True),
+    ("http://api.github.com/repos/FINNGEN/r/commits/b", False),
+    ("https://raw.githubusercontent.com.example.org/t.tsv", False),
+    ("https://koodistopalvelu.kanta.fi/codeserver/x", False)])
+def test_the_github_token_goes_to_github_only(monkeypatch, url, sent):
+    asked = []
+    monkeypatch.setenv("GITHUB_TOKEN", "t0ken")
+    monkeypatch.setattr(sources.urllib.request, "urlopen",
+                        lambda req, timeout: asked.append(req) or FakeResponse(b"a\n", "text/plain"))
+    sources.download(url)
+    assert asked[0].get_header("Authorization") == ("Bearer t0ken" if sent else None)
+    assert "Authorization" not in asked[0].headers  # the headers a redirect copies
+
+
+@pytest.mark.parametrize("token,hint", [("", "gh auth login"), ("t0ken", "may not have access")])
+def test_a_github_404_says_what_to_do(monkeypatch, token, hint):
+    def urlopen(req, timeout):
+        raise sources.urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+    monkeypatch.setattr(sources, "github_token", lambda: token)
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    with pytest.raises(sources.urllib.error.HTTPError, match=hint) as x:
+        sources.download("https://raw.githubusercontent.com/FINNGEN/r/refs/heads/b/t.tsv")
+    assert x.value.code == 404 and "t0ken" not in str(x.value)
+
+
 def test_sote_diff_reads_rows_with_an_extra_field():
     """Two of THL's rows have an unquoted ';' in a name: read as csv.DictReader does, reported, not fatal."""
     old = sote("1.2.3;Unit A;2026-01-01", "1.2.4;Mottagning smärta; ÅH;2026-01-01")
@@ -112,7 +139,7 @@ def fake_github(monkeypatch, meta=None, missing=False):
     (config.INJECTION_REPO_URL_TEMPLATE.format(branch="dev"), "data/injection_results.tsv",
      ("FINNGEN", "kanta_lab_injection", "dev")),
     (config.HARMONISATION_TABLE_URL_TEMPLATE.format(branch="kanta_v4_x"),
-     "DATA/4_BuildHarmonisationTable/harmonisationTable.tsv", ("FINNGEN", "kanta_lab_harmonisation_public", "kanta_v4_x")),
+     "DATA/4_BuildHarmonisationTable/harmonisationTable.tsv", ("FINNGEN", "kanta_lab_harmonisation", "kanta_v4_x")),
     (f"https://raw.githubusercontent.com/FINNGEN/kanta_lab_injection/{COMMIT}/data/injection_results.tsv",
      "data/injection_results.tsv", ("FINNGEN", "kanta_lab_injection", COMMIT)),
     ("https://example.org/injection_results.tsv", "data/injection_results.tsv", None)])

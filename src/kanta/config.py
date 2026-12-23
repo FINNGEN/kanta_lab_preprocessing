@@ -300,12 +300,12 @@ TEST_OUTCOME_MAP = {
     ">": "H",
 }
 
-# The harmonisation table of FINNGEN/kanta_lab_harmonisation_public: one row per (TEST_NAME, MEASUREMENT_UNIT after
+# The harmonisation table of FINNGEN/kanta_lab_harmonisation: one row per (TEST_NAME, MEASUREMENT_UNIT after
 # primary injection) with the unit fix, the OMOP concept and the conversion into the harmonised (UCUM) unit: the
 # committed snapshot, pinned in the refs lock. Only `python -m kanta.refs fetch harmonisation [--branch B]` downloads it.
 HARMONISATION_TABLE_FILE = DATA_DIR / "harmonisationTable.tsv"
 HARMONISATION_TABLE_URL_TEMPLATE = (
-    "https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation_public/"
+    "https://raw.githubusercontent.com/FINNGEN/kanta_lab_harmonisation/"
     "refs/heads/{branch}/DATA/4_BuildHarmonisationTable/harmonisationTable.tsv"
 )  # for `kanta.refs fetch harmonisation --branch B`; the branch in use is the one in the refs lock
 

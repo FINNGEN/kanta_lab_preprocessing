@@ -6,8 +6,11 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import re
+import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,10 +26,38 @@ from kanta.refs.lock import format_settings, gzip_bytes
 USER_AGENT = "kanta-lab-preprocessing/refs"
 
 
+GITHUB_HOSTS = ("raw.githubusercontent.com", "api.github.com")  # the only hosts the GitHub token is sent to
+
+
+def github_token() -> str:
+    """GITHUB_TOKEN, else the login of the gh command line, else "" (public files download without one)."""
+    if os.environ.get("GITHUB_TOKEN"):
+        return os.environ["GITHUB_TOKEN"]
+    try:
+        r = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):  # no gh here
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
 def download(url: str, timeout: float = 120, headers: dict | None = None) -> bytes:
+    """The file at url. From GitHub with github_token(), if there is one: a private repository answers 404 without."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data, ctype = r.read(), r.headers.get("Content-Type", "")
+    parts = urllib.parse.urlsplit(url)
+    github = parts.scheme == "https" and parts.hostname in GITHUB_HOSTS
+    token = github_token() if github else ""
+    if token:
+        req.add_unredirected_header("Authorization", f"Bearer {token}")  # not passed on to another host
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data, ctype = r.read(), r.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as x:
+        if not github or x.code not in (401, 404):
+            raise
+        hint = ("the GitHub login used may not have access to it" if token else
+                "a private repository needs a login: `gh auth login`, or set GITHUB_TOKEN")
+        raise urllib.error.HTTPError(url, x.code, f"{x.reason} (wrong address or branch, or {hint})", x.headers,
+                                     None) from None
     if "text/html" in ctype or data.lstrip()[:15].lower().startswith((b"<!doctype html", b"<html")):
         raise ValueError(f"{url} returned a web page, not the file: give the file's own download link (--url), "
                          "or download it by hand and use --from-file")
@@ -251,7 +282,7 @@ SOURCES = {
         then="run pytest and a synthetic engine run, then commit the file and the lock",
         extra=github_extra("data/injection_results.tsv", INJECTION_METADATA)),
     "harmonisation": Source(
-        "harmonisation table of FINNGEN/kanta_lab_harmonisation_public",
+        "harmonisation table of FINNGEN/kanta_lab_harmonisation",
         config.HARMONISATION_TABLE_FILE, lambda e, o: download(_url(e, o)), diff_harmonisation,
         then="run pytest and a synthetic engine run, then commit the file and the lock",
         extra=github_extra("DATA/4_BuildHarmonisationTable/harmonisationTable.tsv")),

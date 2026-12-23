@@ -173,7 +173,7 @@ def get_injection_table() -> pd.DataFrame:
     return _cached("injection_table", compute)
 
 
-# --- Harmonisation table (kanta_lab_harmonisation_public DATA/4_BuildHarmonisationTable/harmonisationTable.tsv)
+# --- Harmonisation table (kanta_lab_harmonisation DATA/4_BuildHarmonisationTable/harmonisationTable.tsv)
 # One row per (TEST_NAME, MEASUREMENT_UNIT); MEASUREMENT_UNIT is the unit after primary injection, before the
 # test-name unit fixes. A row gives the fixed UNIT, the OMOP concept, and how to convert into HARMONISED_UNIT.
 HARMONISATION_COLUMNS = [
@@ -181,7 +181,7 @@ HARMONISATION_COLUMNS = [
     "has_property", "group_concept_id", "group_concept_name", "HARMONISED_UNIT", "CONVERSION",
 ]
 MAPPED = "MAPPED"  # a row whose concept the engine uses
-HARMONISATION_STATUSES = (MAPPED, "NOT-MAPPED", "IGNORE")  # plus "ERROR:<reason>"
+HARMONISATION_STATUSES = (MAPPED, "NOT-MAPPED", "UNDECIDED", "IGNORE")  # plus "ERROR:<reason>"
 # the names before 2026-12 (tables fetched before then): read as the new ones
 OLD_STATUS_NAMES = {"APPROVED": MAPPED, "NOT-APPROVED": "NOT-MAPPED"}
 _CONVERSION_RE = re.compile(r"^[0-9eE.+*/() X-]+$")
