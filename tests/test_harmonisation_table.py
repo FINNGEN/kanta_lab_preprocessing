@@ -1,4 +1,4 @@
-"""The harmonisation table (kanta_lab_harmonisation_public harmonisationTable.tsv): loading, validation, the engine
+"""The harmonisation table (kanta_lab_harmonisation harmonisationTable.tsv): loading, validation, the engine
 lookup (filters/harmonization.py harmonise) and the omop_qc threshold rescaling, on a small synthetic table."""
 
 import numpy as np
@@ -27,6 +27,7 @@ ROWS = [
     ("IGNORE", "-h-ind", "index", "index", "3052851", "Arbitrary Concentration", "", ""),
     ("ERROR:MissingConversion", "cu-alb", "ug/min", "ug/min", "3050449", "Mass Rate", "", ""),
     ("IGNORE", "zz-ignored", "g/l", "g/l", "0", "", "", ""),
+    ("UNDECIDED", "zz-undecided", "g/l", "g/l", "3000963", "Mass Concentration", "g/L", "1"),
 ]
 
 
@@ -89,6 +90,9 @@ def test_lookup_status_rules(harm_file):
     assert row(("b-hb", "e9/l"))["harmonization_omop::CONVERSION_FACTOR"] == "NA"
     assert row(("-h-ind", "index"))["harmonization_omop::OMOP_ID"] == "0"  # IGNORE
     assert row(("cu-alb", "ug/min"))["harmonization_omop::OMOP_ID"] == "0"  # ERROR:*
+    undecided = row(("zz-undecided", "g/l"))  # a candidate concept, not used
+    assert undecided["harmonization_omop::MAPPING_STATUS"] == "UNDECIDED"
+    assert undecided["harmonization_omop::OMOP_ID"] == "0" and undecided["harmonization_omop::CONVERSION_FACTOR"] == "NA"
     assert row(("b-hb", "NA"))["harmonization_omop::MEASUREMENT_UNIT"] == "NA"  # approved, no conversion
     assert row(("b-hkr", "osuus"))["harmonization_omop::CONVERSION_FACTOR"] == "100"
 
