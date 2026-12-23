@@ -43,17 +43,9 @@ Per OMOP (cached under --cache/omop=<id>/, rebuilt when its rows change or the p
   4 cause      per flag with an SP and a period: the category whose share changed most in the flagged period vs the
                SP's other periods (vs the other SPs when the SP has no other period), e.g. "decimals 1: 3% -> 96%"
 
-Usage
------
-  python3 sp_qc.py [--omop ID ...] [--input PARQUET] [--out DIR] [--cache DIR] [--scale all|raw|uln|lln]
-
---scale all (default): raw values and multiples of ULN and of LLN; TSVs per run (_uln, _lln for the scaled ones).
---scale uln / lln: every value as a multiple of its own row's upper / lower reference limit (raw value over raw limit),
-so labs on different assays compare; rows without that limit are left out; outputs and caches get _uln / _lln.
-
---omop defaults to the QC-thread concepts (creatinine, ALT, ferritin, HDL, TPO-Ab, TSH, holo-TC, CRP, sodium); --all runs
-every OMOP in the input with >= --min-rows rows, every row counted (with a value or not, as audit.py; then
-extracted --extract-batch OMOPs per pass over the input; one run at a time per cache, a lock file guards it). Writes
+Run by `python -m kanta.qc_portal run` (run_omop, one job per OMOP): raw values and multiples of each row's own upper
+(x ULN) and lower (x LLN) reference limit (raw value over raw limit), so labs on different assays compare; rows without
+that limit are left out of the scaled runs; their outputs and caches get _uln / _lln. Writes
 TSVs only (the portal draws the figures) into --out:
   sp_qc_<omop>_flags.tsv       that OMOP's flags
   sp_qc_<omop>_sp_year.tsv     per SP x year: rows with a value, shift, % above ULN / below LLN, outliers O/E, QC fail %,
@@ -93,23 +85,20 @@ import json
 import math
 import os
 import time
-import traceback
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import pandas as pd
 from kanta.privacy import (
     BELOW, MIN_N, SKETCH, _explode, cross_suppress, has_ids, merge_sketch, pset, pub, publish_tsv, share_cells, share_ok, sig_round, sketch_sql, suppress_group,
 )
 from kanta.qc_portal.common import (
-    BIN, ENGINE_DIR, LOC_CLASSES, OC_CLASSES, ORG_MAP, STAGES, _T_START, add_run_dir_arg, done_marker, end_profile, ensure_rows, group_mode_p, load_labels, loc_class, location_data, log, mark_done, outcome_counts, part_mtime, resolve_run_dir, spill_dir, sql_str, start_profile, up_to_date, wq_hist,
+    BIN, ENGINE_DIR, LOC_CLASSES, OC_CLASSES, ORG_MAP, STAGES, _T_START, add_run_dir_arg, ensure_rows, group_mode_p, load_labels, rows_src, loc_class, location_data, log, outcome_counts, part_mtime, wq_hist,
 )
 
 
-from kanta.runs import RAM_GB, duckdb_connect, latest_engine_output
+from kanta.runs import RAM_GB, latest_engine_output
 
-THREAD = ["3020564", "3006923", "3001122", "3023602", "3027238", "3009201", "43054903", "3020460", "3019550"]
 RCLIP = 2.0  # residuals clipped to +- this (log10) before binning
 MAX_GAP = 2  # missing months allowed inside a run of an SP's monthly series
 CACHE_VERSION = "v11"  # v11: harmonized limits rounded to 6 significant digits (were 6 decimals: tiny ones became 0); v10: + rows with an outcome / an abnormal outcome (n_ocf, n_oca)
@@ -257,7 +246,7 @@ def build(omop, args, con, rows):
             log(f"OMOP {omop}: cached ({cdir})")
             return {t: pd.read_parquet(cdir / f"{t}.parquet") for t in TABLES} | {"meta": meta}
 
-    P = f"read_parquet({sql_str(str(part) + '/*.parquet')})"
+    P = rows_src(con, part)
     log(f"OMOP {omop}: aggregating {part} ...")
     con.sql(f"""create or replace temp view r0 as
         select sp k_sp, test k_test, f, year, month, coalesce(cast(sex as varchar), 'U') sx,
@@ -1086,7 +1075,7 @@ def timing_table(raw, labels):
     parts = [tod.assign(sp=tod["k_sp"].map(labels.sp)), nat.assign(k_sp="__all__", sp="all labs")]
     out = []
     for (sp, kind), g in pd.concat(parts, ignore_index=True).groupby(["k_sp", "kind"], sort=False):
-        g = g.reset_index(drop=True)
+        g = g.sort_values("cat", kind="stable").reset_index(drop=True)  # ties in suppress_group: the earlier hour / day
         sets = [pset([p]) for p in g["p"]]
         tot = g["n"].sum()
         if len(set().union(*sets)) < MIN_N:
@@ -1384,10 +1373,6 @@ def write_outputs(omop, fdf, cy, ranges, args, timing=None):
 def build_parser():
     p = argparse.ArgumentParser(description=" ".join(__doc__.strip().splitlines()[2:3]),
                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument("--omop", nargs="+", default=THREAD,
-                   help="OMOP ids, space- or comma-separated (default: the QC-thread concepts)")
-    p.add_argument("--all", action="store_true", help="Every OMOP in the input with >= --min-rows rows")
-    p.add_argument("--min-rows", type=int, default=0, help="With --all: OMOPs with at least this many rows (default: every OMOP)")
     p.add_argument("--input", type=Path, default=None,
                    help="Engine output (or release) parquet; default: the input recorded in --run-dir, else the most recent run in " + str(ENGINE_DIR) + (f" (now {latest_engine_output()})" if latest_engine_output() else ""))
     p.add_argument("--org-map", type=Path, default=ORG_MAP,
@@ -1402,10 +1387,6 @@ def build_parser():
     p.add_argument("--force-rows", action="store_true",
                    help="Drop and re-extract the whole shared row cache (every OMOP's rows, and the outcome caches; "
                         "both scripts use it): only when the cached rows are wrong, e.g. after a change to the extraction")
-    p.add_argument("--scale", choices=["all", "raw", "uln", "lln"], default="all",
-                   help="Values as they are, or as multiples of each row's own upper (uln) / lower (lln) reference "
-                        "limit (assay differences drop out; rows without that limit are left out). Outputs get _uln / "
-                        "_lln in their names; all (default): raw, uln and lln")
     p.add_argument("--fence-k", type=float, default=3.0, help="Tukey fence multiplier (log10) for outliers and jumps")
     p.add_argument("--min-stratum", type=int, default=1000,
                    help="Sex x age bands with fewer rows use the pooled baseline")
@@ -1425,10 +1406,7 @@ def build_parser():
     p.add_argument("--min-cell", type=int, default=100, help="Rows an SP x year (or SP range) needs to be judged")
     p.add_argument("--min-month", type=int, default=30, help="Rows an SP x month needs in the monthly series")
     p.add_argument("--extract-batch", type=int, default=40,
-                   help="OMOPs extracted per pass over the input (more: fewer passes, more open files)")
-    p.add_argument("--skip-done", action="store_true",
-                   help="Skip the OMOPs already done (their stamp in --cache/done/) since their rows were "
-                        "cached, e.g. after lowering --min-rows; parameters and code changes are not checked")
+                   help="Row extraction: OMOPs per bucket (one pass over the input; more: more open files)")
     p.add_argument("--loc-step", type=float, default=0.3,
                    help="location_shift: the share of a lab's rows with a number changes by at least this (0-1) "
                         "between two consecutive years")
@@ -1437,141 +1415,71 @@ def build_parser():
                         "between two consecutive years")
     p.add_argument("--pos-x", type=float, default=2.0,
                    help="pos_rate: a lab's %% positive at least this many times national (or under 1 / this)")
-    p.add_argument("--profile", action="store_true",
-                   help="Also profile the run (cProfile): the top functions at the end, the raw profile in --cache/profile/ "
-                        "(the time per stage is always reported)")
-    p.add_argument("--prepare", action="store_true",
-                   help="Only fill the row cache (and the SP names) for the selected OMOPs, print them on an "
-                        "'OMOPS ...' line and stop (run_qc_all.sh then runs one job per OMOP in parallel)")
     p.add_argument("--memory-limit", default=f"{int(RAM_GB * 0.45)}GB", help="duckdb memory limit (spills beyond it)")
     p.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1), help="duckdb threads")
     return p
 
 
-def main():
-    args = build_parser().parse_args()
-    run = resolve_run_dir(args, {"out": "sp", "cache": "cache"})
-    prof = start_profile(args)
-    args.out.mkdir(parents=True, exist_ok=True)
-    con = duckdb_connect(args.memory_limit, args.threads, spill_dir(args.cache, "sp_qc"))
-    try:  # a timestamp with a time zone prints in Finnish time (a plain string is read as it is)
-        con.sql("set TimeZone = 'Europe/Helsinki'")
-    except duckdb.Error:
-        log("duckdb: no time zone support, times as stored")
-    if args.input is None:
-        raise SystemExit(f"No engine output in {ENGINE_DIR}: pass --input")
-    log(f"input: {Path(args.input).resolve()}")
-    # --omop 3036481 3009201, or 3036481,3009201 (or both mixed)
-    omops = [o.strip() for x in args.omop for o in str(x).split(",") if o.strip()]
-    bad = [o for o in omops if not o.isdigit()]
-    if bad:
-        raise SystemExit(f"--omop: not an OMOP id: {', '.join(bad)}")
-    omops = list(dict.fromkeys(omops))  # duplicates once
-    if args.all:  # every row counts, as in audit.py (a concept of outcome texts or pos / neg too)
-        c = outcome_counts(args, con).groupby("omop", as_index=False)["n"].sum()
-        omops = [str(o) for o in c.loc[c["n"] >= args.min_rows].sort_values("n", ascending=False)["omop"]]
-    with STAGES("rows (cache check / extraction)"):
-        rows = ensure_rows(omops, args, con)
-    # where the results are, per OMOP x lab x year (every row): built once here, not by each parallel job
-    with STAGES("outcome caches"):
-        loc_path = outcome_counts(args, con, by_sp=True)
-    if args.prepare:  # the row cache (and the names) only, for run_qc_all.sh's parallel single-OMOP jobs
-        oc = outcome_counts(args, con)  # audit.py's "where the results are": built once, not by each job
-        n = oc.groupby("omop")["n"].sum()
-        # each OMOP's rows (every row), for run_qc_all.sh's ETA: the jobs' run time follows their rows, not their count
-        print("OMOP_ROWS " + " ".join(f"{o}:{int(n.get(int(o), 0))}" for o in omops), flush=True)
-        print("OMOPS " + " ".join(omops), flush=True)
-        if run is not None:  # every job of run_qc_all.sh gets this folder (--run-dir): one input, one folder
-            print(f"QC_RUN {run}", flush=True)
-        end_profile(prof, args, "sp_qc_prepare")
-        return
-    with STAGES("names"):
-        base_labels = load_labels(args, rows)
-    log(f"{len(omops)} OMOP(s): {', '.join(omops)}; out {args.out}")
-    scales = ["raw", "uln", "lln"] if args.scale == "all" else [args.scale]
-    def one(omop):
-        # each OMOP names its labs from the whole input's names plus its own (add_orgs fills gaps): a copy, so that
-        # OMOPs run together (--omop a,b,c) are named exactly as each one alone
-        labels = copy.deepcopy(base_labels)
-        _SHARED.clear()  # the previous OMOP's tables for its scaled runs (left when it stopped early)
-        res = {}
-        with STAGES("locations (by lab)"):
-            lt = location_tables(location_data(omop, loc_path, con))  # where the results are, by lab (every row)
-            lflags = location_flags(omop, lt, args)
-        # the raw run always comes first: its row counts gate the scaled runs' (rows without that limit), and it
-        # carries the ranges and the times; its outputs are written only when asked for
-        for sc in ["raw"] + [x for x in scales if x != "raw"]:
-            a = argparse.Namespace(**{**vars(args), "scale": sc})
-            with STAGES(f"build {sc} (aggregates)"):
-                data = build(omop, a, con, rows)
-            if data is None:
-                continue
-            labels.add_orgs(data["orgs"])
-            r = data["rng"]
-            data["rng"] = r.assign(lhi=np.log10(r["hi_h"].astype(float)), llo=np.log10(r["lo_h"].astype(float)))
-            if sc != "raw" and "raw" not in res:
-                continue  # no raw run to gate it against: nothing is shown
-            if sc == "raw":  # detect's own gate first (cy["pub"]: a lab-year's rows with a value cover >= MIN_N
-                # people), so a concept with nothing to publish skips detect: the same end as below, without its cost
-                cyr = data["cells"][data["cells"]["year"].notna()]
-                if not pub(people(cyr, ["k_sp", "year"], "p_v")).any():
-                    log(f"OMOP {omop}: no lab-year with at least {MIN_N} people: nothing to publish, skipped")
-                    break
-            with STAGES(f"detect {sc} (flags)"):
-                fdf, cy, ranges = detect(omop, data, a, labels,
-                                                          res["raw"]["cy"] if sc != "raw" else None)
-            if lflags:  # as a likely cause of the value flags around them (every run); the flags themselves: raw
-                fdf = location_causes(fdf, lflags)
-                if sc == "raw":
-                    fdf = pd.concat([fdf, flag_frame(lflags, labels)], ignore_index=True).sort_values(
-                        "rank", ascending=False)
-            if sc == "raw" and not cy["pub"].any():
+def setup(args, con):
+    """Per process, before its OMOPs: the row cache folder, where-the-results-are per OMOP x lab x year (its path) and
+    the SP names over the whole input (the run command fills these caches first; here they are only read)."""
+    rows = ensure_rows([], args, con)
+    return rows, outcome_counts(args, con, by_sp=True), load_labels(args, rows)
+
+
+def run_omop(omop, args, con, rows, loc_path, base_labels):
+    """One OMOP: its aggregates (cached), flags and TSVs, raw and x ULN / x LLN."""
+    scales = ["raw", "uln", "lln"]
+    # each OMOP names its labs from the whole input's names plus its own (add_orgs fills gaps): a copy, so that
+    # OMOPs run together (--omop a,b,c) are named exactly as each one alone
+    labels = copy.deepcopy(base_labels)
+    _SHARED.clear()  # the previous OMOP's tables for its scaled runs (left when it stopped early)
+    res = {}
+    with STAGES("locations (by lab)"):
+        lt = location_tables(location_data(omop, loc_path, con))  # where the results are, by lab (every row)
+        lflags = location_flags(omop, lt, args)
+    # the raw run always comes first: its row counts gate the scaled runs' (rows without that limit), and it
+    # carries the ranges and the times; its outputs are written only when asked for
+    for sc in ["raw"] + [x for x in scales if x != "raw"]:
+        a = argparse.Namespace(**{**vars(args), "scale": sc})
+        with STAGES(f"build {sc} (aggregates)"):
+            data = build(omop, a, con, rows)
+        if data is None:
+            continue
+        labels.add_orgs(data["orgs"])
+        r = data["rng"]
+        data["rng"] = r.assign(lhi=np.log10(r["hi_h"].astype(float)), llo=np.log10(r["lo_h"].astype(float)))
+        if sc != "raw" and "raw" not in res:
+            continue  # no raw run to gate it against: nothing is shown
+        if sc == "raw":  # detect's own gate first (cy["pub"]: a lab-year's rows with a value cover >= MIN_N
+            # people), so a concept with nothing to publish skips detect: the same end as below, without its cost
+            cyr = data["cells"][data["cells"]["year"].notna()]
+            if not pub(people(cyr, ["k_sp", "year"], "p_v")).any():
                 log(f"OMOP {omop}: no lab-year with at least {MIN_N} people: nothing to publish, skipped")
                 break
-            with STAGES("timing table"):
-                timing = timing_table(data, labels) if sc == "raw" else None
-            res[sc] = {"cy": cy}
-            if sc not in scales:
-                continue
-            with STAGES("write TSVs"):
-                write_outputs(omop, fdf, cy, ranges, a, timing)
-            log(f"OMOP {omop}{' (' + sc + ')' if len(scales) > 1 else ''}: {len(fdf)} flags")
+        with STAGES(f"detect {sc} (flags)"):
+            fdf, cy, ranges = detect(omop, data, a, labels,
+                                                      res["raw"]["cy"] if sc != "raw" else None)
+        if lflags:  # as a likely cause of the value flags around them (every run); the flags themselves: raw
+            fdf = location_causes(fdf, lflags)
+            if sc == "raw":
+                fdf = pd.concat([fdf, flag_frame(lflags, labels)], ignore_index=True).sort_values(
+                    "rank", ascending=False)
+        if sc == "raw" and not cy["pub"].any():
+            log(f"OMOP {omop}: no lab-year with at least {MIN_N} people: nothing to publish, skipped")
+            break
+        with STAGES("timing table"):
+            timing = timing_table(data, labels) if sc == "raw" else None
+        res[sc] = {"cy": cy}
+        if sc not in scales:
+            continue
         with STAGES("write TSVs"):
-            write_locations(omop, lt, labels, args)
-        if not any(sc in res for sc in scales):
-            if has_locations(lt, lflags):  # no numbers to check (e.g. a pos / neg test): where the results are only
-                fdf = flag_frame(lflags, labels)
-                publish_tsv(fdf.drop(columns=["k_sp", "start", "end", "show", "rows_show", "rank"]),
-                            f"{args.out / f'sp_qc_{omop}'}_flags.tsv")
-
-    failed = []
-    for i, omop in enumerate(omops, 1):  # one OMOP's failure (an error, or a refused TSV) is logged and skipped, not the run
-        log(f"PROGRESS {i}/{len(omops)} OMOP {omop}")  # for run_qc_all.sh's progress bar
-        sfx = scale_sfx(argparse.Namespace(scale=scales[0])) if len(scales) == 1 else ""
-        done = done_marker(args.cache, "sp_qc", omop, sfx)
-        if args.skip_done:  # the stamp is written last: there, the OMOP is done
-            if up_to_date(done, rows / f"omop={omop}"):
-                log(f"OMOP {omop}: done already, skipped (--skip-done)")
-                log(f"RESULT OMOP {omop} ok")
-                continue
-        try:
-            one(omop)
-            mark_done(done)
-            log(f"RESULT OMOP {omop} ok")  # run_qc_all.sh's group jobs: how each OMOP ended
-        except SystemExit as e:  # stopped on purpose (e.g. a refused TSV): logged, the others go on
-            if len(omops) == 1:
-                raise
-            log(f"OMOP {omop}: skipped: {e}")
-            log(f"RESULT OMOP {omop} skipped")
-        except Exception:  # an unexpected error: logged with its traceback, the run goes on
-            if len(omops) == 1:
-                raise
-            failed.append(omop)
-            log(f"OMOP {omop}: FAILED, skipped:\n{traceback.format_exc()}")
-            log(f"RESULT OMOP {omop} failed")
-    if failed:
-        log(f"{len(failed)} OMOP(s) failed: {', '.join(failed)} (tracebacks above)")
-    end_profile(prof, args, "sp_qc_" + (omops[0] if len(omops) == 1 else f"{len(omops)}omops"))
-
-if __name__ == "__main__":
-    main()
+            write_outputs(omop, fdf, cy, ranges, a, timing)
+        log(f"OMOP {omop}{' (' + sc + ')' if len(scales) > 1 else ''}: {len(fdf)} flags")
+    with STAGES("write TSVs"):
+        write_locations(omop, lt, labels, args)
+    if not any(sc in res for sc in scales):
+        if has_locations(lt, lflags):  # no numbers to check (e.g. a pos / neg test): where the results are only
+            fdf = flag_frame(lflags, labels)
+            publish_tsv(fdf.drop(columns=["k_sp", "start", "end", "show", "rows_show", "rank"]),
+                        f"{args.out / f'sp_qc_{omop}'}_flags.tsv")
