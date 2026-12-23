@@ -1,7 +1,7 @@
 ---
 name: update-posneg
 description: Review the free-text pos/neg table (src/kanta/engine/data/pos_text_mapping.tsv) with a tally from an engine run (kanta.learn.posneg) as input. Decisions of concepts the mapping moved are carried over first, one question per concept; then goes through new keys and undecided rows one at a time (any-test pos/neg texts first, then test-specific "+" texts), suggests a value from earlier decisions on similar texts (regex) and then common sense, records the answers, and writes the table back with refreshed counts. Then privacy scan, pytest, synthetic check and a data commit.
-argument-hint: <path to pos_text_tally.tsv (required)>
+argument-hint: <path to pos_text_tally.tsv (required)> [prune soft|hard]
 ---
 
 # pos/neg table review: $ARGUMENTS
@@ -43,6 +43,8 @@ written but not committed; finish that first (step 6), then start the new one. A
 an entry for now: no decision, no evidence, not written, and it doesn't come up again until `q --clear-passes` (ask
 at the start whether to revisit the passes).
 
+With `prune soft` or `prune hard` after the tally's path, do no review: `q --status`, `q --run-info`, then step 7.
+
 ## 1. The tally
 The input is the path of a `pos_text_tally.tsv` (the skill's argument). Without one, stop and ask for it. It comes
 from the WDL's `learn` task (release folder `tallies/`) or from `kanta.learn.posneg --out <folder>` run by hand on
@@ -63,7 +65,18 @@ now), but say so. No log, or one without a META header: ask which run the tally 
 so), and the new test keys of decided `*` texts (they take the `*` value without a question). Report the numbers.
 
 ## 3. Suggestions: earlier decisions first, then common sense
-Each suggestion names where it comes from; the first level with evidence decides.
+Each suggestion names where it comes from. Two rules come before the levels, in both passes; otherwise the first level
+with evidence decides:
+- **Inconclusive**: `+/-`, `-/+`, `+/-*`, `Resultat: +/-` and the like → NA. A grade with it doesn't change that; a
+  plain weak positive (`heikko pos`, `heikko+`) is not this and stays 1.
+- **Several pos/neg in one text**: NA, also when they all agree, if they are results of different tests or targets (a
+  package: `gluk neg ... prot neg nitr neg`, chlamydia and gonorrhoea, blood group and antibody screen). Only when
+  every one of them is about the same result do they count as one → its value: the result said twice (`Tehty;
+  NEGATIIVINEN; NEGATIIVINEN`), or next to its reference (`Tutkimuksen tulos: Negat. Viitearvot: Negat.`). Can't tell
+  → NA.
+
+Some earlier decisions go against the second rule (all-negative packages decided 0): don't follow them as evidence,
+name them on the card.
 
 **Any-test (`*`) entries**
 1. `same_norm`: decided `*` texts equal once case, spaces and punctuation are ignored → their value.
@@ -77,8 +90,9 @@ Each suggestion names where it comes from; the first level with evidence decides
    header (`Tutkimuksen tulos: …`) can be followed by different results; then say so and go on.
 4. `same_words`: counts of decided values among `*` texts with the same pos/neg words: a hint, quote it with its
    counts, never decide on it alone when it's mixed.
-5. Common sense: neg/negat/negatiivinen/ei todettu → 0; pos/posit/positiivinen → 1; both pos and neg, a package of
-   several results (`gluk neg ... veri 1+`), a reference or method text, a question (`pos?`) → NA, say why.
+5. Common sense: neg/negat/negatiivinen/ei todettu → 0; pos/posit/positiivinen → 1; a package with
+   one pos/neg and other results (`gluk neg ... veri 1+`), a reference or method text, a question (`pos?`) → NA, say
+   why.
 
 **Test-specific entries**
 1. `info`: why the entry is there. A concept that moved, with this text decided on the old one → that value.
@@ -109,7 +123,8 @@ question; header the analyte), with four options: "Carry all over", "One by one"
 - One by one: `q --next one:<new OMOP>` until it is empty, each entry asked as below with the old value proposed.
 - Pass: `q --decide "1-<n>=pass"`.
 
-Then `q --next move` again, until nothing is left.
+Then `q --next move` again, until nothing is left. The old concepts' rows stay in the table, unused, until a prune
+(step 7).
 
 ### Then one entry at a time
 The any-test pass (`q --next any`), then the test pass (`q --next test`): each prints the next entry (most
@@ -170,5 +185,30 @@ EOF
 ```
 `--commit` writes `data: pos_text_mapping from <run name>`, commits only the table (whatever else is staged), refuses
 on master or a detached HEAD, and moves `decisions.tsv` aside so the next review starts clean. A failed check: stop
-and report, no commit; the table stays written and `q --status` brings it up next time. Give the user the commit and
-`git push` as the next command.
+and report, no commit; the table stays written and `q --status` brings it up next time. Then offer the soft prune
+(step 7), and give the user the commit(s) and `git push` as the next command.
+
+## 7. Prune: old rows out of the table
+Never part of a review's commit. Rows that no longer match anything do no harm (the engine never matches them), but
+they count as evidence. Two prunes:
+- `soft`: the rows of concepts gone from the harmonisation table. Offered after every review, also one stopped early,
+  once it is committed: run `q --prune soft`; with no rows, or only "only here" rows the user kept before, say nothing;
+  when it prints `blocked:` (e.g. moved concepts left), say why it has to wait, in one line. Otherwise ask with
+  AskUserQuestion (header "Soft prune"; the counts and the "only here" rows in the question): "Drop <n>, keep the <m>
+  decided only here (Recommended)", "Choose per row" (then one question per "only here" row), "Not now".
+- `hard`: only when the user asks, after a release: every row whose key isn't in the tally of its final, full run. Ask
+  the user to confirm that the run `--run-info` names is that one (the script can't know).
+
+```bash
+q --prune soft
+q --prune soft --drop
+```
+The first only lists: undecided rows, decided ones whose text has the same value on a row that stays ("copied"), and
+decisions found nowhere else ("only here"), numbered. For a hard prune, report the counts, then ask about each "only
+here" row (keep it, or drop it) and whether to go ahead. The second drops the first two kinds, plus the "only here"
+rows whose numbers are given (`--drop 1 3`). It refuses while an answer, an uncommitted table or a moved concept
+waits, when a row to drop is in the tally, and when the tally's run was a `--test` run or used another harmonisation
+table.
+
+Then the checks of step 6, and `q --commit "<run name>, <soft | hard> prune"` with the counts in the body
+(not `q --report`: it stops on any lost row).
