@@ -1,768 +1,1240 @@
 ID	LOW_LIMIT	HIGH_LIMIT	LOW_PROBLEM	HIGH_PROBLEM	people	low_people	high_people	NAME
-3009542	0.35	50.0	0	0	477678	1861	37600	Hematocrit [Volume Fraction] of Blood by calculation
-3000963	118.0	167.0	0	0	477786	197252	39695	Hemoglobin [Mass/volume] in Blood
-3010813	3.4	8.1	0	0	477783	57085	346578	Leukocytes [#/volume] in Blood
-3026361	3.92	5.7	0	0	477717	201089	26088	Erythrocytes [#/volume] in Blood
-3007461	151.0	359.0	0	0	477542	101528	167111	Platelets [#/volume] in Blood
-3024731	80.0	98.0	0	0	477675	46433	105897	MCV [Entitic mean volume] in Red Blood Cells
-3035941	27.0	33.0	0	0	477689	71583	74266	MCH [Entitic mass]
-3020564	10.0	99.0	0	0	464090	79	133139	Creatinine [Moles/volume] in Serum or Plasma
-3023103	3.3	4.9	0	0	442989	98108	67795	Potassium [Moles/volume] in Serum or Plasma
-3019550	137.0	145.0	0	0	442341	192233	80384	Sodium [Moles/volume] in Serum or Plasma
-3003338	318.0	364.0	0	0	377476	130288	12938	MCHC [Entitic Mass/volume] in Red Blood Cells
-3002385	-inf	15.0	0	0	384070		137433	Erythrocyte [DistWidth] in Red Blood Cells
-40764999	11.0	inf	0	0	401000	5550		Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (CKD-EPI)/1.73 sq M
-3006923	1.0	49.0	0	0	461126	7	161525	Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma
-3020460	-inf	20.0	0	1	378914		259219	C reactive protein [Mass/volume] in Serum or Plasma
-3035995	35.0	105.0	0	0	345978	11618	98133	Alkaline phosphatase [Enzymatic activity/volume] in Serum or Plasma
-3032080	0.9	5.3	0	0	201530	42188	7505	INR in Blood by Coagulation assay
-3013650	0.06	6.69	0	0	266804	1301	95422	Neutrophils [#/volume] in Blood by Automated count
-3001308	0.0	12.2	0	0	436028	12	22	Cholesterol in LDL [Moles/volume] in Serum or Plasma
-3004410	-inf	5.99	0	0	413507		127857	Hemoglobin A1c/Hemoglobin.total in Blood
-3021589	-inf	inf	0	0	201990			Normoblasts [#/volume] in Blood
-3009201	0.34	6.46	0	0	413562	41868	29606	Thyrotropin [Units/volume] in Serum or Plasma
-3019900	-inf	14.1	0	0	431654		114	Cholesterol [Moles/volume] in Serum or Plasma
-3023602	0.18	inf	0	0	428519	74		Cholesterol in HDL [Moles/volume] in Serum or Plasma
-3018251	-inf	6.0	0	0	415214		205752	Fasting glucose [Moles/volume] in Serum or Plasma
-3013115	0.0	inf	0	0	250283	26964		Eosinophils [#/volume] in Blood
-3048773	-inf	2.58	0	0	406403		62497	Triglyceride [Moles/volume] in Serum or Plasma --fasting
-3019198	0.0	8.51	0	0	249565	88	1376	Lymphocytes [#/volume] in Blood
-3006315	0.0	1.0	0	0	244971	2081	1630	Basophils [#/volume] in Blood
-3001604	0.0	12.0	0	0	244420	380	45	Monocytes [#/volume] in Blood
-3008486	9.1	23.0	0	0	352915	7681	16147	Thyroxine (T4) free [Moles/volume] in Serum or Plasma
-3002030	20.0	52.0	0	0	229853	92127	15503	Lymphocytes/Leukocytes in Blood
-3006140	3.0	22.0	0	0	241457	8169	41766	Bilirubin.total [Moles/volume] in Serum or Plasma
-3018010	37.0	81.0	0	0	228305	25485	33479	Neutrophils/Leukocytes in Blood
-3019069	0.31	11.0	0	0	222244	1204	78357	Monocytes/Leukocytes in Blood
-3006504	0.0	6.0	0	0	221686	46139	48458	Eosinophils/Leukocytes in Blood
-3022096	0.0	1.0	0	0	220490	7	44611	Basophils/Leukocytes in Blood
-3013707	-inf	37.0	0	0	336044		55354	Erythrocyte sedimentation rate [Velocity] in Red Blood Cells by Westergren method
-3016431	1.16	1.31	0	0	211908	56138	30237	Calcium.ionized [Moles/volume] adjusted to pH 7.4 in Serum or Plasma
-3021347	-inf	inf	0	0	203536			Calcium.ionized [Moles/volume] in Serum or Plasma
-3013826	2.2	30.6	0	0	259739	295	1296	Glucose [Moles/volume] in Serum or Plasma
-3026910	2.0	57.0	0	0	317218	6	86855	Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma
-3024561	34.0	50.0	0	0	206166	86078	861	Albumin [Mass/volume] in Serum or Plasma
-3001122	7.0	369.0	0	0	241765	14080	25737	Ferritin [Mass/volume] in Serum or Plasma
-3015736	-inf	8.5	0	0	204277		8339	pH of Urine
-3013603	-inf	6.24	0	0	129638		22548	Prostate specific Ag [Mass/volume] in Serum or Plasma
-3018418	-inf	inf	0	0	136644			pH of Serum or Plasma
-3009508	-inf	inf	0	0	165407			Creatinine [Moles/volume] in Urine
-40771025	10.0	inf	0	0	219450	28		25-Hydroxyvitamin D3+25-Hydroxyvitamin D2 [Moles/volume] in Serum or Plasma
-3015377	2.15	2.51	0	0	163592	12620	26822	Calcium [Moles/volume] in Serum or Plasma
-3018095	-inf	10.0	0	0	158741		81378	Leukocytes [#/volume] in Urine
-3013721	8.0	44.0	0	0	161096	365	37994	Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma
-3002582	-inf	17.1	0	0	151235		70250	Erythrocytes [#/volume] in Urine
-3033658	70.0	130.0	0	0	117611	33165	14492	Prothrombin time (PT) actual/Normal
-3019800	-inf	0.019	0	1	117646		54675	Troponin T.cardiac [Mass/volume] in Serum or Plasma
-3014576	96.0	111.0	0	0	64699	7288	8036	Chloride [Moles/volume] in Serum or Plasma
-3030467	-inf	10.0	0	0	130399		6779	Casts [#/volume] in Urine by Automated count
-3025839	-inf	2.4	0	0	214193		29379	Triglyceride [Moles/volume] in Serum or Plasma
-3003396	-2.5	2.5	0	0	53733	19514	20849	Base excess in Arterial blood by calculation
-3027946	33.752868993	45.003825324	0	0	52761	21131	16425	Carbon dioxide [Partial pressure] in Arterial blood
-3027801	63.755419208999996	99.75847946820001	0	0	52730	17261	28800	Oxygen [Partial pressure] in Arterial blood
-3019977	7.35	7.45	0	0	51711	15752	24540	pH of Arterial blood
-3016771	25.0	inf	0	0	149986	16074		Amylase [Enzymatic activity/volume] in Serum or Plasma
-3029187	-inf	659.0	0	1	122179		51403	Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Serum or Plasma
-3003458	0.72	1.68	0	0	62747	12088	7044	Phosphate [Moles/volume] in Serum or Plasma
-3016502	95.0	98.5	0	0	46431	20223	23882	Oxygen saturation in Arterial blood
-3002173	100.0	173.0	0	0	44164	12250	687	Hemoglobin [Mass/volume] in Arterial blood
-3019150	1.0	inf	0	0	103904	18		Specific gravity of Urine by Refractometry
-3020682	-inf	2.7	0	0	111085		38471	Albumin/Creatinine [Ratio] in Urine
-3012516	-inf	1.602	0	0	110883		1907	Albumin [Mass/volume] in Urine
-3020779	2.1	12.2	0	1	41776	1361	15034	Urea [Moles/volume] in Serum or Plasma
-3014111	0.5	2.2	0	0	41301	4227	10935	Lactate [Moles/volume] in Serum or Plasma
-3026493	138.0	475.0	0	0	119980	1636	22940	Urate [Moles/volume] in Serum or Plasma
-3014007	94.0	98.0	0	0	31031	16780	8290	Fractional oxyhemoglobin in Arterial blood
-3028653	0.4	2.0	0	0	30857	5364	8431	Carboxyhemoglobin/Hemoglobin.total in Arterial blood
-3007220	35.0	272.0	0	0	140479	11847	26911	Creatine kinase [Enzymatic activity/volume] in Serum or Plasma
-3006217	-inf	2.0	0	0	29539		354	Methemoglobin/Hemoglobin.total in Arterial blood
-3016293	-inf	inf	0	0	33385			Bicarbonate [Moles/volume] in Serum or Plasma
-3014218	22.0	26.0	0	0	29170	9740	12829	Bicarbonate [Moles/volume] standard in Arterial blood
-3000850	-inf	9.8	0	0	103877		29020	Epithelial cells [#/volume] in Urine
-3015399	0.5	4.4	0	0	122571	212	29957	Transferrin receptor.soluble [Mass/volume] in Serum or Plasma
-3012095	0.71	1.9	0	0	79986	16699	109	Magnesium [Moles/volume] in Serum or Plasma
-40762365	14.8	23.0	1	0	29553	13031	392	Oxygen content in Arterial blood by calculation
-3021337	-inf	0.043000000000000003	0	0	66364		21641	Troponin I.cardiac [Mass/volume] in Serum or Plasma
-3030306	-inf	10.0	0	0	81737		5277	Epithelial cells.non-squamous [#/volume] in Urine by Automated count
-42868674	60.0	inf	0	0	51393	35		Cholesterol in HDL/Cholesterol.total [Molar ratio] in Serum or Plasma
-3026782	50.0	2000.0	0	0	84763	174	59	Osmolality of Urine
-43054903	-inf	inf	0	0	133167			Holo-transcobalamin II [Moles/volume] in Serum
-3022250	110.0	250.0	0	0	54621	320	21830	Lactate dehydrogenase [Enzymatic activity/volume] in Serum or Plasma by Lactate to pyruvate reaction
-3017732	1.58	7.0	0	0	67157	4377	12936	Neutrophils [#/volume] in Blood
-3035350	-inf	inf	0	0	65430			Ketones [Presence] in Urine by Test strip
-3029879	-inf	10.0	0	0	74712		14383	Epithelial cells.squamous [#/volume] in Urine by Automated count
-3021960	6.9	236.0	0	0	136958	16856	33	Folate [Moles/volume] in Serum or Plasma
-3022948	9.0	34.0	0	0	85848	34813	2777	Iron [Moles/volume] in Serum or Plasma
-3009261	-inf	inf	0	0	63873			Glucose [Presence] in Urine by Test strip
-3020059	2.15	2.51	0	0	86670	605	30389	Calcium [Moles/volume] corrected for albumin in Serum or Plasma
-3004789	1760.0	3600.0	0	0	80675	14441	3324	Transferrin [Mass/volume] in Serum or Plasma
-3021601	-inf	1.0	0	0	60142		313	Nitrite [Presence] in Urine by Test strip
-3002032	-2.5	2.5	0	0	48657	12003	23579	Base excess in Venous blood by calculation
-3021447	39.753379036199995	54.754654144199996	0	0	49733	20460	6933	Carbon dioxide [Partial pressure] in Venous blood
-3012544	7.32	7.42	0	0	48272	9969	18244	pH of Venous blood
-3001784	0.0	inf	0	0	54420	5		Prostate Specific Ag Free/Prostate specific Ag.total in Serum or Plasma
-3029937	-inf	inf	0	0	59650			Albumin [Presence] in Urine by Test strip
-3000185	7.1	1600.0	0	0	73764	10648	53	Iron saturation [Mass Fraction] in Serum or Plasma
-3005013	-inf	inf	0	0	56146			Prostate Specific Ag Free [Mass/volume] in Serum or Plasma
-3008152	21.0	27.4	0	0	26644	6446	8833	Bicarbonate [Moles/volume] in Arterial blood
-3019225	-inf	7.47	0	0	40539		2847	pH of Specimen
-3048689	-inf	94.0	0	0	61572		25217	Calprotectin [Mass/mass] in Stool
-3051714	-inf	600.0	0	1	87159		41208	Fibrin D-dimer FEU [Mass/volume] in Platelet poor plasma
-3009035	36.0	617.0	0	0	90970	56	21025	Cobalamin (Vitamin B12) [Moles/volume] in Serum or Plasma
-3003785	-inf	4.7	0	0	37317		10763	Carcinoembryonic Ag [Mass/volume] in Serum or Plasma
-3018677	23.0	37.0	0	0	69297	4714	9470	aPTT in Platelet poor plasma by Coagulation assay
-3024354	30.002550216	50.2542716118	0	0	41887	24029	10829	Oxygen [Partial pressure] in Venous blood
-3027945	0.6	2.4	0	0	54570	2120	14189	Reticulocytes/Erythrocytes in Blood
-3005772	-inf	5.0	0	0	51878		22677	Bilirubin.conjugated [Moles/volume] in Serum or Plasma
-3000067	1.5	100.0	0	1	34759	43	11369	Parathyrin.intact [Mass/volume] in Serum or Plasma
-3007628	22.0	28.0	0	0	31101	9924	4967	Bicarbonate [Moles/volume] standard in Venous blood
-3048816	1.15	1.3	0	0	34499	3868	4425	Calcium.ionized [Moles/volume] adjusted to pH 7.4 in Blood
-3023024	33.752868993	45.003825324	0	0	31737	8343	6082	Carbon dioxide [Partial pressure] in Capillary blood
-3024928	65.4	79.7	1	0	35981	25213	13060	Oxygen saturation in Venous blood
-3009343	7.35	7.45	0	0	30731	4408	11322	pH of Capillary blood
-3002109	-inf	4.0	0	0	60272		19830	Cholesterol in LDL/Cholesterol in HDL [Mass Ratio] in Serum or Plasma
-3026989	2.7	6.6	0	0	31603	1374	3896	Triiodothyronine (T3) Free [Moles/volume] in Serum or Plasma
-3005719	6200.0	15000.0	0	0	38250	4559	5310	IgG [Mass/volume] in Serum or Plasma
-3030981	-inf	8.0	0	0	42416		1198	Hyaline casts [#/volume] in Urine by Automated count
-3007164	420.0	4700.0	0	0	73694	1217	4170	IgA [Mass/volume] in Serum or Plasma
-3036481	6.0	1422.0	0	0	46557	68	272	Cortisol [Moles/volume] in Serum or Plasma
-3041096	-inf	inf	0	0	39070			Erythrocytes [Presence] in Urine by Automated
-3003031	-inf	2.5	0	0	60297		4621	Transferrin.carbohydrate deficient.disialo/Transferrin.total in Serum or Plasma
-40763086	-inf	inf	0	0	39285			Leukocyte esterase [Presence] in Urine by Automated test strip
-3013742	160.0	400.0	0	0	44752	13859	594	Prealbumin [Mass/volume] in Serum or Plasma
-3020891	-inf	inf	0	0	23297			Body temperature
+3009542	0.35	50.0	0	0	477701	1762	37658	Hematocrit [Volume Fraction] of Blood by calculation
+3000963	118.0	167.0	0	0	477814	197493	39793	Hemoglobin [Mass/volume] in Blood
+3010813	3.4	8.1	0	0	477811	58004	346701	Leukocytes [#/volume] in Blood
+3026361	3.92	5.7	0	0	477721	201092	26082	Erythrocytes [#/volume] in Blood
+3007461	151.0	359.0	0	0	477550	101513	167154	Platelets [#/volume] in Blood
+3024731	80.0	98.0	0	0	477723	46459	105944	MCV [Entitic mean volume] in Red Blood Cells
+3035941	27.0	33.0	0	0	477712	71632	74241	MCH [Entitic mass]
+3020564	10.0	99.0	0	0	464224	80	133255	Creatinine [Moles/volume] in Serum or Plasma
+3023103	3.3	4.9	0	0	443073	98352	67524	Potassium [Moles/volume] in Serum or Plasma
+3019550	137.0	145.0	0	0	442346	191574	80243	Sodium [Moles/volume] in Serum or Plasma
+3003338	318.0	364.0	0	0	377522	130408	12945	MCHC [Entitic Mass/volume] in Red Blood Cells
+3002385	-inf	15.0	0	0	386964		139060	Erythrocyte [DistWidth] in Red Blood Cells
+3006923	1.0	49.0	0	0	461131	7	161531	Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma
+3020460	-inf	20.0	0	1	374694		253729	C reactive protein [Mass/volume] in Serum or Plasma
+40764999	7.0	inf	0	0	339598	2033		Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (CKD-EPI)/1.73 sq M
+40771922	60.0	inf	0	0	316841	73765		Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by based on 1.73 sq M
+3017732	0.06	6.69	0	0	287464	1579	105477	Neutrophils [#/volume] in Blood
+3035995	35.0	105.0	0	0	346020	11616	98162	Alkaline phosphatase [Enzymatic activity/volume] in Serum or Plasma
+3022217	0.9	4.4	0	0	202342	42279	14550	INR in Platelet poor plasma by Coagulation assay
+3001308	0.0	12.2	0	0	436506	12	22	Cholesterol in LDL [Moles/volume] in Serum or Plasma
+3004410	-inf	5.99	0	0	413786		127915	Hemoglobin A1c/Hemoglobin.total in Blood
+3001490	-inf	inf	0	0	202644			Nucleated erythrocytes [#/volume] in Blood
+3009201	0.34	6.46	0	0	413573	41891	29613	Thyrotropin [Units/volume] in Serum or Plasma
+3019900	-inf	14.1	0	0	431868		114	Cholesterol [Moles/volume] in Serum or Plasma
+3023602	0.18	inf	0	0	429496	74		Cholesterol in HDL [Moles/volume] in Serum or Plasma
+3018251	-inf	6.0	0	0	415075		205748	Fasting glucose [Moles/volume] in Serum or Plasma
+3013115	0.0	inf	0	0	250188	26924		Eosinophils [#/volume] in Blood
+3048773	-inf	2.58	0	0	406980		62619	Triglyceride [Moles/volume] in Serum or Plasma --fasting
+3019198	0.0	8.5	0	0	250485	88	1384	Lymphocytes [#/volume] in Blood
+3006315	0.0	1.0	0	0	244821	2096	1651	Basophils [#/volume] in Blood
+3001604	0.0	12.0	0	0	244352	379	46	Monocytes [#/volume] in Blood
+3008486	9.1	23.0	0	0	352935	7683	16149	Thyroxine (T4) free [Moles/volume] in Serum or Plasma
+3006140	3.0	22.0	0	0	242068	8213	41819	Bilirubin.total [Moles/volume] in Serum or Plasma
+3006504	0.0	6.0	0	0	224382	46226	48708	Eosinophils/Leukocytes in Blood
+3019069	0.3	11.0	0	0	223646	1011	78267	Monocytes/Leukocytes in Blood
+3022096	0.0	1.0	0	0	222060	7	45574	Basophils/Leukocytes in Blood
+3015183	-inf	37.0	0	0	336663		55406	Erythrocyte sedimentation rate [Velocity] in Red Blood Cells
+3016431	1.16	1.31	0	0	224852	54083	32179	Calcium.ionized [Moles/volume] adjusted to pH 7.4 in Serum or Plasma
+3013826	2.2	inf	0	0	261990	306		Glucose [Moles/volume] in Serum or Plasma
+3021347	-inf	inf	0	0	205036			Calcium.ionized [Moles/volume] in Serum or Plasma
+3026910	2.0	57.0	0	0	317285	6	86893	Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma
+3024561	34.0	50.0	0	0	206177	86123	863	Albumin [Mass/volume] in Serum or Plasma
+3002030	18.0	52.0	0	0	161911	49851	9229	Lymphocytes/Leukocytes in Blood
+3018010	37.0	80.0	0	0	157843	14591	20644	Neutrophils/Leukocytes in Blood
+3001122	7.0	369.0	0	0	241765	14074	25737	Ferritin [Mass/volume] in Serum or Plasma
+3015736	4.0	8.5	0	0	225075	8	8532	pH of Urine
+3008342	34.0	81.0	0	0	96683	8252	15392	Neutrophils/Leukocytes in Blood by Automated count
+3037511	20.0	52.0	0	0	96607	40786	6966	Lymphocytes/Leukocytes in Blood by Automated count
+3018418	-inf	inf	0	0	156916			pH of Serum or Plasma
+3013603	-inf	6.24	0	0	129740		22593	Prostate specific Ag [Mass/volume] in Serum or Plasma
+3009508	-inf	inf	0	0	166433			Creatinine [Moles/volume] in Urine
+40771025	10.0	inf	0	0	219504	28		25-Hydroxyvitamin D3+25-Hydroxyvitamin D2 [Moles/volume] in Serum or Plasma
+3018095	-inf	10.0	0	0	159257		81742	Leukocytes [#/volume] in Urine
+3015377	2.15	2.51	0	0	163592	12619	26829	Calcium [Moles/volume] in Serum or Plasma
+3002582	-inf	17.6	0	0	153089		70747	Erythrocytes [#/volume] in Urine
+3013721	8.0	44.0	0	0	161162	365	38009	Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma
+3005353	70.0	130.0	0	0	119424	33575	14638	Prothrombin activity actual/normal in Platelet poor plasma by Coagulation assay
+3033543	-inf	inf	0	0	131902			Specific gravity of Urine
+3030467	-inf	10.0	0	0	146610		7514	Casts [#/volume] in Urine by Automated count
+3019800	-inf	0.019	0	1	118123		55252	Troponin T.cardiac [Mass/volume] in Serum or Plasma
+3014576	96.0	111.0	0	0	63850	7181	8430	Chloride [Moles/volume] in Serum or Plasma
+3025839	-inf	2.4	0	0	213372		29272	Triglyceride [Moles/volume] in Serum or Plasma
+3003396	-2.5	2.5	0	0	53744	19515	20867	Base excess in Arterial blood by calculation
+3027946	33.752868993	45.003825324	0	0	53073	21225	16537	Carbon dioxide [Partial pressure] in Arterial blood
+3027801	63.755419208999996	99.75847946820001	0	0	53044	17413	28878	Oxygen [Partial pressure] in Arterial blood
+3019977	7.35	7.45	0	0	51937	15827	24565	pH of Arterial blood
+3029187	-inf	659.0	0	1	124572		52437	Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Serum or Plasma
+3016502	95.0	98.5	0	0	49843	21072	25625	Oxygen saturation in Arterial blood
+3016771	25.0	118.0	0	0	150523	16051	12208	Amylase [Enzymatic activity/volume] in Serum or Plasma
+3003458	0.72	1.68	0	0	63362	12188	7105	Phosphate [Moles/volume] in Serum or Plasma
+3002173	100.0	168.0	0	0	45867	12764	1271	Hemoglobin [Mass/volume] in Arterial blood
+3020682	-inf	2.8	0	0	114275		39207	Albumin/Creatinine [Ratio] in Urine
+3012516	-inf	1.675	0	0	112056		1836	Albumin [Mass/volume] in Urine
+3014111	0.5	2.2	0	0	47122	4504	12692	Lactate [Moles/volume] in Serum or Plasma
+3014218	22.0	26.0	0	0	37798	11571	17231	Bicarbonate [Moles/volume] standard in Arterial blood
+3026493	140.0	475.0	0	0	124196	1814	23855	Urate [Moles/volume] in Serum or Plasma
+3020779	2.1	12.0	0	1	42370	1332	15182	Urea [Moles/volume] in Serum or Plasma
+3014007	94.0	98.0	0	0	31031	16780	8282	Fractional oxyhemoglobin in Arterial blood
+3028653	0.4	2.0	0	0	31227	5386	8518	Carboxyhemoglobin/Hemoglobin.total in Arterial blood
+3006217	-inf	2.0	0	0	31264		369	Methemoglobin/Hemoglobin.total in Arterial blood
+3007220	35.0	273.0	0	0	140871	11860	26883	Creatine kinase [Enzymatic activity/volume] in Serum or Plasma
+3016293	-inf	inf	0	0	33970			Bicarbonate [Moles/volume] in Serum or Plasma
+3015399	0.5	4.4	0	0	125112	212	30757	Transferrin receptor.soluble [Mass/volume] in Serum or Plasma
+3012095	0.71	0.99	0	0	79830	16699	9345	Magnesium [Moles/volume] in Serum or Plasma
+40762365	14.8	23.0	1	0	30210	13310	399	Oxygen content in Arterial blood by calculation
+3021337	-inf	0.043000000000000003	0	0	67783		22257	Troponin I.cardiac [Mass/volume] in Serum or Plasma
+3000850	-inf	9.8	0	0	96687		27792	Epithelial cells [#/volume] in Urine
+3023884	0.06	inf	0	0	52364	36		Cholesterol in HDL/Cholesterol.total [Mass Ratio] in Serum or Plasma
+43054903	-inf	inf	0	0	139108			Holo-transcobalamin II [Moles/volume] in Serum
+3026782	56.21	2000.0	0	0	87738	194	59	Osmolality of Urine
+3030306	-inf	10.0	0	0	81970		5286	Epithelial cells.non-squamous [#/volume] in Urine by Automated count
+3016436	107.0	250.0	0	0	56607	275	22152	Lactate dehydrogenase [Enzymatic activity/volume] in Serum or Plasma
+3028893	-inf	inf	0	0	65680			Ketones [Presence] in Urine
+3029879	-inf	10.0	0	0	74712		14385	Epithelial cells.squamous [#/volume] in Urine by Automated count
+3021960	6.9	236.0	0	0	136958	16857	33	Folate [Moles/volume] in Serum or Plasma
+3020650	-inf	inf	0	0	64696			Glucose [Presence] in Urine
+3022948	9.0	34.0	0	0	86043	34913	2783	Iron [Moles/volume] in Serum or Plasma
+3020059	2.15	2.51	0	0	88538	804	30502	Calcium [Moles/volume] corrected for albumin in Serum or Plasma
+3001784	0.0	inf	0	0	56248	5		Prostate Specific Ag Free/Prostate specific Ag.total in Serum or Plasma
+3004789	1760.0	3600.0	0	0	82467	14507	3370	Transferrin [Mass/volume] in Serum or Plasma
+3021447	39.753379036199995	54.754654144199996	0	0	51930	21588	7161	Carbon dioxide [Partial pressure] in Venous blood
+3002032	-2.5	2.5	0	0	51516	12503	25173	Base excess in Venous blood by calculation
+3042812	-inf	1.0	0	0	60347		314	Nitrite [Presence] in Urine
+3025987	-inf	inf	0	0	59829			Albumin [Presence] in Urine
+3012544	7.32	7.42	0	0	50535	9794	19116	pH of Venous blood
+3000185	6.0	1600.0	0	0	75930	8095	53	Iron saturation [Mass Fraction] in Serum or Plasma
+3005013	-inf	inf	0	0	56169			Prostate Specific Ag Free [Mass/volume] in Serum or Plasma
+3019225	-inf	8.0	0	0	42137		312	pH of Specimen
+42868678	-inf	6300000.0	0	0	113923		1072	Cholesterol non HDL [Moles/volume] in Serum or Plasma
+3048689	-inf	94.0	0	0	62290		25697	Calprotectin [Mass/mass] in Stool
+3018677	23.0	37.0	0	0	71378	4835	9782	aPTT in Platelet poor plasma by Coagulation assay
+3024354	30.002550216	50.2542716118	0	0	43158	24922	11158	Oxygen [Partial pressure] in Venous blood
+3007628	23.0	28.0	0	0	35858	15136	6095	Bicarbonate [Moles/volume] standard in Venous blood
+3003785	-inf	4.7	0	0	37579		10839	Carcinoembryonic Ag [Mass/volume] in Serum or Plasma
+3051714	-inf	610.0	0	1	87039		41195	Fibrin D-dimer FEU [Mass/volume] in Platelet poor plasma
+3000067	1.5	100.0	0	1	36983	43	12050	Parathyrin.intact [Mass/volume] in Serum or Plasma
+3009035	35.0	617.0	0	0	90110	15	21147	Cobalamin (Vitamin B12) [Moles/volume] in Serum or Plasma
+3027945	0.6	2.4	0	0	55922	2155	14566	Reticulocytes/Erythrocytes in Blood
+3005772	-inf	5.0	0	0	51878		22665	Bilirubin.conjugated [Moles/volume] in Serum or Plasma
+3008152	21.0	27.9	0	0	26246	6351	7811	Bicarbonate [Moles/volume] in Arterial blood
+3023024	33.752868993	45.003825324	0	0	32034	8432	6135	Carbon dioxide [Partial pressure] in Capillary blood
+3009343	7.35	7.45	0	0	31945	4631	11693	pH of Capillary blood
+3045414	-inf	inf	0	0	46615			Leukocytes [Presence] in Urine
+3003129	-2.6	2.4	0	0	31720	7842	11940	Base excess in Capillary blood by calculation
+3004119	117.0	167.0	0	0	36137	12066	2286	Hemoglobin [Mass/volume] in Venous blood
+3024928	64.7	79.7	1	0	36660	25620	13116	Oxygen saturation in Venous blood
+3045424	-inf	inf	0	0	43952			Erythrocytes [Presence] in Urine
+3011163	-inf	4.0	0	0	60272		19832	Cholesterol.total/Cholesterol in HDL [Mass Ratio] in Serum or Plasma
+3005719	6300.0	15000.0	0	0	38876	4860	5376	IgG [Mass/volume] in Serum or Plasma
+3026989	2.7	6.6	0	0	31603	1374	3889	Triiodothyronine (T3) Free [Moles/volume] in Serum or Plasma
+3036481	6.0	1206.0	0	0	47149	69	599	Cortisol [Moles/volume] in Serum or Plasma
+3007164	420.0	4690.0	0	0	74280	1226	4265	IgA [Mass/volume] in Serum or Plasma
+3023520	3.1	367.0	0	0	44455	81	115	Reticulocytes [#/volume] in Blood
+3016417	10.0	65.0	0	0	42951	2237	5496	Amylase.pancreatic [Enzymatic activity/volume] in Serum or Plasma
+3005456	3.3	inf	0	0	18559	2707		Potassium [Moles/volume] in Blood
+3052708	-inf	2.5	0	0	60372		4627	Transferrin.carbohydrate deficient/Transferrin.total in Serum or Plasma
+3000285	137.0	145.0	0	0	18392	7845	1232	Sodium [Moles/volume] in Blood
+3013742	160.0	400.0	0	0	44956	13946	598	Prealbumin [Mass/volume] in Serum or Plasma
+3047181	0.5	2.2	0	0	18495	859	4942	Lactate [Moles/volume] in Blood
 3019309	214.0	2692.0	0	0	69906	1237	4180	Folate [Moles/volume] in Red Blood Cells
-3026250	1.8	inf	0	0	2098	18		Tacrolimus [Mass/volume] in Blood
-3016417	10.0	65.0	0	0	41464	2258	5318	Amylase.pancreatic [Enzymatic activity/volume] in Serum or Plasma
-3023520	3.1	367.0	0	0	41852	80	108	Reticulocytes [#/volume] in Blood
-43055554	-2.5	1.6	0	0	25864	6326	12139	Base excess.100% oxygenated [Moles/volume] standard in Capillary blood by calculation
-3020630	62.0	78.0	0	0	37982	10131	2550	Protein [Mass/volume] in Serum or Plasma
-3022621	5.0	inf	0	0	41323	8		pH of Urine by Test strip
-3017446	0.009000000000000001	37.0	0	0	42779	34	1479	Testosterone [Moles/volume] in Serum or Plasma
-3004119	116.0	166.0	0	0	28139	9239	1913	Hemoglobin [Mass/volume] in Venous blood
-3011960	-inf	133.0	0	1	31493		13255	Natriuretic peptide B [Mass/volume] in Serum or Plasma
-3023081	-inf	2.2	0	0	20436		5116	Carboxyhemoglobin/Hemoglobin.total in Blood
-3007930	-inf	1.8	0	0	17397		664	Methemoglobin/Hemoglobin.total in Blood
-3010517	0.4	2.6	0	0	25934	2383	2514	Carboxyhemoglobin/Hemoglobin.total in Venous blood
-3024889	-inf	2.0	0	0	25921		236	Methemoglobin/Hemoglobin.total in Venous blood
-42868678	-inf	3700000.0	0	0	46652		21705	Cholesterol non HDL [Moles/volume] in Serum or Plasma
-3005785	-inf	4.0	0	0	33919		13598	Creatine kinase.MB [Mass/volume] in Serum or Plasma
-3037551	-inf	26.0	0	0	23316		7359	Cancer Ag 125 [Units/volume] in Serum or Plasma
-3004490	23.0	25.0	0	0	16520	4928	9708	Bicarbonate [Moles/volume] standard in Capillary blood
-3000330	1.0	1.04	0	0	21526	5	499	Specific gravity of Urine by Test strip
-3027273	25.0	26.8	1	0	19026	11014	8862	Bicarbonate [Moles/volume] in Venous blood
-3030366	-inf	1.39	0	1	16095		6967	Cystatin C [Mass/volume] in Serum or Plasma
-3047181	1.1	1.2	0	1	11985	7460	7455	Lactate [Moles/volume] in Blood
-3010375	-inf	inf	0	0	1694			cycloSPORINE [Mass/volume] in Blood
-3000081	1.2	15070.0	0	0	3173	68	5	cloZAPine [Moles/volume] in Serum or Plasma
-3018405	1.2	1.2	1	1	13465	9018	8306	Lactate [Moles/volume] in Arterial blood
-3028026	480.0	2360.0	0	0	29262	5210	2759	IgM [Mass/volume] in Serum or Plasma
-3010421	7.37	7.42	0	0	15378	3663	8057	pH of Blood
-3019050	-inf	3500.0	0	0	42166		2178	Tissue transglutaminase IgA Ab [Units/volume] in Serum
-3015235	22.5	25.6	0	0	17732	5185	8175	Bicarbonate [Moles/volume] in Capillary blood
-3028626	-inf	inf	0	0	13014			Oxygen [Partial pressure] in Capillary blood
-3008832	-inf	inf	0	0	3018			Norclozapine [Moles/volume] in Serum or Plasma
-3034860	7.3	27.5	0	1	15736	565	9248	Kappa light chains.free [Mass/volume] in Serum
-3047169	9.3	23.5	0	0	15708	1415	8627	Lambda light chains.free [Mass/volume] in Serum or Plasma
-3018572	106.0	106.0	1	1	8127	5642	4930	Chloride [Moles/volume] in Blood
-3039000	11.0	11.0	1	1	8124	5023	6275	Anion gap in Blood by calculation
-3043409	3.9	3.9	1	1	11407	7753	7157	Potassium [Moles/volume] in Arterial blood
-3041942	-inf	2.8	0	0	38851		4902	Cyclic citrullinated peptide Ab [Units/volume] in Serum
-46236952	39.0	inf	0	0	19332	3767		Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (MDRD)/1.73 sq M
-3022914	-inf	29.0	0	0	13835		4180	Cancer Ag 19-9 [Units/volume] in Serum or Plasma
-3002179	0.0	0.0	0	0	12900	81	7229	Metamyelocytes/Leukocytes in Blood
-3017181	0.0	0.0	0	0	13261	32	7859	Myelocytes/Leukocytes in Blood
-3021584	-inf	inf	0	0	28737			Pregnancy associated plasma protein A [Units/volume] in Serum or Plasma
-3005229	4.7	10.4	0	0	19032	504	1366	Alpha 2 globulin [Mass/volume] in Serum or Plasma by Electrophoresis
-3005322	-inf	81700.0	0	0	33299		12603	IgE [Units/volume] in Serum or Plasma
-3043723	3.3	5.7	0	0	19015	1958	651	Beta 1 globulin [Mass/volume] in Serum or Plasma by Electrophoresis
-3043747	1.1	5.1	0	0	18986	32	2141	Beta 2 globulin [Mass/volume] in Serum or Plasma by Electrophoresis
-3016407	2100.0	3900.0	0	0	15637	2520	7105	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
-3015322	1.0	5.0	0	0	18080	53	1055	Alpha 1 globulin [Mass/volume] in Serum or Plasma by Electrophoresis
-3007778	0.69	1.39	0	1	13253	1153	6192	Kappa light chains/Lambda light chains [Mass Ratio] in Serum
-3021614	-inf	13.0	0	0	33955		12614	Rheumatoid factor [Units/volume] in Serum or Plasma
-3025159	0.0	0.0	0	0	11085	22	1358	Blasts/Leukocytes in Blood
-3021440	0.0	0.0	0	0	11418	20	2290	Promyelocytes/Leukocytes in Blood
-3024666	0.46	1.18	0	0	3039	2183	761	Lithium [Moles/volume] in Serum or Plasma
-3000515	87.0	124.0	0	0	15571	5600	1666	Antithrombin actual/normal in Platelet poor plasma by Chromogenic method
-3029713	-inf	0.0	0	0	16045		2912	Protein.monoclonal band 1 [Mass/volume] in Serum or Plasma by Electrophoresis
-3023323	0.1	inf	0	0	28353	12		Follitropin [Units/volume] in Serum or Plasma
-3005715	3.1	inf	0	0	6282	164		Vancomycin [Mass/volume] in Serum or Plasma
-3036489	16.0	25.0	0	0	16767	1356	2663	Thrombin time
-3009466	360.0	677.0	0	0	6715	4923	743	Valproate [Moles/volume] in Serum or Plasma
-3019230	65.0	79.0	0	0	11095	6342	4305	Fractional oxyhemoglobin in Venous blood
-3034780	11.0	62.0	0	0	18595	802	3211	Angiotensin converting enzyme [Enzymatic activity/volume] in Serum or Plasma
-3019250	67.0	182.0	0	1	14316	628	7996	Coagulation factor VIII activity actual/normal in Platelet poor plasma by Coagulation assay
-3005895	-inf	136.0	0	1	16256		7619	Myoglobin [Mass/volume] in Serum or Plasma
-3020427	-inf	inf	0	0	10764			Coagulation factor X inhibitor [Units/volume] in Platelet poor plasma by Coagulation assay
-3023465	7.8	14.6	0	0	15689	4485	1926	Gamma globulin [Mass/volume] in Serum or Plasma by Electrophoresis
-3040151	4.8	8.5	0	1	4871	784	1505	Glucose [Moles/volume] in Capillary blood
-3012501	0.6	0.6	1	1	9244	5934	5551	Base excess in Blood by calculation
-3008037	0.7	1.4	0	1	11215	634	7171	Lactate [Moles/volume] in Venous blood
-3027315	63.755419208999996	63.755419208999996	1	1	9167	5325	6688	Oxygen [Partial pressure] in Blood
-3021387	68.0	437.0	0	0	20783	560	4412	Prolactin [Units/volume] in Serum or Plasma
-3013290	38.253251525399996	38.253251525399996	1	1	9116	6216	5080	Carbon dioxide [Partial pressure] in Blood
-3035933	59.0	59.0	1	1	10561	6667	6556	Granulocytes/Leukocytes in Blood
-3004248	14.0	119.0	0	0	18365	895	305	Sex hormone binding globulin [Moles/volume] in Serum or Plasma
-3012336	320.0	1870.0	0	0	20775	1338	7330	Haptoglobin [Mass/volume] in Serum or Plasma
-40763791	10.5	17.9	1	0	11202	6588	916	Oxygen content in Venous blood by calculation
-3010566	1.8	10.5	0	1	9369	407	2633	Parathyrin.intact [Moles/volume] in Serum or Plasma
-3046279	-inf	0.26	0	1	17047		8961	Procalcitonin [Mass/volume] in Serum or Plasma
-3037121	4.0	169.0	0	0	8802	1545	4246	Protein [Mass/volume] in Urine
-3035797	-inf	0.0	0	0	13265		307	Protein.monoclonal band 2 [Mass/volume] in Serum or Plasma by Electrophoresis
-3014791	-inf	1400.0	0	0	26811		781	Apolipoprotein B [Mass/volume] in Serum or Plasma
-3021901	92.0	100.0	1	0	9811	5638	11	Oxygen saturation in Capillary blood
-3029338	-inf	0.0	0	0	12419		53	Protein.monoclonal band 3 [Mass/volume] in Serum or Plasma by Electrophoresis
-3029379	-inf	0.0	0	0	12317		8	Protein.monoclonal band 4 [Mass/volume] in Serum or Plasma by Electrophoresis
-42529201	-inf	24.0	0	0	8326		3142	Cancer Ag 19-9 [Units/volume] in Serum or Plasma by Immunoassay
-3035715	3.79	3.79	1	1	8520	5337	5400	Granulocytes [#/volume] in Blood
-3038515	6.9	6.9	1	1	8293	5541	5252	Glucose [Moles/volume] in Venous blood
-3008364	1100.0	2700.0	0	0	24282	603	14	Apolipoprotein A-I [Mass/volume] in Serum or Plasma
-3012110	7.0	12.6	0	1	12860	2933	6126	Lysozyme [Mass/volume] in Serum or Plasma
-3000620	730.0	1550.0	0	0	15355	836	2085	Complement C3 [Mass/volume] in Serum or Plasma
-3017766	120.0	370.0	0	0	14911	1201	1179	Complement C4 [Mass/volume] in Serum or Plasma
-3004809	0.0	4.0	0	0	7530	1185	1522	Band form neutrophils/Leukocytes in Blood
-3023183	7.0	43.0	0	0	9405	18	2911	Ammonium ion [Moles/volume] in Plasma
-3006184	120.0	165.0	0	0	10767	3670	745	Hemoglobin [Mass/volume] in Capillary blood
-3006588	-inf	30.0	0	0	6439		1362	Cancer Ag 15-3 [Units/volume] in Serum or Plasma
-3037522	-inf	320.0	0	0	17587		5770	Nuclear Ab [Titer] in Serum
-3027456	0.6	1.1	0	0	7298	3421	2935	Digoxin [Moles/volume] in Serum or Plasma
-40767503	-inf	inf	0	0	9242			Oxygen content in Capillary blood by calculation
-3019145	-inf	inf	0	0	15598			Choriogonadotropin.beta subunit free [Mass/volume] in Serum or Plasma
-3010156	0.1	2.8	0	0	13547	9	5230	C reactive protein [Mass/volume] in Serum or Plasma by High sensitivity method
-44816559	-inf	203.87	0	0	11885		5921	Phosphatidylethanol [Mass/volume] in Blood
-36032269	10.0	782.0	0	0	12409	294	170	Testosterone Free [Moles/volume] in Serum or Plasma by calculation
-3018171	-inf	462294.0	0	0	9451		5	Choriogonadotropin [Units/volume] in Serum or Plasma
-3009214	0.1	99.0	0	0	15511	66	15	Lutropin [Units/volume] in Serum or Plasma
-3051387	-inf	20.0	0	1	7329		4517	C reactive protein [Mass/volume] in Capillary blood
-3045414	-inf	inf	0	0	12348			Leukocytes [Presence] in Urine
-3048559	-inf	inf	0	0	14583			Fetal Nuchal fold [Multiple of the median] Thickness US
-46235831	-inf	inf	0	0	14583			Pregnancy associated plasma protein A [Multiple of the median] adjusted in Serum or Plasma
-3031040	-inf	15.0	0	1	4270		2728	Bacteria [#/volume] in Urine by Automated count
-3008714	-inf	inf	0	0	14543			Choriogonadotropin [Multiple of the median] adjusted in Serum or Plasma
-3032836	0.26	1.58	0	0	8701	1207	1319	C peptide [Moles/volume] in Serum or Plasma --fasting
-3027238	-inf	44.1	0	1	16132		7682	Thyroperoxidase Ab [Units/volume] in Serum or Plasma
-3015916	-inf	inf	0	0	6510			Alpha-1-Fetoprotein [Units/volume] in Serum or Plasma
-3005033	-inf	inf	0	0	12901			Fetal Nuchal fold Thickness US
-1002102	-inf	514.0	0	0	11787		18	Choriogonadotropin.intact+Beta subunit [Mass/volume] in Serum or Plasma
-42529200	-inf	24.7	0	1	4081		1532	Cancer Ag 15-3 [Units/volume] in Serum or Plasma by Immunoassay
-3017354	45.0	79.0	0	0	5094	1716	1294	Segmented neutrophils/Leukocytes in Blood
-3045716	9.0	16.0	0	0	5990	2242	846	Anion gap in Serum or Plasma by calculation
-3014702	-inf	2.4	0	1	4962		2724	Chromogranin A [Moles/volume] in Serum or Plasma
-3019897	-inf	15.0	0	0	6582		564	Erythrocyte [DistWidth] in Red Blood Cells by Automated count
-3019473	180.0	574.0	0	0	12301	566	3209	Protein [Mass/volume] in Cerebral spinal fluid
-3034274	-inf	5.3	0	0	7171		2624	Bile acid [Moles/volume] in Serum --fasting
-3027475	-inf	0.004	0	1	11068		5464	Erythrocytes [#/volume] in Cerebral spinal fluid
-3000475	0.0	inf	0	0	10376	6		Leukocytes [#/volume] in Synovial fluid
-3045424	-inf	inf	0	0	8858			Erythrocytes [Presence] in Urine
-3003129	-2.4	2.4	0	0	6549	1247	2069	Base excess in Capillary blood by calculation
-3016543	-inf	4.0	0	0	10343		3114	Leukocytes [#/volume] in Cerebral spinal fluid
-3010838	1.48	5.74	0	0	8163	900	3557	Calcium [Moles/time] in 24 hour Urine
-3020044	2.4	4.2	0	0	10831	313	2166	Glucose [Moles/volume] in Cerebral spinal fluid
-40758310	-inf	78.0	0	0	9972		2613	Human epididymis protein 4 [Moles/volume] in Serum or Plasma
-3000570	68.0	inf	0	0	9682	1433		Elastase.pancreatic [Mass/mass] in Stool
-3024980	90.0	1270.0	0	0	8530	794	1480	IgG subclass 4 [Mass/volume] in Serum
-3017044	-inf	3.4	0	1	6308		2932	Thyrotropin receptor Ab [Units/volume] in Serum
-3028271	0.4	1.5	0	1	6861	7	4125	Lactate [Moles/volume] in Capillary blood
-3029080	33.0	39.0	0	0	6005	2733	247	Hemoglobin [Entitic mass] in Reticulocytes
-3023420	-inf	10.0	0	0	6148		1197	DNA double strand Ab [Units/volume] in Serum
-43055120	30.0	inf	0	0	1943	122		Cytomegalovirus DNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
-3030136	-inf	108.0	0	0	3179		861	5-Hydroxyindoleacetate [Moles/volume] in Serum or Plasma
-3000012	-inf	inf	0	0	5120			Reticulocyte production index
-3017817	0.00327	0.651	0	1	4307	18	1854	Protein [Mass] in Urine collected for unspecified duration
-3023421	-inf	inf	0	0	8876			Hepatitis B virus surface Ab [Units/volume] in Serum
-44816844	0.108	0.34900000000000003	0	0	6514	375	2682	Macroprolactin [Units/volume] in Serum or Plasma
-3011412	960.0	inf	0	0	4506	2163		CD3 cells [#/volume] in Blood
-3041354	4.1	4.1	1	1	4606	2994	2760	Potassium [Moles/volume] in Venous blood
-3035285	106.0	106.0	1	1	4603	2694	2897	Chloride [Moles/volume] in Venous blood
-3026725	-inf	inf	0	0	7401			Estradiol (E2) [Moles/volume] in Serum or Plasma
+3020630	62.0	78.0	0	0	39251	10429	2625	Protein [Mass/volume] in Serum or Plasma
+3020891	-inf	inf	0	0	22425			Body temperature
+3017446	0.0	38.0	0	0	43301	5	1346	Testosterone [Moles/volume] in Serum or Plasma
+3011960	-inf	133.0	0	1	31493		13256	Natriuretic peptide B [Mass/volume] in Serum or Plasma
+3023081	-inf	2.2	0	0	20733		5207	Carboxyhemoglobin/Hemoglobin.total in Blood
+3007930	-inf	1.8	0	0	20236		758	Methemoglobin/Hemoglobin.total in Blood
+3004490	22.5	25.5	0	0	20961	5376	10757	Bicarbonate [Moles/volume] standard in Capillary blood
+3018572	99.0	111.0	0	0	13805	2241	2505	Chloride [Moles/volume] in Blood
+3010517	0.4	2.6	0	0	26080	2430	2506	Carboxyhemoglobin/Hemoglobin.total in Venous blood
+3024889	-inf	2.0	0	0	25921		235	Methemoglobin/Hemoglobin.total in Venous blood
+3010421	7.37	7.42	0	0	22814	5098	12379	pH of Blood
+3005785	-inf	4.0	0	0	34076		13630	Creatine kinase.MB [Mass/volume] in Serum or Plasma
+3022914	-inf	25.0	0	0	21285		7382	Cancer Ag 19-9 [Units/volume] in Serum or Plasma
+3037551	-inf	26.0	0	0	23316		7364	Cancer Ag 125 [Units/volume] in Serum or Plasma
+3026250	5.1	14.0	0	0	1643	1318	852	Tacrolimus [Mass/volume] in Blood
+1469985	-inf	240.0	0	0	32029		17	C reactive protein [Mass/volume] in Serum, Plasma or Blood by Rapid immunoassay
+3030366	-inf	1.39	0	1	16589		7128	Cystatin C [Mass/volume] in Serum or Plasma
+3044331	1.12	1.12	1	1	11103	5569	9312	Calcium.ionized [Moles/volume] in Arterial blood
+3041706	1.13	1.25	1	0	11051	5553	2237	Calcium.ionized [Moles/volume] adjusted to pH 7.4 in Arterial blood
+3039000	10.0	15.0	0	0	9884	4352	2647	Anion gap in Blood by calculation
+3000081	1.2	15070.0	0	0	3175	68	5	cloZAPine [Moles/volume] in Serum or Plasma
+44786754	-inf	inf	0	0	1776			Tacrolimus [Mass/volume] in Blood by LC/MS/MS
+3008832	-inf	inf	0	0	3075			Norclozapine [Moles/volume] in Serum or Plasma
+3028026	480.0	2360.0	0	0	29643	5291	2790	IgM [Mass/volume] in Serum or Plasma
+3019050	-inf	3500.0	0	0	42958		2211	Tissue transglutaminase IgA Ab [Units/volume] in Serum
+3020410	0.5	1.5	0	0	12470	375	5694	Lactate [Moles/volume] in Arterial plasma
+3028626	-inf	inf	0	0	13678			Oxygen [Partial pressure] in Capillary blood
+3017354	47.0	76.0	0	0	15495	4910	3829	Segmented neutrophils/Leukocytes in Blood
+3017181	0.0	0.0	0	0	14546	85	8706	Myelocytes/Leukocytes in Blood
+3002179	0.0	0.0	0	0	14295	81	8320	Metamyelocytes/Leukocytes in Blood
+3034860	7.4	27.4	0	1	16068	583	9470	Kappa light chains.free [Mass/volume] in Serum
+3047169	9.4	23.4	0	0	16040	1467	8865	Lambda light chains.free [Mass/volume] in Serum or Plasma
+1091617	-inf	240.0	0	0	28614		18	C reactive protein [Mass/volume] in Serum, Plasma or Blood
+3025159	0.0	0.0	0	0	13351	31	1652	Blasts/Leukocytes in Blood
+3021440	0.0	0.0	0	0	13579	42	2845	Promyelocytes/Leukocytes in Blood
+3041942	-inf	2.8	0	0	39551		4924	Cyclic citrullinated peptide Ab [Units/volume] in Serum
+3021119	1.25	1.25	1	1	7404	4605	5287	Calcium.ionized [Moles/volume] in Blood
+3043723	3.3	5.7	0	0	20666	2111	738	Beta 1 globulin [Mass/volume] in Serum or Plasma by Electrophoresis
+3043747	1.1	5.1	0	0	20642	34	2293	Beta 2 globulin [Mass/volume] in Serum or Plasma by Electrophoresis
+3023323	0.1	inf	0	0	35469	15		Follitropin [Units/volume] in Serum or Plasma
+3027273	25.2	26.4	0	0	14510	7705	8831	Bicarbonate [Moles/volume] in Venous blood
+3010156	0.1	4.4	0	0	29657	9	5782	C reactive protein [Mass/volume] in Serum or Plasma by High sensitivity method
+3021387	86.0	422.0	0	0	27870	1358	6720	Prolactin [Units/volume] in Serum or Plasma
+3053209	0.59	1.38	0	0	14729	1017	6485	Kappa light chains.free/Lambda light chains.free [Mass Ratio] in Serum
+3021584	-inf	inf	0	0	29438			Pregnancy associated plasma protein A [Units/volume] in Serum or Plasma
+3019145	-inf	1704.0	0	0	29102		7	Choriogonadotropin.beta subunit free [Mass/volume] in Serum or Plasma
+3005322	-inf	81000.0	0	0	33438		12652	IgE [Units/volume] in Serum or Plasma
+3006588	-inf	26.0	0	0	10373		3015	Cancer Ag 15-3 [Units/volume] in Serum or Plasma
+3016407	2100.0	3900.0	0	0	15756	2527	7162	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
+3021614	-inf	12.7	0	0	34482		14018	Rheumatoid factor [Units/volume] in Serum or Plasma
+3011948	2.0	11.3	0	0	16937	76	3147	Monocytes/Leukocytes in Blood by Automated count
+3024666	0.46	1.18	0	0	3063	2221	775	Lithium [Moles/volume] in Serum or Plasma
+3032080	0.9	8.0	0	0	5425	30	5	INR in Blood by Coagulation assay
+3000515	87.0	124.0	0	0	15862	5622	1736	Antithrombin actual/normal in Platelet poor plasma by Chromogenic method
+40763791	10.4	17.9	1	0	13922	8338	1114	Oxygen content in Venous blood by calculation
+44816559	-inf	203.87	0	0	20148		9357	Phosphatidylethanol [Mass/volume] in Blood
+3029713	-inf	0.0	0	0	16079		2906	Protein.monoclonal band 1 [Mass/volume] in Serum or Plasma by Electrophoresis
+3005715	3.1	inf	0	0	6376	165		Vancomycin [Mass/volume] in Serum or Plasma
+3009466	361.0	678.0	0	0	6796	5011	750	Valproate [Moles/volume] in Serum or Plasma
+3034780	10.0	62.0	0	0	19038	706	3294	Angiotensin converting enzyme [Enzymatic activity/volume] in Serum or Plasma
+3036489	16.0	25.0	0	0	17011	1383	2668	Thrombin time
+3005895	-inf	136.0	0	1	16650		7805	Myoglobin [Mass/volume] in Serum or Plasma
+3019230	65.0	79.0	0	0	11039	6288	4245	Fractional oxyhemoglobin in Venous blood
+3012336	320.0	1890.0	0	0	22766	1441	8007	Haptoglobin [Mass/volume] in Serum or Plasma
+3012501	0.6	0.6	1	1	10172	6441	6068	Base excess in Blood by calculation
+1092292	4.7	10.4	0	0	16389	427	1203	Alpha 2 globulin [Mass/volume] in Serum or Plasma
+1091762	1.1	5.0	0	0	16391	64	1007	Alpha 1 globulin [Mass/volume] in Serum or Plasma
+40758926	-inf	inf	0	0	1192			cycloSPORINE [Mass/volume] in Blood by LC/MS/MS
+3016701	-inf	inf	0	0	24078			Glucose [Moles/volume] in Serum or Plasma --2 hours post dose glucose
+3015235	23.1	25.6	0	0	11377	4571	5750	Bicarbonate [Moles/volume] in Capillary blood
+3025684	-inf	inf	0	0	10811			Heparin unfractionated [Units/volume] in Platelet poor plasma by Chromogenic method
+3019250	65.0	187.0	0	1	14666	348	7876	Coagulation factor VIII activity actual/normal in Platelet poor plasma by Coagulation assay
+3046279	-inf	0.27	0	1	18812		9926	Procalcitonin [Mass/volume] in Serum or Plasma
+3027315	63.755419208999996	63.755419208999996	1	1	9499	5577	6795	Oxygen [Partial pressure] in Blood
+1091526	7.8	14.6	0	0	16092	4595	1983	Gamma globulin [Mass/volume] in Serum or Plasma
+3010566	1.9	10.6	0	1	9949	473	2793	Parathyrin.intact [Moles/volume] in Serum or Plasma
+3013290	38.253251525399996	38.253251525399996	1	1	9434	6384	5224	Carbon dioxide [Partial pressure] in Blood
+3004248	14.0	119.0	0	0	18694	908	309	Sex hormone binding globulin [Moles/volume] in Serum or Plasma
+3007821	3.8	inf	0	0	21600	15		Glucose [Moles/volume] in Serum or Plasma --baseline
+3021901	91.8	100.0	1	0	11155	6261	12	Oxygen saturation in Capillary blood
+3020491	4.0	7.3	0	1	8652	170	4117	Glucose [Moles/volume] in Blood
+3037121	4.0	169.0	0	0	8911	1545	4311	Protein [Mass/volume] in Urine
+3035797	-inf	0.0	0	0	13627		320	Protein.monoclonal band 2 [Mass/volume] in Serum or Plasma by Electrophoresis
+40767503	-inf	inf	0	0	11000			Oxygen content in Capillary blood by calculation
+3014791	-inf	1400.0	0	0	27003		787	Apolipoprotein B [Mass/volume] in Serum or Plasma
+3013869	-inf	1.0	0	0	12802		2600	Basophils/Leukocytes in Blood by Automated count
+46236952	20.0	inf	0	0	13790	304		Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (MDRD)/1.73 sq M
+3010457	1.0	5.8	0	0	12748	2278	2163	Eosinophils/Leukocytes in Blood by Automated count
+3004809	0.0	4.0	0	0	8676	1178	1760	Band form neutrophils/Leukocytes in Blood
+3029338	-inf	0.0	0	0	12769		50	Protein.monoclonal band 3 [Mass/volume] in Serum or Plasma by Electrophoresis
+3029379	-inf	0.0	0	0	12490		8	Protein.monoclonal band 4 [Mass/volume] in Serum or Plasma by Electrophoresis
+3009220	-inf	4000.0	0	0	15696		4196	Epithelial cells.squamous [#/volume] in Urine sediment
+3010375	-inf	1042.0	0	0	1252		32	cycloSPORINE [Mass/volume] in Blood
+36032269	9.0	786.0	0	0	15206	344	197	Testosterone Free [Moles/volume] in Serum or Plasma by calculation
+3008364	1100.0	2700.0	0	0	24477	609	14	Apolipoprotein A-I [Mass/volume] in Serum or Plasma
+3012110	7.0	12.7	0	1	13023	2934	6234	Lysozyme [Mass/volume] in Serum or Plasma
+1092199	-inf	0.6	0	0	9612		2430	Hyaline casts [#/volume] in Urine
+3000620	730.0	1550.0	0	0	15415	716	2095	Complement C3 [Mass/volume] in Serum or Plasma
+3017766	120.0	370.0	0	0	14984	1211	1186	Complement C4 [Mass/volume] in Serum or Plasma
+3011958	-inf	43.0	0	0	9562		2936	Ammonia [Moles/volume] in Plasma
+3006184	125.0	174.0	0	0	9379	4135	410	Hemoglobin [Mass/volume] in Capillary blood
+3011912	0.57	0.57	1	1	23021	11801	11769	Apolipoprotein B/Apolipoprotein A-I [Mass Ratio] in Serum or Plasma
+3027456	0.6	1.1	0	0	7656	3615	3097	Digoxin [Moles/volume] in Serum or Plasma
+1091200	-inf	16.0	0	1	7155		4315	Bacteria [#/volume] in Urine
+3008037	0.7	1.4	0	1	8828	548	5520	Lactate [Moles/volume] in Venous blood
+3013727	1.0	17.8	0	0	9653	22	535	Leukocytes other/Leukocytes in Blood
+3022621	-inf	inf	0	0	9082			pH of Urine by Test strip
+3037522	-inf	320.0	0	0	17587		5774	Nuclear Ab [Titer] in Serum
+3038515	4.7	6.7	0	1	8454	615	5167	Glucose [Moles/volume] in Venous blood
+3018171	-inf	462294.0	0	0	9876		5	Choriogonadotropin [Units/volume] in Serum or Plasma
+3029080	32.0	39.0	0	0	9443	3973	391	Hemoglobin [Entitic mass] in Reticulocytes
+3009214	0.1	99.0	0	0	15859	68	15	Lutropin [Units/volume] in Serum or Plasma
+3048559	-inf	inf	0	0	15427			Fetal Nuchal fold [Multiple of the median] Thickness US
+3030960	-inf	inf	0	0	15347			Fetal nuchal translucency measured by US
+46235831	-inf	inf	0	0	15074			Pregnancy associated plasma protein A [Multiple of the median] adjusted in Serum or Plasma
+3011372	-inf	inf	0	0	15059			Choriogonadotropin.beta subunit free [Multiple of the median] in Serum or Plasma
+3051593	0.9	4.4	0	0	2092	5	216	INR in Capillary blood by Coagulation assay
+3000330	-inf	1020.0	0	0	9026		121	Specific gravity of Urine by Test strip
+3000475	0.0	inf	0	0	12774	6		Leukocytes [#/volume] in Synovial fluid
+3015916	-inf	inf	0	0	6758			Alpha-1-Fetoprotein [Units/volume] in Serum or Plasma
+3027238	-inf	44.0	0	1	16417		7822	Thyroperoxidase Ab [Units/volume] in Serum or Plasma
+3020876	0.01	0.67	0	1	7825	26	3548	Protein [Mass/time] in 24 hour Urine
+3032836	0.26	1.58	0	0	8577	1199	1236	C peptide [Moles/volume] in Serum or Plasma --fasting
+3002670	-inf	64.7	0	0	17165		200	Multiple inhalant allergen IgE Ab [Units/volume] in Serum
+3014702	-inf	2.4	0	0	5194		2835	Chromogranin A [Moles/volume] in Serum or Plasma
+1616554	-inf	inf	0	0	12625			Liver fibrosis score in Serum Calculated by FIB4
+3019473	182.0	573.0	0	0	12556	596	3296	Protein [Mass/volume] in Cerebral spinal fluid
+3028167	497.0	1683.0	0	0	6480	3083	409	CD3+CD4+ (T4 helper) cells [#/volume] in Blood
+3015024	-inf	17.3	0	0	9878		18	Glucose [Moles/volume] in Serum or Plasma --1 hour post dose glucose
+3027475	-inf	0.004	0	1	10945		5413	Erythrocytes [#/volume] in Cerebral spinal fluid
+40758310	-inf	81.0	0	0	10525		2645	Human epididymis protein 4 [Moles/volume] in Serum or Plasma
+3016543	-inf	4.0	0	0	10295		3123	Leukocytes [#/volume] in Cerebral spinal fluid
+3010838	1.48	5.76	0	0	8304	913	3590	Calcium [Moles/time] in 24 hour Urine
+3000012	-inf	inf	0	0	6577			Reticulocyte production index
+3050449	-inf	27.36	0	1	7389		3571	Albumin [Mass/time] in Urine collected for unspecified duration
+3020044	2.4	4.2	0	0	10980	315	2200	Glucose [Moles/volume] in Cerebral spinal fluid
+3000570	183.0	inf	0	0	10003	3429		Elastase.pancreatic [Mass/mass] in Stool
+3023465	5.4	11.9	0	0	5016	675	1089	Gamma globulin [Mass/volume] in Serum or Plasma by Electrophoresis
+3008230	-inf	13.9	0	0	9279		4078	Borrelia burgdorferi IgM Ab [Units/volume] in Serum
+3014037	32.0	59.0	0	0	5819	2124	733	CD3+CD4+ (T4 helper) cells/cells in Blood
+3024980	90.0	1261.0	0	0	8576	796	1507	IgG subclass 4 [Mass/volume] in Serum
+3013650	1.5	6.5	0	0	4589	143	892	Neutrophils [#/volume] in Blood by Automated count
+3015322	1.0	4.2	0	0	4807	36	239	Alpha 1 globulin [Mass/volume] in Serum or Plasma by Electrophoresis
+3005229	5.1	8.1	0	0	4807	273	1494	Alpha 2 globulin [Mass/volume] in Serum or Plasma by Electrophoresis
+3028271	0.4	1.6	0	0	7041	10	3834	Lactate [Moles/volume] in Capillary blood
+3023420	-inf	9.2	0	0	6538		1289	DNA double strand Ab [Units/volume] in Serum
+3018387	-inf	404.0	0	0	10917		46	Mycoplasma pneumoniae IgG Ab [Units/volume] in Serum
+3017044	-inf	3.4	0	1	6306		2929	Thyrotropin receptor Ab [Units/volume] in Serum
+3012565	-inf	inf	0	0	6277			Volume of 24 hour Urine
+3042602	1.6	inf	0	0	1095	31		Urea [Moles/volume] in Serum or Plasma --post dialysis
+3011412	921.0	3421.0	0	0	4885	2266	191	CD3 cells [#/volume] in Blood
+40757349	-inf	350.0	0	0	4930		623	CD3+CD4+ (T4 helper) cells/CD3+CD8+ (T8 suppressor cells) cells [# Ratio] in Blood
+43055120	30.0	inf	0	0	1990	123		Cytomegalovirus DNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
+36660257	43.0	inf	1	0	4402	2009		Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine and Cystatin C-based formula (CKD-EPI)/1.73 sq M
+3026725	-inf	inf	0	0	7940			Estradiol (E2) [Moles/volume] in Serum or Plasma
+3040151	4.0	6.9	0	1	6357	95	3398	Glucose [Moles/volume] in Capillary blood
+3028286	37.2	53.1	0	0	4825	1548	13	Albumin [Mass/volume] in Serum or Plasma by Electrophoresis
+21491346	-inf	0.65	0	0	4271		555	Pathologic casts [#/volume] in Urine by Automated count
+1092452	-inf	inf	0	0	4946			Blood [Presence] in Urine
+3010503	0.0	1974.0	0	0	4796	1113	100	CD19 cells [#/volume] in Blood
+3035637	5.0	44.0	0	0	7157	125	1037	Corticotropin [Mass/volume] in Plasma
+3023421	-inf	inf	0	0	8985			Hepatitis B virus surface Ab [Units/volume] in Serum
+3028110	-inf	48.0	0	0	4524		217	Bile acid [Moles/volume] in Serum or Plasma
+3029859	34.0	inf	1	0	4454	1652		Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Cystatin C-based formula/1.73 sq M
+3030136	-inf	108.0	0	0	3204		871	5-Hydroxyindoleacetate [Moles/volume] in Serum or Plasma
+3007238	-inf	inf	0	0	6063			Nucleated erythrocytes [#/volume] in Blood by Automated count
+3028531	-inf	16.0	0	0	5460		2344	Enolase.neuron specific [Mass/volume] in Serum or Plasma
+3005491	-inf	1.5	0	1	4607		2873	Lactate [Moles/volume] in Plasma venous
 3011985	0.6	4576.0	0	0	6842	37	11	Renin [Units/volume] in Plasma
-3035637	5.0	44.0	0	0	6785	118	983	Corticotropin [Mass/volume] in Plasma
-3033705	1.2	1.2	1	1	4526	2666	2932	Calcium.ionized [Moles/volume] in Venous blood
-3028531	-inf	16.0	0	0	5432		2323	Enolase.neuron specific [Mass/volume] in Serum or Plasma
-42529215	-inf	148.0	0	0	7906		19	Follitropin [Units/volume] in Serum or Plasma by Immunoassay
-3016244	2.4	18.5	0	0	3351	197	1632	Insulin [Units/volume] in Serum or Plasma
-3014326	4.0	65.0	0	0	4140	77	98	Insulin-like growth factor-I [Moles/volume] in Serum or Plasma
+3014326	4.0	65.0	0	0	4294	77	101	Insulin-like growth factor-I [Moles/volume] in Serum or Plasma
+42868453	24.0	24.0	1	1	2507	1183	1879	Bicarbonate [Moles/volume] standard in Plasma
+21490587	-inf	inf	0	0	3828			Arterial blood temperature
 3047826	0.03	inf	0	0	7816	17		Mullerian inhibiting substance [Mass/volume] in Serum or Plasma
-3017895	-inf	14.3	0	0	5893		2312	Helicobacter pylori Ab [Units/volume] in Serum
-3028167	440.0	9270.0	0	0	3852	1494	8	CD3+CD4+ (T4 helper) cells [#/volume] in Blood
-3024172	5.4	20.4	0	0	7999	1240	2037	Erythropoietin (EPO) [Units/volume] in Serum or Plasma
-21494815	33.5	57.6	0	0	4233	1650	598	CD4 cells/Lymphocytes in Specimen
-3003181	-inf	inf	0	0	6860			Sodium [Moles/volume] in Urine
-3033962	-inf	inf	0	0	4159			Creatinine renal clearance/1.73 sq M.predicted by Cockcroft-Gault formula, BSA formula
-3022806	-inf	91.3	0	1	5225		3215	Fractional oxyhemoglobin in Capillary blood
-3036535	100.0	54000.0	0	0	1767	48	231	Thyroglobulin [Mass/volume] in Serum or Plasma
-3025271	50.0	671.0	0	0	3353	431	202	CD3-CD16+CD56+ (Natural killer) cells [#/volume] in Blood
-3026179	-inf	0.9	0	0	6664		1063	Normetanephrine [Moles/volume] in Serum or Plasma
+3024172	5.4	20.4	0	0	7999	1239	2037	Erythropoietin (EPO) [Units/volume] in Serum or Plasma
+3046071	-inf	206.5	0	1	4401		2440	Choriogonadotropin.intact+Beta subunit [Units/volume] in Serum or Plasma
+3003181	-inf	inf	0	0	7044			Sodium [Moles/volume] in Urine
+3015956	1.0	5.0	0	0	2743	1113	536	Eosinophils/Leukocytes in Blood by Manual count
+3036535	100.0	54000.0	0	0	1864	69	250	Thyroglobulin [Mass/volume] in Serum or Plasma
+3027368	43.0	64.0	0	0	2783	957	1249	Neutrophils/Leukocytes in Blood by Manual count
+3027300	-inf	1.54	0	1	8277		4050	Silver Birch IgE Ab [Units/volume] in Serum
+3026179	-inf	0.9	0	0	6960		1102	Normetanephrine [Moles/volume] in Serum or Plasma
+3016244	2.3	382.0	0	0	2525	171	61	Insulin [Units/volume] in Serum or Plasma
+3022533	-inf	97.0	0	0	4122		77	CD3 cells/cells in Blood
+3025271	50.0	670.0	0	0	3402	433	206	CD3-CD16+CD56+ (Natural killer) cells [#/volume] in Blood
+3022407	5.0	10.0	0	0	2612	1198	712	Monocytes/Leukocytes in Blood by Manual count
+3038058	27.0	42.0	0	0	2602	1286	998	Lymphocytes/Leukocytes in Blood by Manual count
+3009797	-inf	1.0	0	0	2592		794	Basophils/Leukocytes in Blood by Manual count
+3015681	-inf	1370.0	0	0	7323		20	Epstein Barr virus capsid IgG Ab [Units/volume] in Serum
+3023199	-inf	inf	0	0	6067			Leukocytes [#/volume] in Pleural fluid
+3007847	16.8	577.0	0	0	3554	11	1524	Interleukin 2 Receptor Soluble [Units/volume] in Serum or Plasma
+40769783	-inf	18.0	0	1	3234		1376	Troponin T.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method
+3022806	91.1	91.1	1	1	4889	2655	3043	Fractional oxyhemoglobin in Capillary blood
 3022493	-inf	61.0	0	1	1591		771	Free Hemoglobin [Mass/volume] in Plasma
-3014043	-inf	inf	0	0	1283			Spermatozoa Nonprogressive/Spermatozoa in Semen
-3038071	38.253251525399996	45.7538890794	0	0	1044	712	480	Oxygen [Partial pressure] in Mixed venous blood
-3021513	36.753124014600004	45.003825324	0	0	1046	218	779	Carbon dioxide [Partial pressure] in Mixed venous blood
-3007080	-inf	1370.0	0	0	6688		20	Epstein Barr virus nuclear IgG Ab [Units/volume] in Serum
-3007847	163.0	578.0	0	0	3122	84	1386	Interleukin 2 Receptor Soluble [Units/volume] in Serum or Plasma
-3020876	-inf	0.685	0	1	3786		1836	Protein [Mass/time] in 24 hour Urine
-3003434	-inf	76.0	0	0	5584		10	Protein [Mass/volume] in Pleural fluid
-3001405	230.0	1110.0	0	0	3107	884	415	CD3+CD8+ (T8 suppressor) cells [#/volume] in Blood
-1175426	57.0	98.0	0	0	3707	535	37	CD3 cells/Lymphocytes in Blood
-3001788	33.0	516.0	0	0	5854	26	1083	Aldosterone [Moles/volume] in Serum or Plasma
-3023351	-inf	0.27	0	0	6985		2966	European house dust mite IgE Ab [Units/volume] in Serum
-3042602	-inf	inf	0	0	711			Urea [Moles/volume] in Serum or Plasma --post dialysis
-3023199	-inf	inf	0	0	5275			Leukocytes [#/volume] in Pleural fluid
-3016701	-inf	9.4	0	0	5637		1024	Glucose [Moles/volume] in Serum or Plasma --2 hours post dose glucose
-3006576	25.0	25.0	1	1	1275	902	889	Bicarbonate [Moles/volume] in Blood
-3020287	76.0	138.0	0	0	6739	470	1462	Protein C actual/normal in Platelet poor plasma by Coagulation assay
-3027135	4400.0	10700.0	0	0	5370	907	469	IgG subclass 1 [Mass/volume] in Serum
-3000034	-inf	3740.3	0	0	2787		13	Microalbumin [Mass/volume] in Urine
-3028192	1600.0	5800.0	0	0	5362	886	282	IgG subclass 2 [Mass/volume] in Serum
-3027831	1.0	22.0	0	0	3533	84	845	CD3-CD16+CD56+ (Natural killer) cells/cells in Blood
-3024139	190.0	1080.0	0	0	5337	1237	204	IgG subclass 3 [Mass/volume] in Serum
-3037534	20.0	100.0	0	1	3500	86	1307	Parathyrin related protein [Mass/volume] in Serum or Plasma
-3005757	70.0	137.0	0	0	3039	777	530	Coagulation factor V activity actual/normal in Platelet poor plasma by Coagulation assay
-3008295	280.0	297.0	0	0	4717	2369	806	Osmolality of Serum or Plasma
-3026285	1000.0	1750.0	0	0	6538	317	1303	Alpha 1 antitrypsin [Mass/volume] in Serum or Plasma
-3051014	-inf	inf	0	0	3016			Leukocytes [#/area] in Urine sediment by Automated count
-3010503	66.0	320.0	1	0	2709	1422	465	CD19 cells [#/volume] in Blood
-3003888	-inf	0.78	0	1	6156		3082	Timothy IgE Ab [Units/volume] in Serum
-3012413	-inf	inf	0	0	4665			Glucose [Moles/volume] in Serum or Plasma --2 hours post meal
-3010130	-inf	inf	0	0	4796			Cytomegalovirus IgG Ab [Units/volume] in Serum or Plasma
-3015024	-inf	17.3	0	0	4000		8	Glucose [Moles/volume] in Serum or Plasma --1 hour post dose glucose
-3036603	-inf	inf	0	0	3657			Volume of Urine
-3013201	0.7	2.6	0	1	3523	12	1940	Beta-2-Microglobulin [Mass/volume] in Serum or Plasma
-3035320	-inf	20.0	0	1	2704		1592	C reactive protein [Mass/volume] in Body fluid
-3010726	-inf	0.23	0	0	5530		2118	Horse dander IgE Ab [Units/volume] in Serum
-3020629	57.0	142.0	0	0	5354	339	249	Protein S Free Ag actual/normal in Platelet poor plasma by Immunoassay
+3003888	-inf	0.84	0	1	7606		3797	Timothy IgE Ab [Units/volume] in Serum
+3001788	33.0	516.0	0	0	5973	26	1107	Aldosterone [Moles/volume] in Serum or Plasma
+3014133	-inf	0.37	0	1	7251		3571	Dog dander IgE Ab [Units/volume] in Serum
+3003434	-inf	76.0	0	0	5665		10	Protein [Mass/volume] in Pleural fluid
+3010130	-inf	inf	0	0	5850			Cytomegalovirus IgG Ab [Units/volume] in Serum or Plasma
+3004327	1.22	3.5	0	0	3087	552	121	Lymphocytes [#/volume] in Blood by Automated count
+3039815	8.6	inf	0	0	507	65		Urea [Moles/volume] in Serum or Plasma --pre dialysis
+3020287	76.0	138.0	0	0	7188	486	1550	Protein C actual/normal in Platelet poor plasma by Coagulation assay
+3023430	-inf	0.53	0	1	7099		3521	Cat dander IgE Ab [Units/volume] in Serum
+40762887	43.0	96000.0	0	0	4814	112	76	Creatinine [Moles/volume] in Blood
+3006571	-inf	84.0	0	0	4846		1796	Granulocytes/Leukocytes in Synovial fluid
+42870529	0.7	4.7	0	0	3300	13	203	Cholesterol in LDL [Moles/volume] in Serum or Plasma by Direct assay
+3027135	4600.0	10700.0	0	0	5418	1066	476	IgG subclass 1 [Mass/volume] in Serum
+3028192	1600.0	5800.0	0	0	5410	891	283	IgG subclass 2 [Mass/volume] in Serum
+3024139	190.0	1080.0	0	0	5385	1251	206	IgG subclass 3 [Mass/volume] in Serum
+3018405	0.5	1.3	0	0	3332	211	1646	Lactate [Moles/volume] in Arterial blood
+3016888	-inf	124.0	0	0	4734		603	Borrelia burgdorferi IgG Ab [Units/volume] in Serum
+3008295	280.0	297.0	0	0	4832	2444	828	Osmolality of Serum or Plasma
+3042299	-inf	inf	0	0	1903			inFLIXimab [Mass/volume] in Serum or Plasma
+42870366	-inf	0.48	0	0	6089		2047	Fibrin D-dimer [Mass/volume] in Blood by Rapid immunoassay
+3005757	70.0	137.0	0	0	3039	779	532	Coagulation factor V activity actual/normal in Platelet poor plasma by Coagulation assay
+3038211	400.0	inf	0	0	2842	1599		CD3+CD8+ (T8 suppressor) cells [#/volume] in Specimen
+3026285	1000.0	1750.0	0	0	6538	318	1303	Alpha 1 antitrypsin [Mass/volume] in Serum or Plasma
+3051387	-inf	20.0	0	1	2226		1441	C reactive protein [Mass/volume] in Capillary blood
+3022575	0.043000000000000003	inf	0	0	6321	33		Varicella zoster virus IgG Ab [Units/volume] in Serum
+3009340	-inf	0.5	0	0	5296		96	Metanephrine [Moles/volume] in Serum or Plasma
+3012920	-inf	inf	0	0	4249			Ethanol [Mass/volume] in Serum or Plasma
+3027923	750.0	1560.0	0	0	4618	1616	1633	C peptide [Moles/volume] in Serum or Plasma
+3008401	-inf	0.28	0	0	6139		2260	Mugwort IgE Ab [Units/volume] in Serum
+36306105	-inf	9.0	0	1	2859		1325	Troponin I.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method
+3028615	0.01	0.4	0	0	1053	86	207	Eosinophils [#/volume] in Blood by Automated count
+3023351	-inf	0.28	0	0	5898		2271	European house dust mite IgE Ab [Units/volume] in Serum
+3012133	-inf	inf	0	0	1551			Amylase [Enzymatic activity/volume] in Body fluid
+3010726	-inf	0.23	0	0	5762		2191	Horse dander IgE Ab [Units/volume] in Serum
+3013201	0.7	2.6	0	1	3605	12	1993	Beta-2-Microglobulin [Mass/volume] in Serum or Plasma
+3007449	5.0	34.0	0	0	2913	56	1046	CD3+CD8+ (T8 suppressor) cells/cells in Blood
+3035544	-inf	9.0	0	0	4877		497	Cardiolipin IgG Ab [Units/volume] in Serum or Plasma
+3020629	57.0	141.0	0	0	5498	342	281	Protein S Free Ag actual/normal in Platelet poor plasma by Immunoassay
+3035124	-inf	20.0	0	0	3147		77	Erythrocytes [#/area] in Urine sediment by Microscopy high power field
+43055143	3.4	7.1	0	1	2584	12	1357	Glucose [Moles/volume] in Blood by Automated test strip
+3004806	-inf	13.4	0	0	5495		2020	Helicobacter pylori IgG Ab [Units/volume] in Serum
+3006576	24.4	24.4	1	1	2026	1046	1304	Bicarbonate [Moles/volume] in Blood
 3028308	-inf	inf	0	0	4119			Erythrocytes [#/volume] in Pleural fluid
-40759040	0.78	1.39	0	0	4347	1278	2119	C peptide [Moles/volume] in Serum or Plasma --post meal
-42870365	-inf	199.0	0	0	2963		13	C reactive protein [Mass/volume] in Blood by High sensitivity method
-3042299	-inf	inf	0	0	1677			inFLIXimab [Mass/volume] in Serum or Plasma
-3032155	-inf	0.5	0	0	4478		86	Metanephrine Free [Moles/volume] in Serum or Plasma
-3016436	108.0	198.0	0	0	2515	20	1043	Lactate dehydrogenase [Enzymatic activity/volume] in Serum or Plasma
-3008401	-inf	0.28	0	0	4958		1767	Mugwort IgE Ab [Units/volume] in Serum
+3033861	-inf	inf	0	0	4094			Mononuclear cells/Leukocytes in Body fluid
+3045716	9.0	9.0	1	1	3222	1915	1793	Anion gap in Serum or Plasma by calculation
+3044242	4.1	7.4	0	1	2878	48	1560	Glucose [Moles/volume] in Arterial blood
+3029473	7.43	7.43	1	1	1867	1061	1206	pH of Arterial blood adjusted to patient's actual temperature
+3045156	37.50318777	37.50318777	1	1	1847	1226	956	Carbon dioxide [Partial pressure] adjusted to patient's actual temperature in Arterial blood
+3022803	78.0066305616	80.2568218278	1	0	1847	1218	1005	Oxygen [Partial pressure] adjusted to patient's actual temperature in Arterial blood
+3011391	50.0	189.0	0	0	4851	391	304	Calcitriol [Moles/volume] in Serum or Plasma
+3034274	-inf	4.0	0	0	3483		1561	Bile acid [Moles/volume] in Serum --fasting
+1092118	5.0	18.0	1	0	2766	1326	429	CD19 cells/Lymphocytes in Blood
+3001467	-inf	66.0	0	0	4722		1440	Alkaline phosphatase.bone [Enzymatic activity/volume] in Serum or Plasma
+3012215	2.0	inf	0	0	3701	35		Mononuclear cells/Leukocytes in Synovial fluid
+3001405	-inf	3433.0	0	0	2457		19	CD3+CD8+ (T8 suppressor) cells [#/volume] in Blood
+3013005	0.8	4.1	0	0	2669	154	61	Retinol [Moles/volume] in Serum or Plasma
+3027831	0.0	29.0	0	0	2464	20	292	CD3-CD16+CD56+ (Natural killer) cells/cells in Blood
+3006237	-inf	inf	0	0	4838			Chlamydophila pneumoniae IgG Ab [Units/volume] in Serum
 3036782	-inf	inf	0	0	4159			Glucose [Moles/volume] in Pleural fluid
-3014133	-inf	0.43	0	1	4943		2434	Dog dander IgE Ab [Units/volume] in Serum
+40767502	-inf	17.9	0	0	894		17	Oxygen content in Mixed venous blood by calculation
 3004775	-inf	inf	0	0	2125			Volume in Urine collected for unspecified duration
+3005136	-inf	0.28	0	0	4796		549	Cladosporium herbarum IgE Ab [Units/volume] in Serum
+1617039	-inf	0.16	0	0	4691		415	Mycobacterium tuberculosis stimulated gamma interferon release by T-cells [Units/volume] corrected for background in Blood
+3017115	-inf	inf	0	0	746			Methotrexate [Moles/volume] in Serum or Plasma
 40763082	-inf	inf	0	0	4019			Lactate dehydrogenase [Enzymatic activity/volume] in Pleural fluid by Lactate to pyruvate reaction
-3006571	-inf	98.0	0	0	3368		43	Granulocytes/Leukocytes in Synovial fluid
-3001467	-inf	65.0	0	0	4272		1341	Alkaline phosphatase.bone [Enzymatic activity/volume] in Serum or Plasma
-3008230	-inf	16.0	0	0	4221		1700	Borrelia burgdorferi IgM Ab [Units/volume] in Serum
-3022803	78.756694317	78.756694317	1	1	1547	1042	882	Oxygen [Partial pressure] adjusted to patient's actual temperature in Arterial blood
-3045156	37.50318777	37.50318777	1	1	1547	1042	794	Carbon dioxide [Partial pressure] adjusted to patient's actual temperature in Arterial blood
-3005791	-inf	17.5	0	1	1992		1099	Eosinophil cationic protein (ECP) [Mass/volume] in Serum
-3048402	-inf	20.0	0	0	2679		69	Erythrocytes [#/area] in Urine sediment by Automated count
-3013005	0.7	4.1	0	0	2424	110	54	Retinol [Moles/volume] in Serum or Plasma
-3017115	-inf	inf	0	0	527			Methotrexate [Moles/volume] in Serum or Plasma
-40767502	10.2	17.9	1	0	736	460	14	Oxygen content in Mixed venous blood by calculation
-3009041	-inf	9.0	0	0	3772		331	Cardiolipin IgG Ab [Units/volume] in Serum by Immunoassay
-36304997	-inf	0.02	0	0	4388		1117	Mycobacterium tuberculosis stimulated gamma interferon release by CD4+ and CD8+ T-cells [Units/volume] in Blood
-3044242	4.1	7.4	0	1	2449	35	1316	Glucose [Moles/volume] in Arterial blood
-3016724	-inf	14.0	0	0	3443		1032	Homocysteine [Moles/volume] in Serum or Plasma
-3028286	32.3	inf	0	0	2223	319		Albumin [Mass/volume] in Serum or Plasma by Electrophoresis
-3020491	3.3	22.7	0	0	2486	8	30	Glucose [Moles/volume] in Blood
+3025059	-inf	inf	0	0	3492			Transferrin.carbohydrate deficient [Mass/volume] in Serum or Plasma
+1616922	0.1	1.6	1	0	771	599	416	Base excess in Central venous blood by calculation
+21490586	37.0	37.0	1	1	1621	956	823	Blood temperature
+3005791	-inf	17.5	0	1	1992		1100	Eosinophil cationic protein (ECP) [Mass/volume] in Serum
+3020717	9.0	23.7	0	0	3186	462	35	Zinc [Moles/volume] in Serum or Plasma
+40770918	51.0	180.0	0	0	2593	165	779	von Willebrand factor (vWf).activity actual/normal in Platelet poor plasma by Immunoassay
+3033575	0.19	0.8	0	0	651	11	263	Monocytes [#/volume] in Blood by Automated count
+3013429	-inf	0.09	0	0	651		53	Basophils [#/volume] in Blood by Automated count
+1616373	71.4	73.5	1	0	746	535	650	Oxygen saturation in Central venous blood
+3000208	11.0	101.0	0	0	2414	86	6	Alpha tocopherol [Moles/volume] in Serum or Plasma
+1616794	23.0	26.0	0	0	745	233	509	Bicarbonate [Moles/volume] in Central venous blood
+1616654	33.752868993	42.7536340578	0	0	734	388	489	Oxygen [Partial pressure] in Central venous blood
+1616989	39.0033152808	46.5039528348	0	0	734	229	542	Carbon dioxide [Partial pressure] in Central venous blood
+3042605	2.0	3.0	0	0	243	161	150	INR in Platelet poor plasma or blood by Coagulation assay
+3007368	13.0	34.0	0	0	3707	337	1643	IgG [Mass/volume] in Cerebral spinal fluid
+43055246	-inf	inf	0	0	657			Days in therapeutic INR range/Days INR result determined [Ratio]
 3023709	0.05	7.23	0	0	1717	19	159	Somatotropin [Mass/volume] in Serum or Plasma
-3000208	11.0	101.0	0	0	2299	85	6	Alpha tocopherol [Moles/volume] in Serum or Plasma
-40770918	51.0	180.0	0	0	2463	147	747	von Willebrand factor (vWf).activity actual/normal in Platelet poor plasma by Immunoassay
+3016724	-inf	14.0	0	0	3351		1013	Homocysteine [Moles/volume] in Serum or Plasma
+3035999	-inf	2.4	0	0	3792		781	Lactate [Moles/volume] in Cerebral spinal fluid
 3021197	0.6	0.68	0	0	1644	830	455	Magnesium Ionized [Moles/volume] in Serum or Plasma
-3018301	6.1	inf	0	0	3487	85		Testosterone Free [Moles/volume] in Serum or Plasma
-3023430	-inf	0.62	0	1	4285		2116	Cat dander IgE Ab [Units/volume] in Serum
-43055246	-inf	inf	0	0	643			Days in therapeutic INR range/Days INR result determined [Ratio]
+3045684	-inf	166.0	0	0	2419		88	Alkaline phosphatase.other fractions [Enzymatic activity/volume] in Serum or Plasma
 3005082	-inf	inf	0	0	3131			Progesterone [Moles/volume] in Serum or Plasma
 3026470	-inf	3.4	0	0	2118		735	Cobalt [Mass/volume] in Blood
-3035999	-inf	2.4	0	0	3712		760	Lactate [Moles/volume] in Cerebral spinal fluid
-3013727	44.0	70.5	0	0	1275	503	454	Leukocytes other/Leukocytes in Blood
-3006442	0.05	0.096	0	0	2980	150	622	Creatine [Moles/volume] in Serum or Plasma
-3048469	0.07	153.0	0	0	1823	9	31	10-Hydroxycarbazepine [Moles/volume] in Serum or Plasma
+3028597	-inf	inf	0	0	1367			Spermatozoa Immotile/Spermatozoa in Semen
+3014043	-inf	inf	0	0	1366			Spermatozoa Nonprogressive/Spermatozoa in Semen
+3018195	-inf	15.5	0	0	4265		995	Helicobacter pylori IgA Ab [Units/volume] in Serum
+1616438	7.35	7.38	0	0	645	482	434	pH of Central venous blood
+3040370	68.0	247.0	0	0	1745	455	435	OLANZapine [Moles/volume] in Serum or Plasma
 3019420	-inf	10.6	0	0	2884		422	Tryptase [Mass/volume] in Serum or Plasma
-3034092	0.2	0.2	1	1	572	449	387	Cytoplasmic Ig cells/cells in Blood
-3040370	67.0	247.0	0	0	1714	435	427	OLANZapine [Moles/volume] in Serum or Plasma
+3004905	-inf	60.0	0	0	929		264	Lipase [Enzymatic activity/volume] in Serum or Plasma
+3023314	35.0	50.0	0	0	574	118	13	Hematocrit [Volume Fraction] of Blood by Automated count
+42869452	0.2	0.2	1	1	572	458	412	Immature granulocytes/Leukocytes in Blood by Automated count
 3052649	-inf	14.0	0	0	3198		1041	Adenosine deaminase [Enzymatic activity/volume] in Serum or Plasma
-3004905	-inf	61.0	0	0	885		243	Lipase [Enzymatic activity/volume] in Serum or Plasma
-3007449	-inf	inf	0	0	1973			CD3+CD8+ (T8 suppressor) cells/cells in Blood
-3025547	-inf	25.0	0	0	1518		601	Thyroglobulin Ab [Units/volume] in Serum or Plasma
+3048469	35.0	153.0	0	0	1740	519	31	10-Hydroxycarbazepine [Moles/volume] in Serum or Plasma
+21492784	-inf	0.29	0	1	2542		990	Miscellaneous allergen IgE Ab [Units/volume] in Serum
+3041084	0.01	0.01	1	1	572	454	371	Immature granulocytes [#/volume] in Blood by Automated count
+3025547	-inf	25.0	0	0	1518		602	Thyroglobulin Ab [Units/volume] in Serum or Plasma
+3018977	33.0	inf	0	0	1343	542		Spermatozoa Progressive/Spermatozoa in Semen
 3009445	-inf	12.0	0	1	594		265	Proteinase 3 Ab [Units/volume] in Serum
-3006245	0.0	inf	0	0	2006	430		CD3-CD19+ cells/cells in Blood
-3007368	13.0	33.0	0	0	3597	318	1630	IgG [Mass/volume] in Cerebral spinal fluid
-3012565	1950.0	1950.0	1	1	1947	1097	1095	Volume of 24 hour Urine
-3020717	9.0	23.7	0	0	2588	422	35	Zinc [Moles/volume] in Serum or Plasma
-3016616	0.4	13.0	0	0	3163	92	102	Dehydroepiandrosterone sulfate (DHEA-S) [Moles/volume] in Serum or Plasma
+3034708	1.0	1.0	1	1	1409	891	696	Nucleated erythrocytes/Leukocytes [Ratio] in Blood
+3021453	0.0	0.0	1	1	3039	1641	1642	Eosinophils/Leukocytes in Body fluid
+3025577	-inf	2.3	0	0	1989		723	Chromium [Mass/volume] in Blood
+3044355	-inf	9.0	0	0	3284		207	Beta 2 glycoprotein 1 IgG Ab [Units/volume] in Serum or Plasma by Immunoassay
+3016616	0.4	13.0	0	0	3163	93	102	Dehydroepiandrosterone sulfate (DHEA-S) [Moles/volume] in Serum or Plasma
 3016750	-inf	inf	0	0	1733			Collection duration of Urine
+40761803	-inf	6.7	0	0	3873		513	Gliadin peptide IgA Ab [Units/volume] in Serum
+3046299	0.0	0.0	1	1	1597	1305	358	Protein.monoclonal [Mass/volume] in Serum or Plasma by Electrophoresis
+3048816	1.16	1.27	1	0	653	121	144	Calcium.ionized [Moles/volume] adjusted to pH 7.4 in Blood
 3024474	71.0	298.0	0	0	3661	37	910	Albumin [Mass/volume] in Cerebral spinal fluid
 3022756	170.0	607.0	0	0	3721	85	13	Ceruloplasmin [Mass/volume] in Serum or Plasma
-40757349	125.0	125.0	1	1	1287	535	888	CD3+CD4+ (T4 helper) cells/CD3+CD8+ (T8 suppressor cells) cells [# Ratio] in Blood
+3020222	0.34	0.56	0	0	3660	65	1216	IgG clearance/Albumin clearance [Ratio] in Serum and CSF
 3036428	-inf	inf	0	0	3100			Adenosine deaminase [Enzymatic activity/volume] in Pleural fluid
-3025577	-inf	2.5	0	0	1887		620	Chromium [Mass/volume] in Blood
-21494814	13.0	35.0	0	0	1868	191	727	CD8 cells/Lymphocytes in Specimen
-3044355	-inf	9.0	0	0	3057		196	Beta 2 glycoprotein 1 IgG Ab [Units/volume] in Serum or Plasma by Immunoassay
-3003329	-inf	inf	0	0	2515			Lymphocytes/Leukocytes in Synovial fluid
+3023487	-inf	inf	0	0	1907			Leukocytes [#/volume] in Peritoneal fluid
+3003344	-inf	1.0	0	1	2713		1466	Hemoglobin [Presence] in Urine
+3015455	6.0	19.0	0	0	1867	281	690	CD16+CD56+ cells/cells in Blood
+3029856	-inf	25.0	0	0	356		12	Leukocytes [#/volume] in Peritoneal dialysis fluid
+3010144	-inf	inf	0	0	2830			Erythrocytes [#/volume] in Synovial fluid
 3016038	-inf	inf	0	0	2823			Potassium [Moles/volume] in Urine
-3049714	15.0	inf	0	0	1753	160		Procollagen type I.N-terminal propeptide [Mass/volume] in Serum
-3010144	-inf	inf	0	0	2762			Erythrocytes [#/volume] in Synovial fluid
+3049714	15.0	inf	0	0	1753	158		Procollagen type I.N-terminal propeptide [Mass/volume] in Serum
+44786774	-inf	inf	0	0	1783			Adalimumab [Mass/volume] in Serum or Plasma
+3012388	-inf	inf	0	0	426			pH of Mixed venous blood
+3008511	-inf	inf	0	0	2398			Leukocytes other [#/volume] in Blood
+3033705	1.17	1.17	1	1	1635	985	979	Calcium.ionized [Moles/volume] in Venous blood
 3015171	-inf	0.3	0	0	3174		740	Extractable nuclear Ab [Units/volume] in Serum
-3014037	34.0	51.0	0	0	1486	564	433	CD3+CD4+ (T4 helper) cells/cells in Blood
+3016228	0.0	inf	0	0	1737	486		CD19 cells/cells in Blood
+3036035	52.0	180.0	0	0	1807	101	721	von Willebrand factor (vWf) Ag actual/normal in Platelet poor plasma by Immunoassay
+3005836	0.7	0.7	1	1	938	692	549	Basophils+Eosinophils+Monocytes [#/volume] in Blood
 3018980	21.0	45.0	0	0	1192	345	184	carBAMazepine [Moles/volume] in Serum or Plasma
-3051101	-inf	inf	0	0	651			Glucose [Moles/volume] in Cord blood
-3036035	51.0	180.0	0	0	1785	94	721	von Willebrand factor (vWf) Ag actual/normal in Platelet poor plasma by Immunoassay
-3027953	-inf	8.0	0	0	2408		352	Aldolase [Enzymatic activity/volume] in Serum or Plasma
-40766183	-inf	6.2	0	0	3347		303	Gliadin peptide IgA Ab [Units/volume] in Serum by Immunoassay
-3020013	-inf	1.0	0	0	2091		1378	Alkaline phosphatase.intestinal [Enzymatic activity/volume] in Serum or Plasma
-3016228	6.0	6.0	1	1	1700	900	996	CD19 cells/cells in Blood
-3027923	76.0	6240.0	0	0	2093	50	14	C peptide [Moles/volume] in Serum or Plasma
-44786774	-inf	inf	0	0	1648			Adalimumab [Mass/volume] in Serum or Plasma
-3045462	-inf	0.027	0	0	870		296	Protein/Creatinine [Ratio] in Urine
-3011397	-inf	inf	0	0	1244			Hemoglobin [Presence] in Urine by Test strip
-3039429	-inf	2.5	0	0	2062		602	Cortisol [Moles/volume] in Saliva (oral fluid)
+3027953	-inf	8.0	0	0	2408		355	Aldolase [Enzymatic activity/volume] in Serum or Plasma
+3045462	-inf	0.027	0	0	881		301	Protein/Creatinine [Ratio] in Urine
+3018229	-inf	1.0	0	1	1232		606	Myelocytes/Leukocytes in Blood by Manual count
+3021513	34.5029327484	45.003825324	0	0	316	51	199	Carbon dioxide [Partial pressure] in Mixed venous blood
+3038071	68.25580174139999	69.7559292522	1	0	314	276	81	Oxygen [Partial pressure] in Mixed venous blood
+3041671	1.15	1.27	0	0	1432	807	141	Calcium.ionized [Moles/volume] adjusted to pH 7.4 in Venous blood
+3006653	61.0	226.0	0	0	2671	42	124	Thiamine [Moles/volume] in Blood
+21494814	-inf	inf	0	0	1537			CD8 cells/Lymphocytes in Specimen
+3001894	0.1	inf	0	0	1522	10		Volume of Semen
+3035933	43.1	69.5	0	0	1867	174	538	Granulocytes/Leukocytes in Blood
+3039429	-inf	2.5	0	0	2062		603	Cortisol [Moles/volume] in Saliva (oral fluid)
 3006270	-inf	inf	0	0	2838			Folate [Moles/volume] in Blood
-3006653	61.0	226.0	0	0	2577	42	123	Thiamine [Moles/volume] in Blood
-3000060	0.0	3350.0	0	0	1402	395	13	B lymphocytes [#/volume] in Blood
-3007821	4.0	6.1	0	0	2318	12	668	Glucose [Moles/volume] in Serum or Plasma --baseline
-3022575	0.043000000000000003	inf	0	0	2897	33		Varicella zoster virus IgG Ab [Units/volume] in Serum
+40759040	0.8	1.4	0	0	2503	565	1330	C peptide [Moles/volume] in Serum or Plasma --post meal
+3048518	-inf	1.07	0	0	2822		958	aPTT.lupus sensitive actual/normal (normalized LA screen)
+3033295	-inf	0.98	0	1	2798		1404	Lupus anticoagulant neutralization dilute phospholipid actual/normal in Platelet poor plasma by Coagulation assay
+3000606	16.5	inf	0	0	1458	541		Spermatozoa [#/volume] in Semen
+3008561	1.4	inf	0	0	2854	5		Activated protein C resistance [Time Ratio] in Platelet poor plasma by Coagulation assay
+3004817	-inf	0.34	0	0	2972		673	Food Allergen Mix 5 (Peanut+Cow milk+Egg white+Cod+Soybean+Wheat) IgE Ab [Units/volume] in Serum by Multidisk
+3018465	-inf	inf	0	0	276			Oxygen saturation in Mixed venous blood
 3007302	107.0	inf	1	0	268	199		Hemoglobin [Mass/volume] in Mixed venous blood
-3023487	-inf	inf	0	0	1580			Leukocytes [#/volume] in Peritoneal fluid
-3041806	-inf	inf	0	0	2107			Other cells [#/volume] in Blood by Manual count
-3035400	-inf	70.0	0	0	2464		1221	Alkaline phosphatase.liver [Enzymatic activity/volume] in Serum or Plasma
+3020066	79.0	152.0	0	0	1945	463	157	Coagulation factor XIII activity actual/normal in Platelet poor plasma by Chromogenic method
+3000666	-inf	inf	0	0	1091			Metamyelocytes/Leukocytes in Blood by Manual count
+3035062	-inf	74.0	0	0	2670		1204	Alkaline phosphatase.liver 1 [Enzymatic activity/volume] in Serum or Plasma
+3035400	-inf	70.0	0	0	2464		1220	Alkaline phosphatase.liver [Enzymatic activity/volume] in Serum or Plasma
+3035880	-inf	7.73	0	0	2428		38	pH of Pleural fluid
+3036185	-inf	10.0	0	0	2650		1236	Alkaline phosphatase.liver 2 [Enzymatic activity/volume] in Serum or Plasma
 3006999	-inf	3.9	0	0	1980		598	Ribonucleoprotein extractable nuclear Ab [Units/volume] in Serum
+3020358	130.0	550.0	0	0	1464	580	102	CD16+CD56+ cells [#/volume] in Blood
 3002079	93.0	228.0	0	0	2340	462	489	Sodium [Moles/time] in 24 hour Urine
-3038769	-inf	149.2	0	0	2612		301	Chlamydophila pneumoniae IgG Ab [Units/volume] in Serum by Immunoassay
 3021236	-inf	225.6	0	0	2683		593	Streptolysin O Ab [Units/volume] in Serum or Plasma
-3045684	-inf	11.0	0	0	2368		1118	Alkaline phosphatase.other fractions [Enzymatic activity/volume] in Serum or Plasma
-3005136	-inf	0.3	0	0	2726		334	Cladosporium herbarum IgE Ab [Units/volume] in Serum
+21494815	36.0	36.0	1	1	1049	401	748	CD4 cells/Lymphocytes in Specimen
+3037826	1.0	72.2	0	0	1353	9	5	lamoTRIgine [Moles/volume] in Serum or Plasma
+3020013	-inf	9.0	0	0	2499		811	Alkaline phosphatase.intestinal [Enzymatic activity/volume] in Serum or Plasma
 3020485	11.0	3683.0	0	0	1304	121	5	Acetaminophen [Moles/volume] in Serum or Plasma
+3010189	-inf	inf	0	0	1214			Epithelial cells [#/area] in Urine sediment by Microscopy high power field
 3017315	24.0	369.0	0	0	2260	93	425	Amylase [Enzymatic activity/volume] in Urine
-3037826	1.0	72.2	0	0	1292	8	5	lamoTRIgine [Moles/volume] in Serum or Plasma
-3035062	-inf	75.0	0	0	2407		1052	Alkaline phosphatase.liver 1 [Enzymatic activity/volume] in Serum or Plasma
-3015183	7.0	7.0	1	1	2271	1213	1141	Erythrocyte sedimentation rate [Velocity] in Red Blood Cells
-3036185	-inf	12.0	0	0	2387		976	Alkaline phosphatase.liver 2 [Enzymatic activity/volume] in Serum or Plasma
-3029856	-inf	25.0	0	0	256		9	Leukocytes [#/volume] in Peritoneal dialysis fluid
-3011951	-inf	0.17	0	0	1760		466	Aspergillus fumigatus IgE Ab [Units/volume] in Serum
-3031309	-inf	inf	0	0	1878			Prolactin monomeric/Prolactin.total in Serum or Plasma
-3016888	-inf	220.0	0	0	2099		41	Borrelia burgdorferi IgG Ab [Units/volume] in Serum
+3031309	-inf	inf	0	0	1933			Prolactin monomeric/Prolactin.total in Serum or Plasma
+3025817	24.5	24.5	1	1	161	143	80	Bicarbonate [Moles/volume] in Mixed venous blood
+21491979	-inf	inf	0	0	1904			Prolactin monomeric [Units/volume] in Serum or Plasma
+3025315	-inf	inf	0	0	905			Body weight
+1091125	4.8	4.8	1	1	509	440	151	Protein.monoclonal [Mass/volume] in Serum or Plasma
 3009306	-inf	4.0	0	0	984		456	Alpha-1-Fetoprotein [Mass/volume] in Serum or Plasma
-3020650	-inf	inf	0	0	1690			Glucose [Presence] in Urine
-21491979	-inf	inf	0	0	1850			Prolactin monomeric [Units/volume] in Serum or Plasma
-3020911	33.0	125.0	0	0	1807	336	463	Cortisol [Moles/time] in 24 hour Urine
-3035880	-inf	7.76	0	0	2069		30	pH of Pleural fluid
-3013180	45.0	45.0	1	1	503	441	323	HIV 1 RNA [Units/volume] (viral load) in Serum or Plasma by Probe with amplification
-3018387	-inf	9.2	0	0	2230		498	Mycoplasma pneumoniae IgG Ab [Units/volume] in Serum
+3023030	33.0	125.0	0	0	1807	336	466	Cortisol Free [Moles/time] in 24 hour Urine
+3011951	-inf	0.17	0	0	1733		466	Aspergillus fumigatus IgE Ab [Units/volume] in Serum
+1092217	-inf	18.0	0	0	1406		102	Leukocytes [#/area] in Urine sediment
+3009413	2.1	23.0	0	0	1593	36	384	Insulin [Units/volume] in Serum or Plasma --fasting
+3038553	19.7	28.1	0	1	2419	38	1194	Body mass index (BMI) [Ratio]
+40765206	45.0	45.0	1	1	503	441	323	HIV 1 RNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
+1761323	100.0	100.0	1	1	51	43	47	Chloride [Moles/volume] in Mixed venous blood
+3032271	1.16	1.16	1	1	51	44	46	Calcium.ionized [Moles/volume] in Mixed venous blood
+1761753	8.6	8.6	1	1	51	48	28	Glucose [Moles/volume] in Mixed venous blood
+3031219	4.7	4.7	1	1	51	50	38	Potassium [Moles/volume] in Mixed venous blood
+3031579	137.0	137.0	1	1	51	42	48	Sodium [Moles/volume] in Mixed venous blood
+3005949	1.0	1.0	1	1	51	48	41	Lactate [Moles/volume] in Mixed venous blood
+42870364	-inf	7444.0	0	0	1190		37	Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Blood by Immunoassay
+3020148	-inf	1.0	0	0	2146		839	Glutamate decarboxylase 65 Ab [Units/volume] in Serum
+3023001	-inf	inf	0	0	150			Base excess in Mixed venous blood by calculation
+3024390	-inf	inf	0	0	1510			25-hydroxyvitamin D3 [Moles/volume] in Serum or Plasma
+40761804	-inf	2.7	0	0	2140		990	Gliadin peptide IgG Ab [Units/volume] in Serum
 3049804	-inf	10.0	0	1	387		185	Myeloperoxidase IgG Ab [Units/volume] in Serum
 3018133	-inf	inf	0	0	1048			Calcium [Moles/volume] in Urine
-3015956	1.0	6.0	0	0	848	265	119	Eosinophils/Leukocytes in Blood by Manual count
+3045066	-inf	9.0	0	1	1084		673	Thymidine kinase [Enzymatic activity/volume] in Serum
 3043849	35.0	250000.0	0	0	658	42	15	Epstein Barr virus DNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
+3016330	66.0	83.0	0	0	1803	727	761	Potassium [Moles/time] in 24 hour Urine
 3000242	-inf	295.0	0	0	2138		824	Tau protein [Mass/volume] in Cerebral spinal fluid
+3034459	2.0	99.0	0	0	1648	6	29	Mononuclear cells/Leukocytes in Pleural fluid
 43055225	-inf	46.0	0	0	2119		613	Phosphorylated tau 181 [Mass/volume] in Cerebral spinal fluid by Immunoassay
 42869547	-inf	20.0	0	0	1312		69	Procollagen type III.N-terminal propeptide [Mass/volume] in Serum
+3023643	-inf	0.0	0	0	682		261	Blasts/Leukocytes in Blood by Manual count
+3010391	24.0	43.0	0	1	1034	317	621	Collagen crosslinked N-telopeptide/Creatinine [Molar ratio] in Urine
+3004915	-inf	16.4	0	0	1857		765	Chlamydophila pneumoniae IgA Ab [Units/volume] in Serum
+3007798	0.07	0.2	0	0	1994	68	378	IgG/Albumin [Mass Ratio] in Cerebral spinal fluid
 3009613	-inf	inf	0	0	1197			Erythrocytes [#/volume] in Peritoneal fluid
 3049506	-inf	25.919999999999998	0	1	1403		619	Microalbumin [Mass/time] in Urine collected for unspecified duration
 3012494	-inf	0.26	0	0	1785		717	Peanut IgE Ab [Units/volume] in Serum
-3022689	-inf	inf	0	0	1484			Creatine [Moles/volume] in Urine
 3042810	603.0	inf	0	0	2070	861		Amyloid beta 42 peptide [Mass/volume] in Cerebral spinal fluid
+3001186	10.9	25.2	0	0	1615	93	77	Copper [Moles/volume] in Serum or Plasma
 3039602	1.19	1.26	0	0	801	376	151	Calcium.ionized [Moles/volume] adjusted to pH 7.4 in Capillary blood
-3000285	137.0	145.0	0	0	1184	346	24	Sodium [Moles/volume] in Blood
+3026051	1.0	97.0	0	0	1535	42	12	Granulocytes/Leukocytes in Pleural fluid
+3041449	-inf	2700.0	0	0	1159		41	Collagen crosslinked C-telopeptide [Mass/volume] in Serum or Plasma
 42868691	8.0	35.0	0	0	1404	35	12	Thyroxine (T4) free [Moles/volume] in Serum or Plasma by Dialysis
 3023659	71.0	168.0	0	0	1630	63	34	Complement C1 esterase inhibitor.functional/Complement C1 esterase inhibitor.total in Serum or Plasma
-3034988	1.2	1.2	1	1	770	530	344	Calcium [Moles/volume] in Capillary blood
-3045066	-inf	9.2	0	1	1025		618	Thymidine kinase [Enzymatic activity/volume] in Serum
+3021374	-inf	inf	0	0	97			Sirolimus [Mass/volume] in Blood
+46236948	-inf	inf	0	0	740			Glucose [Moles/volume] in Serum, Plasma or Blood
+3035279	1.2	1.2	1	1	749	519	337	Calcium.ionized [Moles/volume] in Capillary blood
 3011547	77.0	168.0	0	0	1605	305	115	Coagulation factor VII activity actual/normal in Platelet poor plasma by Coagulation assay
-3001501	7.3	7.3	1	1	760	546	369	Glucose [Moles/volume] in Capillary blood by Glucometer
+3012413	-inf	inf	0	0	1489			Glucose [Moles/volume] in Serum or Plasma --2 hours post meal
 3003245	200.0	510.0	0	0	1558	60	22	Complement C1 esterase inhibitor [Mass/volume] in Serum or Plasma
-3020148	-inf	1.0	0	0	1700		773	Glutamate decarboxylase 65 Ab [Units/volume] in Serum
-44816893	-inf	0.35	0	0	1793		392	Food Allergen Mix 50 (Kiwi+Pineapple+Banana+Mango) IgE Ab [Units/volume] in Serum by Multidisk
+3040167	-inf	inf	0	0	631			Schistocytes/1000 erythrocytes in Blood by Light microscopy
+3048529	-inf	0.056	0	1	1179		591	Troponin T.cardiac [Mass/volume] in Blood
 3052318	-inf	18.9	0	1	687		387	Alpha-1-Microglobulin [Mass/volume] in Urine
-3034426	-inf	inf	0	0	1477			Prothrombin time (PT)
-3029634	-inf	4.0	0	1	298		195	Reagin Ab [Titer] in Serum by VDRL
-3004915	-inf	15.7	0	0	1570		640	Chlamydophila pneumoniae IgA Ab [Units/volume] in Serum
-3019539	80.0	640.0	0	1	333	5	211	Treponema pallidum Ab [Titer] in Serum by Hemagglutination
-3007566	40.0	80.0	0	0	1511	45	671	Smooth muscle Ab [Titer] in Serum
-3002670	-inf	0.83	0	1	666		453	Multiple inhalant allergen IgE Ab [Units/volume] in Serum
-3021162	-inf	inf	0	0	662			Amylase [Enzymatic activity/volume] in Specimen
+3044009	-inf	inf	0	0	1477			aPTT.lupus sensitive (LA screen)
+3008934	-inf	4.0	0	1	298		195	Reagin Ab [Titer] in Serum
+3019539	80.0	640.0	0	1	333	5	210	Treponema pallidum Ab [Titer] in Serum by Hemagglutination
+3007566	40.0	80.0	0	0	1511	45	670	Smooth muscle Ab [Titer] in Serum
+3043706	139.0	139.0	1	1	932	521	532	Sodium [Moles/volume] in Arterial blood
+3031248	105.0	105.0	1	1	932	509	542	Chloride [Moles/volume] in Arterial blood
 3016921	-inf	3.0	0	0	1259		240	Smith extractable nuclear Ab [Units/volume] in Serum
 3027653	-inf	inf	0	0	384			Mycophenolate [Mass/volume] in Serum or Plasma
-3001186	11.2	24.5	0	0	1306	90	77	Copper [Moles/volume] in Serum or Plasma
+3043409	4.0	4.0	1	1	913	571	478	Potassium [Moles/volume] in Arterial blood
+3030703	2.0	inf	0	0	98	8		Everolimus [Mass/volume] in Blood
+36305075	-inf	inf	0	0	616			Vedolizumab [Mass/volume] in Serum or Plasma by Immunoassay
+3023383	-inf	2.45	0	1	1338		710	Lactate [Moles/volume] in Pleural fluid
+3014724	8.8	18.3	0	0	1236	536	71	Creatinine [Moles/time] in 24 hour Urine
+3003329	-inf	inf	0	0	1263			Lymphocytes/Leukocytes in Synovial fluid
+1092204	-inf	inf	0	0	852			Epithelial cells.squamous [#/area] in Urine sediment
+3003898	-inf	inf	0	0	1201			Round cells [#/volume] in Semen
 3036669	69.0	105.0	0	0	1581	194	563	Protein S actual/normal in Platelet poor plasma by Coagulation assay
 3045781	12.0	inf	0	0	684	18		Inhibin B [Mass/volume] in Serum or Plasma
-36305075	-inf	inf	0	0	571			Vedolizumab [Mass/volume] in Serum or Plasma by Immunoassay
+3011587	-inf	0.0	0	0	599		176	Promyelocytes/Leukocytes in Blood by Manual count
+3001893	-inf	1.0	0	1	1203		644	Eosinophils/Leukocytes in Pleural fluid
+3051691	80.0	inf	0	0	1259	103		Complement total hemolytic CH50 actual/normal in Serum or Plasma
+3018301	6.1	inf	0	0	1242	78		Testosterone Free [Moles/volume] in Serum or Plasma
+1091281	0.35	1.46	0	0	638	52	87	Kappa light chains.free/Lambda light chains.free [Mass Ratio] in Serum or Plasma
 44817194	42.0	inf	0	0	1248	73		Complement alternate pathway AH50 actual/normal in Serum by Immunoassay
-40766189	-inf	2.7	0	0	1407		391	Gliadin peptide IgG Ab [Units/volume] in Serum by Immunoassay
-3023383	-inf	2.4	0	1	1188		630	Lactate [Moles/volume] in Pleural fluid
-3020874	-inf	0.34	0	0	1286		549	Milk IgE Ab [Units/volume] in Serum
+3000919	11.0	inf	1	0	1189	636		Neutrophils/Leukocytes in Pleural fluid
+3027018	69.0	69.0	1	1	1429	716	729	Heart rate
+3035715	2.1	2.1	1	1	230	64	180	Granulocytes [#/volume] in Blood
+1469793	43.5	inf	0	0	1182	434		Spermatozoa [#] in Semen
+3035583	-inf	5.0	0	0	1033		191	Leukocytes [#/area] in Urine sediment by Microscopy high power field
+3021147	-inf	0.42	0	1	1453		729	House dust IgE Ab [Units/volume] in Serum
+44817196	17.0	inf	0	0	1204	284		Complement lectin pathway actual/normal in Serum by Immunoassay
+3042973	-inf	inf	0	0	1322			Cortisol [Moles/volume] in Serum or Plasma --post dose dexamethasone
 3023939	-inf	27.0	0	1	1004		462	Sjogrens syndrome-A extractable nuclear Ab [Units/volume] in Serum
+3017840	41.0	inf	0	0	1120	336		Spermatozoa Motile/Spermatozoa in Semen
 3006109	69.0	137.0	0	0	1158	137	184	Coagulation factor IX activity actual/normal in Platelet poor plasma by Coagulation assay
-3018461	-inf	40.32	0	1	536		332	Alpha 1 globulin [Mass/time] in 24 hour Urine by Electrophoresis
-3041449	-inf	2130.0	0	0	888		5	Collagen crosslinked C-telopeptide [Mass/volume] in Serum or Plasma
-3005532	74.0	74.0	1	1	1107	604	580	Lymphocytes/Leukocytes in Pleural fluid
-3019779	42.0	75.0	0	0	451	265	65	Phenytoin [Moles/volume] in Serum or Plasma
-3042585	22.0	163.0	0	0	1207	53	296	Pyridoxine [Moles/volume] in Serum or Plasma
+3023230	39.0	39.0	1	1	844	426	505	Hematocrit [Volume Fraction] of Arterial blood by calculation
+36306194	-inf	inf	0	0	1152			Prothrombin time (PT) PIVKA sensitive in Platelet poor plasma
+3047671	-inf	inf	0	0	716			Spermatozoa [#/volume] in Semen --post washing
+3037492	-inf	8.0	0	0	1233		448	Cardiolipin IgM Ab [Units/volume] in Serum or Plasma
+3027231	-inf	0.27	0	0	1334		546	Wheat IgE Ab [Units/volume] in Serum
+3003985	-inf	0.7	0	1	636		317	Beta hydroxybutyrate [Moles/volume] in Serum or Plasma
+3019779	42.0	75.0	0	0	451	266	65	Phenytoin [Moles/volume] in Serum or Plasma
+3022174	-inf	inf	0	0	767			Leukocytes [#/volume] in Body fluid
+40764997	22.0	163.0	0	0	1207	53	296	Pyridoxal phosphate [Moles/volume] in Serum or Plasma
+3052615	-inf	40.32	0	1	498		310	Alpha-1-Microglobulin [Mass/time] in 24 hour Urine
 3013166	-inf	93.1	0	0	1027		137	Neutrophils/Leukocytes in Synovial fluid
-3011897	-inf	0.24	0	0	1105		204	Casein IgE Ab [Units/volume] in Serum
 3027035	-inf	63.0	0	1	769		389	Albumin [Mass/time] in 24 hour Urine
-3019083	-1300.0	1000.0	0	0	857	188	216	Insulin-like growth factor [Moles/volume] in Serum or Plasma
-40760848	-inf	21.0	0	1	590		291	Basement membrane zone BP180 Ab [Units/volume] in Serum by Immunoassay
-3033670	-inf	10.0	0	1	630		225	Parathyrin related protein [Moles/volume] in Serum or Plasma
-40758990	57.0	57.0	1	1	1081	580	586	Choriogonadotropin.beta subunit [Mass/volume] in Serum or Plasma
+3000213	-inf	3.6	0	0	1254		75	Normetanephrine [Moles/time] in 24 hour Urine
+43533584	-1.3	1.0	0	0	857	188	216	Insulin-like growth factor-I [Z-score] in Serum or Plasma
+1092155	-inf	0.283	0	1	1365		687	Tau protein.phosphorylated 217 [Mass/volume] in Serum or Plasma by Immunoassay
+3033923	-inf	1.5	0	0	1256		40	Metanephrine [Moles/time] in 24 hour Urine
+3001488	-inf	0.35	0	1	1168		514	Cow milk IgE Ab [Units/volume] in Serum
+3003284	-inf	1280.0	0	0	1047		77	Neutrophil cytoplasmic Ab.perinuclear [Titer] in Serum by Immunofluorescence
+3045090	-inf	21.0	0	1	590		290	Basement membrane zone BP180 Ab [Units/volume] in Serum
 3022411	0.4	9.5	0	0	856	19	121	Androstenedione [Moles/volume] in Serum or Plasma
 40758355	-inf	84.9	0	0	511		151	Pancreatic polypeptide [Moles/volume] in Serum or Plasma
-3027300	-inf	2.51	0	1	1262		633	Silver Birch IgE Ab [Units/volume] in Serum
-3001893	-inf	1.0	0	1	974		516	Eosinophils/Leukocytes in Pleural fluid
-3047166	0.0	0.0	1	1	519	313	326	Epithelial cells [#/area] in Urine sediment by Automated count
+3015586	1.48	6.47	0	0	534	26	70	Segmented neutrophils [#/volume] in Blood
+3013149	9.0	9.0	1	1	588	372	352	Basophils+Eosinophils+Monocytes/Leukocytes in Blood by Automated count
+3006893	3.9	6.9	0	1	684	6	250	Glucose [Moles/volume] in Specimen
+3036525	67.0	134.0	0	0	515	273	205	Urea [Moles/time] in 24 hour Urine
 3026692	-inf	inf	0	0	914			Albumin [Mass/volume] in Peritoneal fluid
-3043453	-inf	1280.0	0	0	955		67	Neutrophil cytoplasmic Ab.perinuclear [Titer] in Serum
-3000919	10.0	inf	1	0	950	506		Neutrophils/Leukocytes in Pleural fluid
-3013784	1.16	1.28	0	0	928	333	73	Calcium.ionized [Moles/volume] in Serum or Plasma by Ion-selective membrane electrode (ISE)
+3038988	-inf	3.0	0	0	1073		516	Cholesterol in LDL [Moles/volume] in Serum or Plasma by calculation
+3042234	34.0	110.0	1	0	775	402	21	Platelet aggregation ADP induced [Units/volume] in Blood
+3005807	83.0	143.0	0	0	563	52	239	Platelet function (closure time) collagen+EPINEPHrine induced [Time] in Blood
+3012932	-inf	0.52	0	1	1155		563	Hazelnut IgE Ab [Units/volume] in Serum
+1091284	8.9	8.9	1	1	501	357	337	Glucose [Moles/volume] in Interstitial fluid
 3026048	-inf	28.0	0	0	1145		323	Bordetella pertussis IgG Ab [Units/volume] in Serum
 3010370	-inf	37.89	0	0	666		206	Gastrin [Moles/volume] in Serum or Plasma
-3014599	-inf	0.4	0	1	990		436	Egg white IgE Ab [Units/volume] in Serum
-3027450	-inf	10.0	0	1	798		360	Sjogrens syndrome-B extractable nuclear Ab [Units/volume] in Serum
-3003985	-inf	0.7	0	1	499		252	Beta hydroxybutyrate [Moles/volume] in Serum or Plasma
-3009991	-inf	1.2	0	0	1120		212	Angiotensin converting enzyme [Enzymatic activity/volume] in Cerebral spinal fluid
+3014599	-inf	0.4	0	1	990		435	Egg white IgE Ab [Units/volume] in Serum
+3027450	-inf	10.0	0	1	798		359	Sjogrens syndrome-B extractable nuclear Ab [Units/volume] in Serum
+3009991	-inf	1.2	0	0	1120		211	Angiotensin converting enzyme [Enzymatic activity/volume] in Cerebral spinal fluid
 3010015	0.53	1.5	0	0	608	12	223	Selenium [Moles/volume] in Serum or Plasma
+3027391	61.0	100.0	0	1	466	15	261	Platelet function (closure time) collagen+ADP induced [Time] in Blood
+3000690	2.1	36.0	0	0	1033	17	410	Aldosterone [Moles/time] in 24 hour Urine
 3000504	780.0	780.0	1	1	163	143	97	BK virus DNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
 3013247	-inf	0.00984	0	0	1089		151	Albumin in CSF/Albumin in Serum or Plasma
 3019497	-inf	1.4230000000000002e-07	0	0	450		94	Choriogonadotropin.beta subunit free [Moles/volume] in Serum or Plasma
+3001501	-inf	15.6	0	0	692		20	Glucose [Moles/volume] in Capillary blood by Glucometer
+3013502	78.5	93.0	1	0	188	99	136	Oxygen saturation in Blood
+43534077	2.7	7.8	0	0	851	26	332	Urea [Moles/volume] in Blood
 3025149	-inf	8.3	0	0	1037		271	Bordetella pertussis IgA Ab [Units/volume] in Serum
+3019724	-inf	inf	0	0	570			CD34 cells [#/volume] in Blood
+3052944	224.0	759.0	0	0	552	105	153	ARIPiprazole [Moles/volume] in Serum or Plasma
 36305790	-inf	inf	0	0	460			Ustekinumab [Mass/volume] in Serum or Plasma by Immunoassay
-43534046	-inf	inf	0	0	676			Estradiol (E2) [Moles/volume] in Serum or Plasma by High sensitivity method
-43055442	-inf	inf	0	0	644			Apixaban [Mass/volume] in Serum or Plasma
+42870306	-inf	15.0	0	0	923		7	Alkaline phosphatase.intestinal 3 [Enzymatic activity/volume] in Serum or Plasma
+42870305	-inf	9.0	0	0	918		91	Alkaline phosphatase.intestinal 2 [Enzymatic activity/volume] in Serum or Plasma
+3007783	457.6064	461.2096	1	1	126	100	106	Galactose [Mass/volume] in Blood
+3019174	-inf	inf	0	0	917			dRVVT (LA screen)
+44786869	-inf	inf	0	0	644			Apixaban [Mass/volume] in Platelet poor plasma by Chromogenic method
 3002331	-inf	inf	0	0	798			Protein [Mass/volume] in Peritoneal fluid
-3025245	-inf	4.0	0	0	742		71	SCL-70 extractable nuclear Ab [Units/volume] in Serum by Immunoassay
-3026051	13.0	13.0	1	1	745	411	414	Granulocytes/Leukocytes in Pleural fluid
+3010645	-inf	4.0	0	0	739		71	SCL-70 extractable nuclear Ab [Units/volume] in Serum
+3008838	-inf	92.0	0	0	556		23	Granulocytes/Leukocytes in Peritoneal fluid
+3013861	-inf	1424.0	0	0	903		8	Lipoprotein a [Mass/volume] in Serum or Plasma
 3037441	-inf	inf	0	0	168			Creatinine [Moles/volume] in Peritoneal dialysis fluid
 3005411	-inf	inf	0	0	514			Squamous cell carcinoma Ag [Mass/volume] in Serum or Plasma
+44787085	41.0	150.0	0	0	735	12	218	Pyridoxal phosphate [Moles/volume] in Blood
 3013794	9.0	9.0	1	1	762	402	420	Leukocytes other/Leukocytes in Synovial fluid
-3003284	40.0	160.0	0	1	609	165	286	Neutrophil cytoplasmic Ab.perinuclear [Titer] in Serum by Immunofluorescence
+3010557	-inf	17.0	0	0	652		25	Basophils+Eosinophils+Monocytes/Leukocytes in Blood
+3006538	-inf	inf	0	0	265			Bicarbonate [Moles/volume] standard in Mixed venous blood
+3007015	-inf	0.25	0	0	892		130	Cashew nut IgE Ab [Units/volume] in Serum
+3043453	40.0	100.0	0	1	629	163	290	Neutrophil cytoplasmic Ab.perinuclear [Titer] in Serum
 3015076	-inf	0.3	0	0	873		269	Soybean IgE Ab [Units/volume] in Serum
-3012215	23.0	inf	0	0	743	340		Mononuclear cells/Leukocytes in Synovial fluid
 3040661	-inf	inf	0	0	165			Urea [Moles/volume] in Peritoneal dialysis fluid
 42870325	0.6	7900000.0	0	0	576	48	6	Hepcidin 25 amino acid peptide [Moles/volume] in Serum or Plasma
+3006451	-inf	0.31	0	0	889		129	Walnut IgE Ab [Units/volume] in Serum
 3020961	-inf	1280.0	0	0	748		28	Endomysium IgA Ab [Titer] in Serum
+36304617	0.03	inf	0	0	522	8		Golimumab [Mass/volume] in Serum or Plasma by Immunoassay
+37169095	-inf	inf	0	0	747			Copeptin molar concentration in plasma
+3017762	-inf	inf	0	0	352			Acid phosphatase tartrate resistant [Enzymatic activity/volume] in Serum
+3000060	58.0	553.0	1	0	431	241	23	B lymphocytes [#/volume] in Blood
+40768453	-inf	0.23	0	0	851		141	Hazelnut native (nCor a) 9 IgE Ab [Units/volume] in Serum
+46234831	-inf	inf	0	0	697			Other cells/Leukocytes in Synovial fluid by Manual count
+3037185	-inf	inf	0	0	575			Protein [Presence] in Urine
+3037459	-inf	inf	0	0	394			Creatinine [Moles/volume] in Body fluid
 3004409	81.0	162.0	0	0	789	249	7	Coagulation factor X activity actual/normal in Platelet poor plasma by Coagulation assay
+3007315	-inf	0.32	0	0	836		65	Brazil Nut IgE Ab [Units/volume] in Serum
+3046516	0.26	0.26	1	1	35	34	30	Calcium.ionized [Moles/volume] in Dialysis fluid
 40761872	-inf	0.16	0	0	745		189	Peanut recombinant (rAra h) 2 IgE Ab [Units/volume] in Serum
+46235076	86.0	86.0	1	1	549	311	277	Creatinine [Moles/volume] in Serum, Plasma or Blood
 3014959	-inf	215.0	0	0	791		5	Toxoplasma gondii IgG Ab [Units/volume] in Serum
-3005353	74.0	145.0	0	0	794	141	6	Prothrombin activity actual/normal in Platelet poor plasma by Coagulation assay
+3039497	3.055	3.093	1	1	596	363	284	Nucleated cells [#/volume] in Synovial fluid by Manual count
+3022915	31.0	68.0	0	0	510	151	123	Valproate Free [Moles/volume] in Serum or Plasma
+3033658	86.0	124.0	0	0	790	254	100	Prothrombin time (PT) actual/Normal
+40761846	-inf	0.31	0	0	818		46	Wheat recombinant (rTri a) 19 IgE Ab [Units/volume] in Serum
 3020191	51.7	51.9	1	1	626	353	315	Ethanol [Moles/volume] in Serum or Plasma
-40760435	-inf	0.3	0	0	818		310	Tropomyosin IgE Ab [Units/volume] in Serum
 3028717	-inf	inf	0	0	721			Thiamine [Mass/volume] in Blood
+40760155	-inf	1.76	0	1	842		421	Phadiatop inhalant allergen IgE Ab [Units/volume] in Serum
 37021550	5.1	28.0	0	1	648	57	310	Renin [Units/volume] in Plasma --upright
+3020716	45.0	45.0	1	1	168	128	81	Inhaled oxygen concentration
 3035509	-inf	inf	0	0	330			Tobramycin [Mass/volume] in Serum or Plasma
+21494261	-inf	0.18	0	0	746		92	Hazelnut recombinant (rCor a) 14 IgE Ab [Units/volume] in Serum
 3022229	-inf	inf	0	0	355			Phosphate [Moles/volume] in Urine
 3003171	-inf	459.0	0	0	707		143	Aldosterone [Moles/volume] in Serum or Plasma --upright
-3026726	-inf	inf	0	0	352			Creatinine [Moles/volume] in Specimen
 3023150	-inf	14.0	0	1	159		67	Myeloperoxidase Ab [Units/volume] in Serum
-36304617	0.03	inf	0	0	465	5		Golimumab [Mass/volume] in Serum or Plasma by Immunoassay
+43054874	0.303	0.304	1	1	714	386	370	Cells [#/volume] in Body fluid
 3036670	13.0	41.0	0	1	682	10	346	Protein [Mass/volume] in Synovial fluid
 3028009	-inf	17.0	0	0	761		104	Chlamydia trachomatis IgG Ab [Units/volume] in Serum
 3027570	-inf	480.0	0	0	535		122	Oxalate [Moles/time] in 24 hour Urine
-3012932	-inf	0.31	0	0	750		367	Hazelnut IgE Ab [Units/volume] in Serum
+3038026	-inf	15.0	0	1	506		226	Centromere Ab [Units/volume] in Serum
+3044943	-inf	inf	0	0	359			Nickel [Moles/volume] in Urine
 3009804	-inf	inf	0	0	652			Carcinoembryonic Ag [Mass/volume] in Pleural fluid
-3016628	-inf	0.5	0	0	637		276	Fibrinogen Ag [Mass/volume] in Platelet poor plasma by Immunoassay
+3003122	-inf	inf	0	0	682			Herpes virus 6 IgG Ab [Units/volume] in Serum
+3000876	-inf	0.22	0	0	686		121	Codfish IgE Ab [Units/volume] in Serum
+3031619	-inf	17.0	0	0	678		82	Immune complex [Mass/volume] in Serum or Plasma
 3012898	-inf	inf	0	0	472			Urea [Moles/volume] in Urine
+3033888	30.4	154.4	0	0	731	30	43	Pepsinogen I [Mass/volume] in Serum or Plasma
 3013803	-inf	inf	0	0	585			Aspergillus fumigatus IgG Ab [Mass/volume] in Serum
-3008116	-inf	0.7	0	0	508		51	Ketones [Moles/volume] in Urine by Test strip
-3048522	-inf	inf	0	0	561			Glucose [Moles/volume] in Serum or Plasma --pre dose glucose
-3033926	1.1	1.11	1	1	139	91	109	Protein [Mass/volume] in Peritoneal dialysis fluid
+3022764	-inf	inf	0	0	398			Mononuclear cells/Leukocytes in Peritoneal fluid
+3023044	-inf	inf	0	0	603			Glucose [Moles/volume] in Peritoneal fluid
+3041426	-inf	0.7	0	0	505		51	Ketones [Moles/volume] in Blood
+3033926	1.1	1.11	1	1	139	92	109	Protein [Mass/volume] in Peritoneal dialysis fluid
+3036257	-inf	inf	0	0	136			Glucose [Moles/volume] in Peritoneal dialysis fluid
+40758705	267.0	1200.0	0	0	439	179	75	QUEtiapine [Moles/volume] in Serum or Plasma
+44786798	55.0	55.0	1	1	87	65	78	Granulocytes/Leukocytes in Peritoneal dialysis fluid
+3030125	-inf	inf	0	0	609			Parainfluenza virus Ab [Titer] in Serum by Complement fixation
+40761896	45.0	45.0	1	1	85	76	64	Mononuclear cells/Leukocytes in Peritoneal dialysis fluid
+44786920	-inf	24.0	0	0	660		46	Mycobacterium tuberculosis stimulated gamma interferon CFP10 Ag spot count [#] in Blood
+44786921	-inf	24.0	0	0	660		32	Mycobacterium tuberculosis stimulated gamma interferon ESAT-6 Ag spot count [#] in Blood
+3009471	0.09	0.51	0	0	164	52	110	Fatty acids.nonesterified [Moles/volume] in Serum or Plasma
 3023530	-inf	4.3	0	0	344		65	17-Hydroxyprogesterone [Moles/volume] in Serum or Plasma
+3010910	-inf	inf	0	0	587			Erythrocytes [#/volume] in Body fluid
 3041918	-inf	1.56	0	0	545		275	Cholesterol [Moles/volume] in Pleural fluid
-3034891	2.0	2.0	1	1	467	269	262	Synovial lining cells/cells in Synovial fluid
-3011335	0.7	0.7	1	1	284	191	165	Digoxin [Mass/volume] in Serum or Plasma
+3005532	62.0	62.0	1	1	529	291	273	Lymphocytes/Leukocytes in Pleural fluid
+3004269	-inf	0.715	0	0	326		44	Kappa light chains [Mass/time] in 24 hour Urine
+3011335	0.7	0.7	1	1	284	186	165	Digoxin [Mass/volume] in Serum or Plasma
+3044532	-inf	inf	0	0	394			9-Hydroxyrisperidone [Moles/volume] in Serum or Plasma
 3023091	-inf	19.9	0	1	466		260	Interleukin 6 [Mass/volume] in Serum or Plasma
 3018840	-inf	39.5	0	1	108		34	Calcitonin [Moles/volume] in Serum or Plasma
 3018738	-inf	14.2	0	0	131		44	Hemoglobin F/Hemoglobin.total in Blood
-3030408	0.1	0.1	0	1	438	109	198	3-Methoxytyramine [Moles/volume] in Serum or Plasma
-3033888	30.4	151.9	0	0	609	26	39	Pepsinogen I [Mass/volume] in Serum or Plasma
+3030408	0.1	0.1	0	1	438	112	196	3-Methoxytyramine [Moles/volume] in Serum or Plasma
+3010600	21.0	48.6	0	0	488	138	44	Phosphate [Moles/time] in 24 hour Urine
 3018851	28.0	100.0	0	0	346	109	25	Theophylline [Moles/volume] in Serum or Plasma
 44816808	-inf	426.0	0	0	572		66	CXCL13 Ag [Mass/volume] in Cerebral spinal fluid
-40762814	-inf	2.9	0	1	312		167	Titanium [Mass/volume] in Blood
+3017937	-inf	12.5	0	0	557		8	Magnesium [Moles/time] in 24 hour Urine
+3035651	-inf	inf	0	0	521			Respiratory syncytial virus Ab [Titer] in Serum by Complement fixation
+40762814	-inf	2.9	0	1	312		168	Titanium [Mass/volume] in Blood
+3015201	-inf	inf	0	0	101			Protein [Mass/volume] in Dialysis fluid
 3006257	-inf	0.19	0	0	533		210	Acetylcholine receptor Ab [Moles/volume] in Serum
-3034770	40.0	320.0	0	1	414	6	221	Mitochondria Ab [Titer] in Serum
-3027231	-inf	0.31	0	0	552		227	Wheat IgE Ab [Units/volume] in Serum
+3034770	40.0	320.0	0	1	414	6	220	Mitochondria Ab [Titer] in Serum
+3012208	-inf	inf	0	0	529			Herpes simplex virus 1 IgG Ab [Units/volume] in Serum
+3013622	-inf	32.0	0	0	518		26	Influenza virus B Ab [Titer] in Serum by Complement fixation
+3031282	-inf	inf	0	0	218			Methemoglobin/Hemoglobin.total in Mixed venous blood
+3032663	-inf	inf	0	0	218			Fractional oxyhemoglobin in Mixed venous blood
+3034030	-inf	2.0	0	0	218		26	Carboxyhemoglobin/Hemoglobin.total in Mixed venous blood
 3042010	-inf	0.75	0	0	477		75	Triglyceride [Moles/volume] in Pleural fluid
+1469712	-inf	822.0	0	1	353		160	Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Serum, Plasma or Blood by Rapid immunoassay
+3011689	2.5	2.5	1	1	265	146	171	Deoxyhemoglobin/Hemoglobin.total in Blood
+1092084	-inf	0.5	0	1	296		153	Beta hydroxybutyrate [Moles/volume] in Blood
+3034426	8.0	12.0	0	0	76	19	26	Prothrombin time (PT)
+36031415	-inf	0.34	0	0	538		39	Gliadin IgE Ab [Units/volume] in Serum
+36305503	-inf	inf	0	0	494			Docosahexaenoate (C22:6w3)/Fatty acids.C14-C24 in Serum or Plasma
+40762119	-inf	5.0	0	0	438		86	U1 small nuclear ribonucleoprotein 70kD Ab [Units/volume] in Serum
+3030746	-inf	inf	0	0	214			A IgM Ab [Titer] in Serum or Plasma
 3003101	-inf	0.26	0	0	305		83	Alpha 1 antitrypsin [Mass/mass] in Stool
+3052202	-inf	inf	0	0	547			Cholesterol non HDL/Cholesterol.total [Mass Ratio] in Serum or Plasma
 3009550	-inf	inf	0	0	470			Parvovirus B19 IgG Ab [Titer] in Serum
-3041008	-inf	26.3	0	0	524		29	Bicarbonate [Moles/volume] standard in Arterial cord blood
+3030951	178.0	179.0	1	1	340	195	198	6-Thioguanine [Entitic substance] in Red Blood Cells
 3015401	-inf	inf	0	0	446			Amylase [Enzymatic activity/volume] in Pleural fluid
-3039162	-inf	27.0	0	1	364		172	Centromere protein B Ab [Units/volume] in Serum
-46235168	-inf	6.7	0	1	192		98	Fasting glucose [Moles/volume] in Blood
+3045304	-inf	4100.0	0	0	518		59	Campylobacter jejuni IgM Ab [Titer] in Serum
+1092248	-inf	inf	0	0	314			Bacteria [#/area] in Urine sediment by Microscopy
+46235168	-inf	6.7	0	1	192		99	Fasting glucose [Moles/volume] in Blood
+3029161	941.0	943.0	1	1	340	203	211	6-Methylmercaptopurine [Entitic substance] in Red Blood Cells
 3006665	-inf	inf	0	0	363			Streptococcus pneumoniae Danish serotype 18C IgG Ab [Mass/volume] in Serum
 3000899	-inf	inf	0	0	355			Streptococcus pneumoniae Danish serotype 7F IgG Ab [Mass/volume] in Serum
-3011841	-inf	0.26	0	0	488		105	English Walnut IgE Ab [Units/volume] in Serum
+21494263	-inf	0.26	0	0	488		105	English walnut recombinant (rJug r) 1 IgE Ab [Units/volume] in Serum
 42528717	-inf	0.00021	0	0	484		126	Cashew nut recombinant (rAna o) 3 IgE Ab [Units/volume] in Serum
-3034459	-inf	84.0	0	1	400		217	Mononuclear cells/Leukocytes in Pleural fluid
+3042847	-inf	91.0	0	0	370		23	Granulocytes/Leukocytes in Cerebral spinal fluid
+3051232	0.07	0.07	1	1	62	50	47	Leukocytes [#/volume] in Dialysis fluid
 36204094	-inf	inf	0	0	348			Streptococcus pneumoniae Danish serotype 23F IgG Ab [Mass/volume] in Serum
-3013924	0.03	inf	0	0	443	8		Clostridium tetani IgG Ab [Units/volume] in Serum
+3045439	0.03	inf	0	0	443	8		Clostridium tetani toxoid Ab [Units/volume] in Serum
 43533860	-inf	0.34	0	0	494		26	Galactose-alpha-1,3-galactose (Alpha-Gal) IgE Ab [Units/volume] in Serum
-3009471	0.19	0.19	1	1	96	74	95	Fatty acids.nonesterified [Moles/volume] in Serum or Plasma
+3012310	-inf	0.026000000000000002	0	1	262		139	Bilirubin.total [Moles/volume] in Body fluid
+3017951	-inf	inf	0	0	456			Herpes simplex virus IgG Ab [Units/volume] in Serum
+3031236	-inf	0.36	0	0	499		18	Mold Allergen Mix 1 (Alternaria alternata+Aspergillus fumigatus+Cladosporium herbarum+Penicillium notatum) IgE Ab [Units/volume] in Serum by Multidisk
+1175426	58.0	82.0	0	0	312	34	136	CD3 cells/Lymphocytes in Blood
+3014594	-inf	inf	0	0	113			Urea [Moles/volume] in Body fluid
+1091356	-inf	1.0	0	0	419		69	Transitional cells [#/area] in Urine sediment
+3009461	10.36	34.0	0	0	421	18	96	5-Hydroxyindoleacetate [Moles/time] in 24 hour Urine
+3048822	65.0	239.0	0	0	220	93	30	levETIRAcetam [Moles/volume] in Serum or Plasma
 3030558	-inf	283607.0	0	0	242		11	Cytomegalovirus DNA [Units/volume] (viral load) in Specimen by NAA with probe detection
 36204005	-inf	inf	0	0	340			Streptococcus pneumoniae Danish serotype 19F IgG Ab [Mass/volume] in Serum
+3050218	1.0	5.1	0	0	109	50	29	Voriconazole [Mass/volume] in Serum or Plasma
+3010380	-inf	18.0	0	1	470		233	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid
 3035457	-inf	0.4	0	0	481		9	Cefaclor IgE Ab [Units/volume] in Serum
-3022764	47.0	47.0	1	1	61	55	48	Mononuclear cells/Leukocytes in Peritoneal fluid
+3036603	-inf	inf	0	0	305			Volume of Urine
+3023256	-inf	inf	0	0	311			CD34 cells/cells in Blood
+3020722	-inf	inf	0	0	80			Glucose [Moles/volume] in Dialysis fluid
+3027627	39.0	inf	1	0	404	210		Lupus anticoagulant neutralization high phospholipid [Time] in Platelet poor plasma by Coagulation assay
+42529011	-inf	960.0	0	1	470		230	Campylobacter jejuni IgA Ab [Titer] in Serum
+3002067	-inf	5538.0	0	0	221		6	Lambda light chains [Mass/time] in 24 hour Urine
+3022011	96.0	96.0	1	1	155	112	77	Globulin [Mass/volume] in Urine
+3046746	-inf	inf	0	0	408			Zinc [Moles/volume] in Specimen
+3013244	-inf	32.0	0	0	416		46	Adenovirus Ab [Titer] in Serum by Complement fixation
 3005260	-inf	inf	0	0	331			Streptococcus pneumoniae Danish serotype 9V IgG Ab [Mass/volume] in Serum
+44816653	-inf	inf	0	0	323			Placental growth factor [Mass/volume] in Serum
+44816654	-inf	inf	0	0	323			Soluble fms-like tyrosine kinase-1 [Mass/volume] in Serum
 3005665	-inf	inf	0	0	328			Streptococcus pneumoniae Danish serotype 6B IgG Ab [Mass/volume] in Serum
+1175134	-inf	0.0002	0	0	384		94	Peanut recombinant (rAra h) 6 IgE Ab [Units/volume] in Serum
+3004376	1.0	1.0	1	1	453	229	230	Choriogonadotropin [Multiple of the median] in Serum or Plasma
+3035532	54.0	126.0	1	0	371	164	50	Creatinine renal clearance/1.73 sq M in Urine and Serum or Plasma collected for unspecified duration
+3965815	-inf	inf	0	0	94			Herpes virus 6 DNA [Units/volume] (viral load) in Blood by NAA with probe detection
+3041008	-inf	27.0	0	0	454		11	Bicarbonate [Moles/volume] standard in Arterial cord blood
+3003311	-inf	1.0	0	1	194		85	Nucleated erythrocytes/Leukocytes [Ratio] in Blood by Manual count
+3050079	2500.0	inf	1	0	106	72		Epstein Barr virus DNA [#/volume] (viral load) in Serum or Plasma by NAA with probe detection
 36203821	-inf	inf	0	0	332			Streptococcus pneumoniae Danish serotype 1 IgG Ab [Mass/volume] in Serum
-3000213	-inf	2.4	0	0	427		69	Normetanephrine [Moles/time] in 24 hour Urine
 3003633	-inf	0.5	0	1	308		100	Ovomucoid IgE Ab [Units/volume] in Serum
-3033923	-inf	inf	0	0	427			Metanephrine [Moles/time] in 24 hour Urine
 3014064	1.03	1.04	1	1	439	225	220	Pregnancy associated plasma protein A [Multiple of the median] in Serum or Plasma
-3025059	-inf	inf	0	0	385			Transferrin.carbohydrate deficient [Mass/volume] in Serum or Plasma
-40757494	25.5	26.0	1	1	239	169	87	Bilirubin.total [Moles/volume] in Blood
-3021374	7.1	7.2	1	1	48	39	33	Sirolimus [Mass/volume] in Blood
+3023763	99.1	102.5	0	1	104	83	53	Trypsinogen [Mass/volume] in Serum or Plasma
+21494860	-inf	50.0	0	1	55		43	Phospholipase A2 receptor IgG Ab [Titer] in Serum by Immunofluorescence
+3026893	-inf	inf	0	0	276			Collection duration of Specimen
+44816941	-inf	inf	0	0	381			Coenzyme Q10 [Moles/volume] in Serum or Plasma
+3011897	-inf	0.29	0	0	326		106	Casein IgE Ab [Units/volume] in Serum
+3039180	7.33	7.33	1	1	35	33	29	pH of Dialysis fluid
 40767663	-inf	0.42	0	0	421		32	Brazil Nut recombinant (rBer e) 1 IgE Ab [Units/volume] in Serum
+46235784	140.0	140.0	1	1	339	177	179	Sodium [Moles/volume] in Serum, Plasma or Blood
 3011544	17.4	17.6	1	1	397	201	208	Albumin [Mass/volume] in Pleural fluid
+3036768	-inf	inf	0	0	284			Bilirubin.total [Moles/volume] in Specimen
+3007196	-inf	inf	0	0	61			Creatinine [Moles/volume] in Dialysis fluid
+3033306	9.0	inf	0	0	315	21		Mononuclear cells/Leukocytes in Cerebral spinal fluid
 1175556	-inf	55.0	0	1	291		177	inFLIXimab Ab [Units/volume] in Serum by Immunoassay
+3017293	1.0	12.6	0	0	98	8	30	Norclobazam [Moles/volume] in Serum or Plasma
 36203922	-inf	inf	0	0	313			Streptococcus pneumoniae Danish serotype 14 IgG Ab [Mass/volume] in Serum
+1091321	-inf	inf	0	0	339			Hemoglobin [Mass/volume] in Venous blood by calculation
 3006598	-inf	inf	0	0	430			pH of Arterial cord blood
+3043203	-inf	inf	0	0	62			Urea [Moles/volume] in Dialysis fluid
 3004959	-inf	inf	0	0	428			Base excess in Arterial cord blood by calculation
 36204187	-inf	inf	0	0	307			Streptococcus pneumoniae Danish serotype 4 IgG Ab [Mass/volume] in Serum
-44786800	10.0	10.0	1	1	344	180	188	Granulocytes/Leukocytes in Body fluid
-40768453	-inf	0.32	0	0	415		67	Hazelnut native (nCor a) 9 IgE Ab [Units/volume] in Serum
-3012741	-inf	inf	0	0	387			Chlamydophila pneumoniae IgA Ab [Titer] in Serum
-3020951	58.0	58.0	1	1	270	146	145	Lymphocytes/Leukocytes in Cerebral spinal fluid
+3027880	0.0029	0.0329	0	0	314	39	39	Dehydroepiandrosterone (DHEA) [Moles/volume] in Serum or Plasma
+3029945	-inf	inf	0	0	225			B IgM Ab [Titer] in Serum or Plasma
+3008436	-inf	inf	0	0	387			Chlamydophila pneumoniae IgG Ab [Titer] in Serum
+3020951	58.0	58.0	1	1	270	145	145	Lymphocytes/Leukocytes in Cerebral spinal fluid
+3010415	0.1	1.1	0	0	93	6	16	cloBAZam [Moles/volume] in Serum or Plasma
 21491866	-inf	inf	0	0	328			Provasopressin.C-terminal [Moles/volume] in Serum or Plasma by Immunoassay
+3042731	-inf	9200.0	0	0	397		56	Campylobacter jejuni IgG Ab [Titer] in Serum
 3045519	-inf	inf	0	0	270			Venlafaxine [Moles/volume] in Serum or Plasma
 3051252	-inf	26.0	0	0	306		32	Vasoactive intestinal peptide [Moles/volume] in Serum or Plasma
-3014373	0.07	inf	0	0	348	89		Corynebacterium diphtheriae Ab [Units/volume] in Serum
-40760847	-inf	200.0	0	1	251		136	Basement membrane Ab [Titer] in Serum by Immunofluorescence
+3032026	0.07	inf	0	0	348	89		Corynebacterium diphtheriae toxin Ab [Units/volume] in Serum
+3006567	98.0	232.0	0	0	369	65	96	Chloride [Moles/time] in 24 hour Urine
+3002044	-inf	200.0	0	1	251		134	Basement membrane Ab [Titer] in Serum
 3038864	-inf	inf	0	0	279			risperiDONE [Moles/volume] in Serum or Plasma
+3021070	-inf	16.0	0	0	360		63	Enterovirus Ab [Titer] in Serum by Complement fixation
 42870560	2600.0	inf	0	0	416	10		Thyrotropin [Units/volume] in Cord blood
+3002285	50.0	50.0	1	1	160	134	99	Spermatozoa Slow/Spermatozoa in Semen
 40762482	-inf	0.28	0	0	400		56	Peach recombinant (rPru p) 3 IgE Ab [Units/volume] in Serum
-3023436	-inf	196.0	0	0	227		101	Glucagon [Mass/volume] in Serum or Plasma
+3030044	-inf	inf	0	0	304			CD34 cells/cells in Blood from Blood product unit
+3045389	-inf	inf	0	0	304			CD34 cells [#/volume] in Blood from Blood product unit
+3000292	2.0	2.0	1	1	159	128	104	Spermatozoa Rapid/Spermatozoa in Semen
+3023436	-inf	196.0	0	0	227		102	Glucagon [Mass/volume] in Serum or Plasma
+3024316	1.18	1.81	0	0	227	16	69	Viscosity of Plasma
+3024966	-inf	30.0	0	1	322		170	Hemoglobin.gastrointestinal [Mass/mass] in Stool
 36204286	-inf	inf	0	0	297			Streptococcus pneumoniae Danish serotype 5 IgG Ab [Mass/volume] in Serum
-3001850	66.0	118.0	0	0	298	69	42	Coagulation factor XI activity actual/normal in Platelet poor plasma by Coagulation assay
-3011048	0.038	0.084	0	1	305	10	149	Pyruvate [Moles/volume] in Blood
+3001850	66.0	118.0	0	0	298	69	43	Coagulation factor XI activity actual/normal in Platelet poor plasma by Coagulation assay
+3011048	0.038	0.084	0	1	305	10	148	Pyruvate [Moles/volume] in Blood
 3003932	-inf	inf	0	0	383			Carbon dioxide [Partial pressure] in Arterial cord blood
 3041293	-inf	inf	0	0	183			ARIPiprazole [Mass/volume] in Serum or Plasma
-3033306	66.0	66.0	1	1	270	135	157	Mononuclear cells/Leukocytes in Cerebral spinal fluid
-21493866	-inf	inf	0	0	70			Erythrocytes [#/volume] in Peritoneal dialysis fluid by Automated count
+3039998	35.0	125.0	1	0	103	58	10	Platelet aggregation arachidonate induced [Units/volume] in Blood
+21491243	68.0	130.0	1	0	103	55	17	Platelet aggregation thrombin receptor activating peptide-6 induced [Units/volume] in Blood
+3040573	-inf	inf	0	0	70			Erythrocytes [#/volume] in Peritoneal dialysis fluid by Manual count
 3021706	-inf	inf	0	0	372			Oxygen [Partial pressure] in Arterial cord blood
-3040893	4.4	4.4	1	1	159	104	85	Potassium [Moles/volume] in Capillary blood
+3024614	-inf	320.0	0	0	352		39	Yersinia enterocolitica O:3 Ab [Titer] in Serum
 40758047	-inf	34.0	0	0	332		12	Lysozyme [Mass/volume] in Pleural fluid
+3015094	15.0	16.0	1	1	316	170	170	Leukocytes other/Leukocytes in Pleural fluid
 40761847	-inf	0.28	0	0	376		38	Hazelnut recombinant (rCor a) 8 IgE Ab [Units/volume] in Serum
+3025103	-inf	0.32	0	0	343		156	Yellow Jacket IgE Ab [Units/volume] in Serum
 3035510	0.5	inf	0	0	97	14		Gentamicin [Mass/volume] in Serum or Plasma
-3051339	9.5	25.4	0	0	339	7	8	Copper [Moles/volume] in Blood
 3002348	68.0	145.0	0	0	285	126	9	Coagulation factor XII activity actual/normal in Platelet poor plasma by Coagulation assay
-3025443	2.7	2.8	1	1	360	179	181	Phadiatop IgE Ab [Units/volume] in Serum
-3000722	16.0	43.0	0	0	119	33	17	Carnitine free (C0) [Moles/volume] in Serum or Plasma
-3004437	72.0	72.0	1	1	216	131	114	Lymphocytes/Leukocytes in Peritoneal fluid
-3028029	5.0	5.0	1	1	293	151	161	Mesothelial cells/Leukocytes in Pleural fluid
+3027484	139.0	140.0	1	1	269	143	151	Hemoglobin [Mass/volume] in Blood by calculation
+4088671	5.0	5.0	1	1	242	135	144	Time since previous micturition
+40763295	-inf	0.34	0	0	327		141	Common wasp recombinant (rVes v) 5 IgE Ab [Units/volume] in Serum
+40769374	-inf	0.3	0	0	327		37	Common wasp recombinant (rVes v) 1 IgE Ab [Units/volume] in Serum
+3965143	-inf	inf	0	0	226			Calprotectin [Mass/volume] in Serum or Plasma
+3026101	-inf	inf	0	0	257			Triglyceride [Moles/volume] in Body fluid
+3029429	-inf	inf	0	0	38			A IgG Ab [Titer] in Serum or Plasma
+3000722	16.0	43.0	0	0	119	33	18	Carnitine free (C0) [Moles/volume] in Serum or Plasma
 3035611	-inf	inf	0	0	204			Eosinophils/Leukocytes in Synovial fluid
 3029790	-inf	69.0	0	0	334		5	Creatine kinase.MB [Enzymatic activity/volume] in Serum or Plasma
-40762119	-inf	3.0	0	1	291		133	U1 small nuclear ribonucleoprotein 70kD Ab [Units/volume] in Serum
+3017617	-inf	0.31	0	0	348		77	Epidermal Allergen Mix 1 (Cat dander+Cow dander+Dog dander+Horse dander) IgE Ab [Units/volume] in Serum by Multidisk
+40768460	-inf	0.29	0	0	315		51	Soybean native (nGly m) 6 IgE Ab [Units/volume] in Serum
+3965350	-inf	4.3	0	1	287		150	Soluble urokinase plasminogen activator receptor [Mass/volume] in Plasma
 3033882	23.0	60.0	0	0	114	31	12	Carnitine [Moles/volume] in Serum or Plasma
 3046870	-inf	2.0	0	0	298		42	Tissue transglutaminase IgG Ab [Units/volume] in Serum
+21491252	-inf	inf	0	0	281			Selenium [Moles/volume] in Blood
+46235748	2.2	2.2	1	1	81	61	53	Erythrocytes.hypochromic/Erythrocytes in Blood by Automated count
+36031807	18.0	18.0	1	1	237	130	123	Fractional concentration of exhaled nitric oxide
+607590	169.0	170.0	1	1	334	167	166	Body height
+3039651	4.8	4.8	1	1	12	10	10	Potassium [Moles/volume] in Serum or Plasma --pre dialysis
+3008402	-inf	inf	0	0	265			Methanol [Moles/volume] in Serum or Plasma
+43533744	-inf	0.34	0	0	306		49	Soybean native (nGly m) 5 IgE Ab [Units/volume] in Serum
+3000788	-inf	inf	0	0	239			Lamellar bodies [#/volume] in Amniotic fluid
+36303442	1.3	1.4	1	1	190	114	101	Epithelial cells [#/volume] in Urine by Automated
+3002864	8.9	8.9	1	1	189	124	101	Erythrocytes [#/volume] in Urine by Automated count
 3017461	0.41	2.34	0	0	197	71	5	Flecainide [Moles/volume] in Serum or Plasma
-3038026	-inf	10.0	0	1	237		107	Centromere Ab [Units/volume] in Serum
-3041067	14.0	14.0	1	1	239	121	123	Sjogrens syndrome-A extractable nuclear 52kD Ab [Units/volume] in Serum
+46236971	2.9	2.9	1	1	211	84	150	CD34 dose in hematopoietic progenitor cell transfusion [#/mass] per recipient body mass
+3019150	-inf	inf	0	0	285			Specific gravity of Urine by Refractometry
+3021820	320.0	320.0	0	0	318	88	126	Salmonella paratyphi B H Ab [Titer] in Serum by Agglutination
+3006442	-inf	0.10300000000000001	0	0	252		8	Creatine [Moles/volume] in Serum or Plasma
+3041067	14.0	14.0	1	1	239	121	124	Sjogrens syndrome-A extractable nuclear 52kD Ab [Units/volume] in Serum
+46234832	5.0	5.0	1	1	277	145	149	Other cells/Leukocytes in Pleural fluid by Manual count
+1616780	32.0	33.0	1	1	151	106	58	Bilirubin.total [Moles/volume] in Capillary blood
 3018562	33.0	34.0	1	1	206	106	117	Neutrophils/Leukocytes in Cerebral spinal fluid
-3004383	40.0	80.0	0	1	157	92	79	Neutrophil cytoplasmic Ab.classic [Titer] in Serum by Immunofluorescence
+3016999	-inf	inf	0	0	318			Rubella virus IgG Ab [Units/volume] in Serum
+3041473	137.0	inf	0	0	241	91		Sodium [Moles/volume] in Venous blood
+3022426	-inf	14.7	0	0	323		56	Pepsinogen II [Mass/volume] in Serum or Plasma
 3022475	-inf	inf	0	0	262			Manganese [Moles/volume] in Blood
-3042847	16.0	16.0	1	1	233	132	116	Granulocytes/Leukocytes in Cerebral spinal fluid
-42870308	-inf	50.0	0	1	249		127	Desmosome IgG Ab [Titer] in Serum by Immunofluorescence
-21494227	-inf	inf	0	0	87			Amikacin free [Mass/volume] in Serum or Plasma
-3037577	9.0	9.0	1	1	194	123	108	Monocytes/Leukocytes in Cerebral spinal fluid
+3041354	3.4	4.9	0	0	240	34	12	Potassium [Moles/volume] in Venous blood
+46235078	3.9	3.9	1	1	227	117	126	Potassium [Moles/volume] in Serum, Plasma or Blood
+3012989	1.5	5.08	0	0	217	99	14	Citrate [Moles/time] in 24 hour Urine
+3004861	-inf	50.0	0	1	249		127	Intercellular substance Ab [Titer] in Serum
+3042272	41.0	133.0	0	0	209	40	5	von Willebrand factor (vWf) cleaving protease actual/normal in Platelet poor plasma by Chromogenic method
+3036152	-inf	inf	0	0	87			Amikacin [Mass/volume] in Serum or Plasma
+3005219	-inf	inf	0	0	251			Iodine [Mass/volume] in Urine
+3018204	-inf	32.0	0	0	281		15	Influenza virus A Ab [Titer] in Serum by Complement fixation
+3037577	9.0	9.0	1	1	194	122	107	Monocytes/Leukocytes in Cerebral spinal fluid
+40763013	1.8	5.9	0	0	160	79	29	Perphenazine [Moles/volume] in Serum or Plasma
+3015147	-inf	inf	0	0	297			Influenza virus A IgG Ab [Units/volume] in Serum
 3032700	-inf	21.0	0	1	45		22	Glomerular basement membrane Ab [Units/volume] in Serum
+3038606	33.0	inf	1	0	270	134		aPTT.lupus insensitive in Platelet poor plasma by Coagulation assay
+36303532	-inf	inf	0	0	259			Eicosapentaenoate (C20:5w3)/Fatty acids.C14-C24 in Serum or Plasma
 40761873	-inf	0.3	0	0	305		34	Peanut recombinant (rAra h) 1 IgE Ab [Units/volume] in Serum
-3018658	-inf	4.0	0	0	246		56	Beta 2 glycoprotein 1 IgG Ab [Units/volume] in Serum
+1175697	-inf	inf	0	0	258			Docosapentaenate (C22:5w3)/Fatty acids.C14-C22 in Blood
+37173011	-inf	inf	0	0	259			beta-Carotene molar concentration in serum
+3018658	-inf	4.0	0	0	246		55	Beta 2 glycoprotein 1 IgG Ab [Units/volume] in Serum
+3033836	-inf	inf	0	0	257			Magnesium [Moles/volume] in Blood
+36304692	-inf	inf	0	0	257			Arachidonate (C20:4w6)/Fatty acids.C14-C24 in Serum or Plasma
+43055190	-inf	inf	0	0	247			Macrophages [#/area] in Urine sediment by Microscopy high power field
+1175841	-inf	inf	0	0	254			Linoleate (C18:2w6)/Fatty acids.C14-C22 in Blood
 3040491	-inf	67.0	0	0	288		9	Angiotensin converting enzyme [Enzymatic activity/volume] in Pleural fluid
+3015616	0.0	3.8	1	0	240	121	7	Isopropanol [Moles/volume] in Serum or Plasma
+3046294	40.0	80.0	0	1	149	84	74	Neutrophil cytoplasmic Ab.classic [Titer] in Serum
 21494262	-inf	0.24	0	0	307		72	English walnut recombinant (rJug r) 3 IgE Ab [Units/volume] in Serum
+3051296	-inf	inf	0	0	250			Copper [Moles/volume] in Red Blood Cells
 40761871	-inf	0.15	0	0	298		38	Peanut recombinant (rAra h) 3 IgE Ab [Units/volume] in Serum
-3009871	-inf	inf	0	0	299			Measles virus Ab [Titer] in Serum
+3018913	-inf	inf	0	0	248			Phosphate [Moles/volume] in Blood
+3020655	-inf	0.3	0	0	291		49	Honey bee IgE Ab [Units/volume] in Serum
+3002190	128.0	132.0	0	0	48	28	31	Sodium [Moles/volume] in Dialysis fluid
+3014117	-inf	inf	0	0	249			Lycopene [Moles/volume] in Plasma
+21494264	-inf	0.18	0	0	298		47	Apple recombinant (rMal d) 3 IgE Ab [Units/volume] in Serum
+3005347	8.0	39.0	0	0	156	9	43	Ammonia [Moles/volume] in Blood
+3048480	-inf	inf	0	0	180			O-desmethylvenlafaxine [Moles/volume] in Serum or Plasma
+3013137	-inf	inf	0	0	299			Measles virus IgG Ab [Titer] in Serum
+3027318	0.0	0.0	1	1	227	104	104	Ethylene glycol [Moles/volume] in Serum or Plasma
+3025146	-inf	inf	0	0	267			Herpes simplex virus 2 IgG Ab [Units/volume] in Serum
 40767665	-inf	0.16	0	0	282		59	Peanut recombinant (rAra h) 9 IgE Ab [Units/volume] in Serum
 3008691	-inf	inf	0	0	237			Amylase [Enzymatic activity/volume] in Peritoneal fluid
 3016031	-inf	0.29	0	0	281		88	Almond IgE Ab [Units/volume] in Serum
-40771922	55.2	inf	1	0	229	101		Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by based on 1.73 sq M
-3013466	36.0	36.0	1	1	252	132	124	aPTT in Blood by Coagulation assay
+3036955	18.1	82.8	0	0	187	29	31	Alkaline phosphatase.liver/Alkaline phosphatase.total in Serum or Plasma
+3026029	-inf	0.27	0	0	287		24	Penicillin V IgE Ab [Units/volume] in Serum
+40766206	-inf	1.41	0	1	263		133	Soybean recombinant (rGly m) 4 IgE Ab [Units/volume] in Serum
+3002869	0.0	0.0	1	1	220	103	102	Propylene glycol [Moles/volume] in Serum or Plasma
+3007080	-inf	266.0	0	0	258		96	Epstein Barr virus nuclear IgG Ab [Units/volume] in Serum
+3033745	0.01	0.01	1	1	250	136	118	Troponin I.cardiac [Mass/volume] in Blood
+3006821	-inf	0.29	0	0	277		73	Grass Allergen Mix 1 (Orchard grass+Meadow Fescue+Perennial rye grass+Timothy+Kentucky blue grass) IgE Ab [Units/volume] in Serum by Multidisk
 3036312	-inf	0.12	0	0	259		61	Salmon IgE Ab [Units/volume] in Serum
+1092008	0.0	0.0	1	1	201	98	100	Casts [#/area] in Urine sediment
 3005685	18.0	68.0	0	0	250	46	73	Amylase.salivary [Enzymatic activity/volume] in Serum or Plasma
-3030703	5.3	5.4	1	1	18	17	14	Everolimus [Mass/volume] in Blood
 3051671	-inf	0.08	0	0	118		55	S100 calcium binding protein B [Mass/volume] in Serum
-43055458	-inf	inf	0	0	237			Rivaroxaban [Mass/volume] in Serum or Plasma
+44816763	-inf	inf	0	0	237			Rivaroxaban [Mass/volume] in Platelet poor plasma by Chromogenic method
 3029536	410000.0	420000.0	1	1	201	110	111	Hepatitis C virus RNA [Units/volume] (viral load) in Specimen by NAA with probe detection
 42528615	0.3	inf	0	0	210	5		Etanercept [Mass/volume] in Serum or Plasma by Immunoassay
-36304052	-inf	44.0	0	1	207		117	Adalimumab Ab [Units/volume] in Serum or Plasma
+3003531	-inf	0.38	0	0	265		11	Amoxicillin IgE Ab [Units/volume] in Serum
+3005578	12.1	19.3	1	0	16	15	5	Mitotane [Mass/volume] in Serum or Plasma
+1988260	-inf	inf	0	0	245			Cardiovascular disease 10Y risk [Likelihood]
+3004254	33.0	101.0	0	0	245	8	10	Isoleucine [Moles/volume] in Serum or Plasma
+3004955	-inf	101.0	0	0	245		5	Tyrosine [Moles/volume] in Serum or Plasma
+3007430	-inf	313.0	0	0	245		22	Valine [Moles/volume] in Serum or Plasma
+3008575	-inf	321.0	0	0	245		89	Glycine [Moles/volume] in Serum or Plasma
+3009172	-inf	583.0	0	0	245		5	Alanine [Moles/volume] in Serum or Plasma
+3022487	-inf	inf	0	0	245			Cholesterol in VLDL [Moles/volume] in Serum or Plasma
+3022813	-inf	85.0	0	0	245		28	Phenylalanine [Moles/volume] in Serum or Plasma
+3032325	-inf	0.6	0	1	245		125	Omega 3 fatty acids (w3) [Moles/volume] in Serum or Plasma
+3032897	-inf	5.7	0	0	245		17	Saturated fatty acids [Moles/volume] in Serum or Plasma
+36031264	-inf	inf	0	0	245			Diabetes 8Y risk [Likelihood] Calculation
+42528887	-inf	1110.0	0	0	245		6	GlycA [Moles/volume] in Serum or Plasma
+3006889	-inf	190.0	0	0	244		10	Leucine [Moles/volume] in Serum or Plasma
+3016103	-inf	16.9	0	0	244		15	Fatty acids [Moles/volume] in Serum or Plasma
+3016115	-inf	inf	0	0	243			Histidine [Moles/volume] in Serum or Plasma
+3032911	-inf	inf	0	0	243			Monounsaturated fatty acids [Moles/volume] in Serum or Plasma
+36304052	-inf	44.0	0	1	207		118	Adalimumab Ab [Units/volume] in Serum or Plasma
+3046171	-inf	6.0	0	0	213		66	Beta 2 glycoprotein 1 IgM Ab [Units/volume] in Serum or Plasma by Immunoassay
 42870531	-inf	5.18	0	1	256		129	Hazelnut recombinant (rCor a) 1 IgE Ab [Units/volume] in Serum
+3032337	-inf	5.4	0	0	240		52	Omega 6 fatty acids (w6) [Moles/volume] in Serum or Plasma
+3037297	-inf	0.46	0	0	256		11	Penicillin G IgE Ab [Units/volume] in Serum
+46235781	6.2	6.2	1	1	176	94	93	Urea [Moles/volume] in Serum, Plasma or Blood
+3032884	-inf	334.0	0	0	238		115	Docosahexaenoate (C22:6w3) [Moles/volume] in Serum or Plasma
+3032924	-inf	5.8	0	0	239		86	Polyunsaturated fatty acids [Moles/volume] in Serum or Plasma
 40766207	-inf	2.21	0	1	239		120	Peanut recombinant (rAra h) 8 IgE Ab [Units/volume] in Serum
+586522	-inf	3513.0	0	1	226		114	SARS-CoV-2 (COVID-19) Ab [Units/volume] in Serum or Plasma by Immunoassay
+3048522	-inf	inf	0	0	222			Glucose [Moles/volume] in Serum or Plasma --pre dose glucose
 40763476	-inf	0.26	0	0	231		18	Honey bee phospholipase A2 recombinant (rApi m) 1 IgE Ab [Units/volume] in Serum
-3009015	2.9	4.6	0	1	213	30	114	Lactate [Moles/volume] in Synovial fluid
+3009015	2.9	4.6	0	1	213	30	115	Lactate [Moles/volume] in Synovial fluid
+3028714	3.1	6.0	0	0	227	117	9	Urate [Moles/time] in 24 hour Urine
+3002395	-inf	8.0	0	0	213		21	Porphobilinogen [Moles/volume] in Urine
+3009264	3.3	9.8	0	0	109	24	7	Phenytoin Free [Moles/volume] in Serum or Plasma
+3019406	-inf	0.39	0	0	240		12	Latex IgE Ab [Units/volume] in Serum
+3045198	320.0	320.0	0	0	225	99	54	Salmonella typhimurium H Ab [Titer] in Serum by Agglutination
+3044435	-inf	4.0	0	0	226		46	Leukocytes [#/volume] in Cerebral spinal fluid --3rd tube
+3010959	-inf	inf	0	0	225			Adenovirus IgG Ab [Units/volume] in Serum
+3047130	1.0	1.0	1	1	224	116	113	Erythrocytes [#/volume] in Cerebral spinal fluid by Manual count --3rd tube
 3018001	-inf	0.29	0	0	235		46	Oat IgE Ab [Units/volume] in Serum
 3046904	-inf	inf	0	0	92			Somatotropin [Units/volume] in Serum or Plasma
-3015635	-inf	13.8	0	1	192		99	Cytomegalovirus IgM Ab [Units/volume] in Serum or Plasma
+3015635	-inf	13.8	0	1	192		98	Cytomegalovirus IgM Ab [Units/volume] in Serum or Plasma
+3039607	49.0	72.0	0	0	148	13	21	Maximum clot firmness.extrinsic coagulation system activated [Length] in Blood by Rotational TEG
+3040555	-inf	144.0	0	0	148		38	Clot formation.extrinsic coagulation system activated [Time] in Blood by Rotational TEG
+3041111	-inf	76.0	0	0	148		22	Clotting time.extrinsic coagulation system activated of Blood by Rotational TEG
+3028949	312.0	318.0	1	1	225	116	116	Nucleated cells [#/volume] in Bronchial specimen by Manual count
+3041079	0.848	0.916	1	1	173	89	98	Nucleated cells [#/volume] in Pleural fluid by Automated count
+3012789	-inf	inf	0	0	183			Triglyceride [Moles/volume] in Specimen
+3030447	-inf	inf	0	0	48			B IgG Ab [Titer] in Serum or Plasma
+3040782	8.0	26.0	0	0	145	13	17	Maximum clot firmness.extrinsic coagulation system activated.platelets inhibited [Length] in Blood by Rotational TEG
+3966310	-inf	46.0	0	0	215		36	Neurofilament light chain [Mass/volume] in Serum or Plasma by Immunoassay
+21494568	-inf	inf	0	0	210			Epstein Barr virus capsid IgG Ab avidity [Ratio] in Serum by Immunoassay
 3009410	53.0	127.0	0	0	27	9	9	PHENobarbital [Moles/volume] in Serum or Plasma
-3022640	0.0	0.0	1	1	154	95	74	Eosinophils/Leukocytes in Cerebral spinal fluid
+3022640	0.0	0.0	1	1	154	95	70	Eosinophils/Leukocytes in Cerebral spinal fluid
 3022725	312.0	1107.0	0	0	172	53	43	Serotonin [Moles/volume] in Serum
+42870311	-inf	0.15	0	0	223		50	Tree Allergen Mix 9 (Grey alder+Silver birch+Hazelnut+White oak+Willow) IgE Ab [Units/volume] in Serum by Multidisk
+44786800	-inf	inf	0	0	172			Granulocytes/Leukocytes in Body fluid
 3008799	8.36	8.36	1	1	213	106	112	Glucose [Moles/volume] in Serum or Plasma --30 minutes post dose glucose
 3001218	-inf	inf	0	0	140			Citrate [Mass/time] in 24 hour Urine
+3002809	-inf	inf	0	0	56			Reticulocytes/Erythrocytes in Blood by Manual
+3004383	-inf	50.0	0	1	161		74	Neutrophil cytoplasmic Ab.classic [Titer] in Serum by Immunofluorescence
+3040495	0.738	0.742	1	1	11	11	8	Creatinine [Moles/volume] in Serum or Plasma --pre dialysis
+3035729	46.8	47.3	1	1	99	89	63	Glucose [Moles/volume] in Body fluid
 3003577	-inf	1.6	0	0	150		10	Lead [Moles/volume] in Blood
-3035947	-inf	3.0	0	1	200		94	Staphylolysin Ab [Units/volume] in Serum
+3035947	-inf	3.0	0	1	200		93	Staphylolysin Ab [Units/volume] in Serum
+3043546	-inf	20.0	0	1	103		35	Desmoglein 3 Ab [Units/volume] in Serum
+3052891	-inf	1470.0	0	0	133		67	Venlafaxine+O-desmethylvenlafaxine [Moles/volume] in Serum or Plasma
 3016135	-inf	84.0	0	0	127		21	IgD [Mass/volume] in Serum
-3018834	0.0	0.0	1	1	28	17	17	Bilirubin.total [Presence] in Urine by Test strip
+3011258	0.0	0.0	1	1	28	10	10	Bilirubin.total [Presence] in Urine
+3035256	-inf	inf	0	0	137			Chromium [Moles/volume] in Urine
+3041105	6.0	7.0	1	1	132	82	62	Maximum lysis.extrinsic coagulation system activated [Length fraction] in Blood by Rotational TEG
+3006898	15.9	31.2	0	0	207	15	25	Lactate dehydrogenase 1/Lactate dehydrogenase.total in Serum or Plasma by Electrophoresis
+3035055	-inf	inf	0	0	82			Methadone [Mass/volume] in Serum or Plasma
+3012481	2.4	17.4	0	0	205	7	15	Lactate dehydrogenase 5/Lactate dehydrogenase.total in Serum or Plasma by Electrophoresis
 3016426	-inf	271.0	0	0	191		60	Methylmalonate [Moles/volume] in Serum or Plasma
-46234826	8.0	8.0	1	1	137	74	82	Other cells/Leukocytes in Peritoneal fluid by Manual count
+46234826	8.0	8.0	1	1	137	75	82	Other cells/Leukocytes in Peritoneal fluid by Manual count
+3035523	-inf	inf	0	0	195			Parainfluenza virus 1 IgG Ab [Units/volume] in Serum
 3007733	-inf	inf	0	0	131			Chloride [Moles/volume] in Urine
 3023919	28.4	42.0	0	0	198	10	15	Lactate dehydrogenase 2/Lactate dehydrogenase.total in Serum or Plasma by Electrophoresis
 3044336	-inf	66.0	0	0	79		20	Cobalt [Moles/volume] in Urine
+40758990	-inf	inf	0	0	199			Choriogonadotropin.beta subunit [Mass/volume] in Serum or Plasma
 3007858	17.3	26.1	0	0	196	25	19	Lactate dehydrogenase 3/Lactate dehydrogenase.total in Serum or Plasma by Electrophoresis
 3018688	-inf	inf	0	0	196			Ampicillin IgE Ab [Units/volume] in Serum
-3014591	-inf	0.39	0	1	201		100	Smooth Alder IgE Ab [Units/volume] in Serum
+3016413	68.0	69.0	1	1	189	96	95	Influenza virus B IgG Ab [Units/volume] in Serum
+3028136	-inf	0.39	0	1	201		100	Grey Alder IgE Ab [Units/volume] in Serum
+3042668	6.0	7.000000000000001	1	1	151	87	75	Hematocrit [Volume Fraction] of Stem cell product by calculation
 3027401	1.0	inf	0	0	168	19		Testosterone Free/Testosterone.total in Serum or Plasma
+21490592	-2.0	2.0	0	0	152	24	69	Base excess in Extracellular fluid by calculation
+3004437	38.0	39.0	1	1	135	72	79	Lymphocytes/Leukocytes in Peritoneal fluid
 3007844	-inf	27.4	0	1	184		91	Epstein Barr virus capsid IgM Ab [Units/volume] in Serum by Immunoassay
 3024830	6.6	12.6	0	0	195	35	16	Lactate dehydrogenase 4/Lactate dehydrogenase.total in Serum or Plasma by Electrophoresis
 3041423	46.0	55.0	1	1	145	72	74	Sjogrens syndrome-A extractable nuclear 60kD Ab [Units/volume] in Serum
-3036086	-inf	2.0	0	0	137		37	Jo-1 extractable nuclear Ab [Units/volume] in Serum by Immunoassay
+3037637	24.0	107.0	0	0	143	9	30	Reticulocytes [#/volume] in Blood by calculation
+3037870	-inf	4.0	0	0	132		56	Insulin Ab [Units/volume] in Serum
+3005029	-inf	inf	0	0	149			Protein [Mass/volume] in Body fluid
+3002431	120.0	1190.0	0	0	162	7	24	Phytonadione [Mass/volume] in Serum or Plasma
 3003752	3600.0	1530000.0	0	0	70	10	16	BK virus DNA [Units/volume] (viral load) in Urine by NAA with probe detection
-3043681	-inf	1.0	0	1	170		90	Transitional cells [#/area] in Urine by Computer assisted method
-3036955	23.0	80.1	0	0	90	40	25	Alkaline phosphatase.liver/Alkaline phosphatase.total in Serum or Plasma
-3046294	-inf	50.0	0	1	139		64	Neutrophil cytoplasmic Ab.classic [Titer] in Serum
+3005081	-inf	inf	0	0	6			Hemoglobin S/Hemoglobin.total in Blood
+36031970	76.03	76.56	1	1	143	82	73	Nucleated cells [#] in Blood product unit
+3042388	10.0	10.0	1	1	106	69	50	CD3+CD4-CD8-CD45+ cells/cells in Blood
+40762079	-inf	0.45	0	0	186		13	Shrimp tropomyosin recombinant (rPen a) 1 IgE Ab [Units/volume] in Serum
+36031203	35.16	35.83	1	1	143	77	79	Mononuclear cells [#] in Blood product unit
+1617190	10.0	10.0	1	1	187	93	93	Total risk score FINDRISC
+3021226	-inf	0.3	0	0	180		57	Shrimp IgE Ab [Units/volume] in Serum
 21491868	-inf	inf	0	0	100			Cryoglobulin [Mass/volume] in Serum
+3003400	-inf	inf	0	0	161			Herpes simplex virus IgG Ab [Units/volume] in Cerebral spinal fluid
+3036048	-inf	160.0	0	1	140		78	Francisella tularensis Ab [Titer] in Serum
 3044416	-inf	inf	0	0	143			Complement C4 [Mass/volume] in Pleural fluid
-3001686	-inf	32.0	0	1	102		40	Cold agglutinin [Titer] in Serum or Plasma
+36031359	4.4	4.44	1	1	142	77	80	Mononuclear cell dose in hematopoietic progenitor cell transfusion [#/mass]
+36660486	253.3	255.1	1	1	141	73	79	Leukocytes [#/volume] in Stem cell product
+3001686	-inf	32.0	0	1	102		41	Cold agglutinin [Titer] in Serum or Plasma
 3027901	-inf	inf	0	0	180			Hemoglobin [Mass/volume] in Arterial cord blood
-3009461	10.36	37.0	0	0	150	11	39	5-Hydroxyindoleacetate [Moles/time] in 24 hour Urine
+4172830	-inf	100.5	0	1	178		89	Waist circumference
+3035472	26.0	66.5	1	0	170	88	10	Albumin/Protein.total in Serum or Plasma
 3026926	0.14300000000000002	0.74	1	0	115	68	6	Nortriptyline [Moles/volume] in Serum or Plasma
-3012989	1.6	4.9	0	0	116	49	7	Citrate [Moles/time] in 24 hour Urine
+3040926	-inf	inf	0	0	172			Yersinia pseudotuberculosis 1 Ab [Titer] in Serum
+3027159	-inf	inf	0	0	93			OXcarbazepine [Moles/volume] in Serum or Plasma
+40766203	-inf	0.24	0	0	168		33	Codfish recombinant (rGad c) 1 IgE Ab [Units/volume] in Serum
+3004652	-inf	160.0	0	0	153		25	Salmonella typhi O D Ab [Titer] in Serum by Agglutination
 3016913	-inf	inf	0	0	163			Creatine kinase.MM [Enzymatic activity/volume] in Serum or Plasma by Electrophoresis
+3020710	0.0	0.0	1	1	127	71	55	Acetone [Moles/volume] in Serum or Plasma
+3010224	-inf	inf	0	0	153			Large unstained cells/Leukocytes in Blood
+3023993	-inf	inf	0	0	153			Large unstained cells [#/volume] in Blood
+3007518	-inf	0.36	0	0	168		20	Tomato IgE Ab [Units/volume] in Serum
+40769111	-inf	0.3	0	1	117		63	Beta hydroxybutyrate [Moles/volume] in Blood by Test strip
 3014345	-inf	inf	0	0	66			clomiPRAMINE [Moles/volume] in Serum or Plasma
+1470003	-inf	inf	0	0	135			CD3 cells [#/volume] in Hematopoietic progenitor cells from Blood product unit
+3001694	-inf	inf	0	0	135			CD3+CD4+ (T4 helper) cells [#/volume] in Specimen
+3013762	80.0	80.0	1	1	149	76	73	Body weight Measured
 3025886	-inf	31.9	0	1	139		67	Oxalate [Mass/time] in 24 hour Urine
+3000307	1.0	1.0	1	1	161	82	80	PM-SCL extractable nuclear Ab [Units/volume] in Serum
 3038385	-inf	inf	0	0	111			Creatinine [Moles/volume] in Peritoneal fluid
+40771878	65.0	65.0	1	1	120	64	64	Amylase [Enzymatic activity/volume] in Serum or Plasma --fasting
+3038267	-inf	137.0	0	0	119		31	risperiDONE+9-Hydroxyrisperidone [Moles/volume] in Serum or Plasma
 3018081	-inf	490.0	0	1	111		52	Beta-2-Microglobulin [Mass/volume] in Urine
+37174353	59.0	60.0	1	1	79	47	46	Percentage of time in target glucose range to total glucose monitoring time using minimally-invasive continuous glucose monitoring device
 40759057	0.04	0.04	1	1	154	78	76	Lysozyme [Mass/volume] in Cerebral spinal fluid
-46236287	1370.0	1372.0	1	1	132	72	64	Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Pleural fluid by Immunoassay
+3014973	-inf	10.0	0	1	151		76	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid
+3051014	-inf	inf	0	0	129			Leukocytes [#/area] in Urine sediment by Automated count
+40769113	-inf	0.0001	0	0	157		42	Cyprinus carpio recombinant (rCyp c) 1 IgE Ab [Units/volume] in Serum
+46236287	1370.0	1372.0	1	1	132	72	65	Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Pleural fluid by Immunoassay
+3015302	-inf	2.0	0	0	115		37	Jo-1 extractable nuclear Ab [Units/volume] in Serum
+3043323	-inf	inf	0	0	143			Complement C3 [Mass/volume] in Pleural fluid
+3003624	-inf	4700.0	0	0	124		8	Lipids [Mass/volume] in Serum
+3044613	-inf	320.0	0	0	144		61	Salmonella typhi H Ab [Titer] in Serum by Agglutination
+40767666	-inf	0.51	0	0	158		6	Wheat recombinant (rTri a) 14 IgE Ab [Units/volume] in Serum
+1469878	1.0	1.0	1	1	77	44	45	Time below range, low in Reporting Period Interstitial fluid by calculation
+3015066	3.4	3.4	1	1	9	6	9	Potassium [Moles/volume] in Serum or Plasma --post dialysis
 3022670	-inf	inf	0	0	152			pH of Venous cord blood
+3001448	-inf	0.21	0	0	151		53	Cow dander IgE Ab [Units/volume] in Serum
+3028504	-inf	160.0	0	0	142		54	Yersinia enterocolitica O:9 Ab [Titer] in Serum
+3019464	91.5077781588	91.5077781588	1	1	17	16	10	Oxygen [Partial pressure] adjusted to patient's actual temperature in Mixed venous blood
+3029306	38.253251525399996	38.253251525399996	1	1	17	10	13	Carbon dioxide [Partial pressure] adjusted to patient's actual temperature in Mixed venous blood
+3030238	7.38	7.38	1	1	17	16	11	pH of Mixed venous blood adjusted to patient's actual temperature
+3041780	55.0	57.0	1	1	24	19	21	Neutrophils/Leukocytes in Peritoneal dialysis fluid by Manual count
 3007542	-inf	0.34	0	0	154		30	Rye IgE Ab [Units/volume] in Serum
+44816586	138.0	138.0	1	1	8	6	8	Sodium [Moles/volume] in Serum or Plasma --post dialysis
 3017950	0.497	1.9	0	0	30	14	13	Salicylates [Moles/volume] in Serum or Plasma
+3040209	0.209	0.209	1	1	8	5	7	Creatinine [Moles/volume] in Serum or Plasma --post dialysis
+3011880	77.0	78.0	1	1	148	74	74	Globulin/Protein.total in 24 hour Urine by Electrophoresis
+3041920	9.0	9.0	1	1	24	19	21	Lymphocytes/Leukocytes in Peritoneal dialysis fluid by Manual count
+1092112	1.0	1.0	1	1	147	75	73	Fibrillarin Ab [Units/volume] in Serum
 3004982	-inf	inf	0	0	64			Buprenorphine [Mass/volume] in Serum or Plasma
-3007916	-inf	50.0	0	1	75		32	DNA double strand Ab [Titer] in Serum
+3028520	-inf	0.37	0	0	146		15	Gluten IgE Ab [Units/volume] in Serum
+3038692	20.0	21.0	1	1	24	20	22	Leukocytes other/Leukocytes in Peritoneal dialysis fluid by Manual count
+3017821	-inf	inf	0	0	56			Norclomipramine [Moles/volume] in Serum or Plasma
+3044590	-inf	30.0	0	0	122		25	Delta aminolevulinate [Moles/volume] in Urine
+1092142	1.8	1.9	1	1	105	55	55	U1 small nuclear ribonucleoprotein Ab [Units/volume] in Serum
+3007916	-inf	50.0	0	1	75		30	DNA double strand Ab [Titer] in Serum
+3004995	20.0	20.0	1	1	96	53	52	Neutrophils/Leukocytes in Peritoneal fluid
+3051698	288.0	inf	0	0	107	8		Osmolality of Urine by calculated by sum of electrolytes
+4308989	-inf	inf	0	0	127			Red cell vitamin B2 level
 3051659	-inf	inf	0	0	104			25-hydroxyvitamin D2 [Moles/volume] in Serum or Plasma
+3007696	-inf	inf	0	0	134			Carbon dioxide [Partial pressure] in Venous cord blood
 3007700	-inf	0.31	0	0	142		25	Barley IgE Ab [Units/volume] in Serum
 3016284	-inf	270.0	0	1	124		61	Epstein Barr virus nuclear Ab [Units/volume] in Serum
+3026677	-inf	inf	0	0	132			Oxygen [Partial pressure] in Venous cord blood
+3005629	2.0	2.0	1	1	109	61	57	Inhaled oxygen flow rate
+3014829	-inf	0.24	0	0	134		42	Banana IgE Ab [Units/volume] in Serum
 3027874	-inf	inf	0	0	124			Urate [Moles/volume] in Urine
 3017400	-inf	inf	0	0	109			Magnesium [Moles/volume] in Urine
-3012920	2320.0	2340.0	1	1	98	58	46	Ethanol [Mass/volume] in Serum or Plasma
+3018308	-inf	inf	0	0	9			Bromide [Moles/volume] in Serum or Plasma
+3028491	59.0	61.0	1	1	127	63	66	Respiratory syncytial virus IgG Ab [Units/volume] in Serum
+36305335	0.83	0.84	1	1	118	60	60	Mycobacterium tuberculosis stimulated gamma interferon release by CD4+ and CD8+ T-cells [Units/volume] corrected for background in Blood
+40758672	-inf	1.53	0	0	83		10	Hydroxychloroquine [Moles/volume] in Serum or Plasma
+3033893	-inf	0.3	0	0	133		47	Apple IgE Ab [Units/volume] in Serum
+44816914	-inf	inf	0	0	73			CD63 (Activated) Basophils/Basophils in Blood by Flow cytometry (FC)
+3008581	-inf	inf	0	0	129			Lactate dehydrogenase [Enzymatic activity/volume] in Peritoneal fluid
 3019920	-inf	inf	0	0	95			Amitriptyline [Moles/volume] in Serum or Plasma
 3033942	-inf	270.0	0	1	107		42	Copper [Moles/time] in 24 hour Urine
-1001833	-inf	inf	0	0	77			Epstein Barr virus DNA [Units/volume] (viral load) in Blood by NAA with probe detection
+3040145	0.337	0.338	1	1	79	42	47	Nucleated cells [#/volume] in Peritoneal fluid by Manual count
 3002621	-inf	208.0	0	0	115		50	Streptococcal DNAse B [Units/volume] in Serum
-3032567	-inf	inf	0	0	47			Hepatitis B virus DNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
-43055459	-inf	inf	0	0	82			Dabigatran [Mass/volume] in Serum or Plasma
+40760949	0.8	0.8	1	1	18	15	14	Eosinophils/Leukocytes in Dialysis fluid by Manual count
+44786875	-inf	inf	0	0	82			Dabigatran [Mass/volume] in Platelet poor plasma by Coagulation assay
+3006096	82.0	83.0	1	1	126	63	63	Cobalamin (Vitamin B12).unsaturated Binding Capacity [Moles/volume] in Serum or Plasma
+3032567	-inf	inf	0	0	46			Hepatitis B virus DNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
+40759049	-inf	inf	0	0	113			Iodine/Creatinine [Mass Ratio] in Urine
+46235783	102.0	103.0	1	1	114	55	60	Chloride [Moles/volume] in Serum, Plasma or Blood
+1091888	-inf	inf	0	0	96			Epithelial cells.renal [#/area] in Urine sediment
+3013924	1.4	1.4	1	1	122	62	62	Clostridium tetani IgG Ab [Units/volume] in Serum
 3043870	-inf	inf	0	0	113			Heparin induced platelet Ab [Units/volume] in Serum
-3038413	1.0	1.0	1	1	23	17	16	Eosinophils/Leukocytes in Peritoneal dialysis fluid by Manual count
+44816697	-inf	68.3	0	0	123		12	Penicillium sp IgG Ab [Mass/volume] in Serum or Plasma by Immunoassay
+3038413	1.0	1.0	1	1	23	16	17	Eosinophils/Leukocytes in Peritoneal dialysis fluid by Manual count
+1001586	5.0	5.0	1	1	124	61	61	Ceramide risk score in Plasma by calculation
 3014339	-inf	788.0	0	0	111		6	Estrone (E1) [Moles/volume] in Serum or Plasma
+3004640	20.0	20.0	1	1	50	20	33	Lambda light chains [Mass/volume] in Serum or Plasma
+3019812	6.5	67.6	0	1	50	5	16	Kappa light chains [Mass/volume] in Serum or Plasma
+36204278	-inf	inf	0	0	59			Streptococcus pneumoniae Danish serotype 11A IgG Ab [Mass/volume] in Serum
 40766800	0.89	0.93	1	1	109	57	56	Mycobacterium tuberculosis stimulated gamma interferon release by CD4+ T-cells [Units/volume] corrected for background in Blood
-43055190	-inf	1.0	0	1	104		55	Macrophages [#/area] in Urine sediment by Microscopy high power field
+3032768	-inf	inf	0	0	28			Coagulation factor VIII activity actual/normal in Platelet poor plasma by Chromogenic method
+3032265	-inf	inf	0	0	109			Toxoplasma gondii Ab [Titer] in Serum
+36204022	-inf	inf	0	0	58			Streptococcus pneumoniae Danish serotype 20A IgG Ab [Mass/volume] in Serum
+37021200	173.0	inf	0	0	119	27		Orexin-A [Mass/volume] in Cerebral spinal fluid
+3044180	-inf	32.0	0	1	54		26	Desmoglein 1 Ab [Units/volume] in Serum
+3045186	-inf	320.0	0	0	113		42	Salmonella enteritidis H Ab [Titer] in Serum by Agglutination
+3049433	4.7	4.7	1	1	110	57	58	pH of Vaginal fluid
 3002568	210.0	210.0	1	1	114	57	57	Complement factor B [Mass/volume] in Serum or Plasma
+3041375	-inf	60.0	0	1	111		54	Cytomegalovirus IgG Ab avidity [Ratio] in Serum or Plasma by Immunoassay
 3020618	4.9	6.7	1	0	114	54	20	Glucose [Moles/volume] in Synovial fluid
+3033670	-inf	6.5	0	0	105		14	Parathyrin related protein [Moles/volume] in Serum or Plasma
+3008855	30.0	31.0	1	1	75	43	45	Leukocytes other/Leukocytes in Peritoneal fluid
+1001734	0.497	0.502	1	1	116	58	58	N-Nervonoylsphingosine/N-Lignoceroylsphingosine [Molar ratio] in Plasma
 3021367	-inf	inf	0	0	94			Citalopram [Moles/volume] in Serum or Plasma
+37172964	3.0	3.0	1	1	83	43	47	6-TGN (thioguanine nucleotide) molar concentration in red blood cells
 3019396	-inf	410.0	0	0	110		19	Amylase.pancreatic [Enzymatic activity/volume] in Urine
 36303722	-inf	inf	0	0	97			Certolizumab [Mass/volume] in Serum or Plasma by Immunoassay
-3043138	-inf	1.0	0	1	103		56	Epithelial cells.renal [#/area] in Urine by Computer assisted method
+3008558	-inf	inf	0	0	105			Creatine kinase.MM/Creatine kinase.total in Serum or Plasma
+3043138	-inf	1.0	0	1	103		51	Epithelial cells.renal [#/area] in Urine by Computer assisted method
+3050388	0.02	0.02	1	1	106	57	52	Mycobacterium tuberculosis stimulated gamma interferon release by CD4+ T-cells [Units/volume] in Blood
+36203990	-inf	inf	0	0	55			Streptococcus pneumoniae Danish serotype 17F IgG Ab [Mass/volume] in Serum
+40758658	10.0	127.0	0	0	57	7	6	Clopenthixol [Moles/volume] in Serum or Plasma
 3003843	-inf	0.38	0	0	110		5	Paprika IgE Ab [Units/volume] in Serum
-3044316	-inf	6.0	0	1	43		18	Mercury [Moles/volume] in Urine
+3021886	0.05	0.051000000000000004	1	1	31	21	15	Globulin [Mass/volume] in Serum
+3022840	0.0	0.0	1	1	83	44	47	Leukocytes other/Leukocytes in Cerebral spinal fluid
+3038232	-inf	inf	0	0	55			Streptococcus pneumoniae Danish serotype 33F IgG Ab [Mass/volume] in Serum
+36204351	-inf	inf	0	0	56			Streptococcus pneumoniae Danish serotype 8 IgG Ab [Mass/volume] in Serum
+3025365	-inf	0.33	0	0	103		29	Pea IgE Ab [Units/volume] in Serum
+1001574	0.037	0.037	1	1	110	54	55	N-Stearoylsphingosine/N-Lignoceroylsphingosine [Molar ratio] in Plasma
+1001687	1.388	1.403	1	1	110	55	54	N-Nervonoylsphingosine [Moles/volume] in Plasma
+1002011	0.097	0.101	1	1	110	54	55	N-Palmitoylsphingosine/N-Lignoceroylsphingosine [Molar ratio] in Plasma
+3009261	0.0	0.0	1	1	101	49	50	Glucose [Presence] in Urine by Test strip
+3011397	1.0	1.0	1	1	101	53	50	Hemoglobin [Presence] in Urine by Test strip
+3028432	-inf	128.0	0	0	99		6	Mycoplasma pneumoniae Ab [Titer] in Serum by Complement fixation
+3035350	0.0	0.0	1	1	102	49	51	Ketones [Presence] in Urine by Test strip
+44812021	18.0	20.0	1	1	79	44	47	Red blood cell 6-methylmercaptopurine measurement
+1002298	0.1	0.101	1	1	109	55	54	N-Stearoylsphingosine [Moles/volume] in Plasma
+3014051	0.0	0.0	1	1	100	52	52	Protein [Presence] in Urine by Test strip
+3044316	-inf	6.0	0	1	43		17	Mercury [Moles/volume] in Urine
+36204178	-inf	inf	0	0	52			Streptococcus pneumoniae Danish serotype 10A IgG Ab [Mass/volume] in Serum
+1002151	0.263	0.27	1	1	108	54	54	N-Palmitoylsphingosine [Moles/volume] in Plasma
+3021601	0.0	0.0	1	1	99	49	50	Nitrite [Presence] in Urine by Test strip
 3021952	-inf	inf	0	0	31			Alkaline phosphatase isoenzymes [Enzymatic activity/volume] in Serum or Plasma by Heat stability
+40759848	-inf	inf	0	0	108			Cladosporium cladosporioides IgE Ab [Units/volume] in Serum
+3000348	0.0	0.0	1	1	98	51	50	Leukocyte esterase [Presence] in Urine by Test strip
+36304010	-inf	inf	0	0	89			Dehydroaripiprazole [Mass/volume] in Serum or Plasma by Confirmatory method
+3007869	-inf	inf	0	0	101			Lactate dehydrogenase [Enzymatic activity/volume] in Specimen
+3017986	-inf	inf	0	0	106			Aspergillus versicolor IgE Ab [Units/volume] in Serum
+3039162	-inf	50.0	0	1	81		42	Centromere protein B Ab [Units/volume] in Serum
+36204016	-inf	inf	0	0	50			Streptococcus pneumoniae Danish serotype 2 IgG Ab [Mass/volume] in Serum
 3000936	-inf	0.3	0	0	104		26	Kiwifruit IgE Ab [Units/volume] in Serum
 3004282	-inf	8.2	0	0	74		43	Tumor necrosis factor.alpha [Mass/volume] in Serum or Plasma
+3017889	-inf	68.0	0	1	92		47	European tick borne encephalitis virus IgG Ab [Units/volume] in Serum
+3030016	-inf	inf	0	0	105			Latex recombinant (rHev b) 1 IgE Ab [Units/volume] in Serum
+3042065	-inf	inf	0	0	52			Streptococcus pneumoniae Danish serotype 15B IgG Ab [Mass/volume] in Serum
+43055127	-inf	16.0	0	0	101		16	Homocyst(e)ine [Moles/volume] in Serum or Plasma --fasting
+3004141	-inf	inf	0	0	104			Fusarium moniliforme IgE Ab [Units/volume] in Serum
+1469858	-inf	0.057	0	1	92		49	Troponin T.cardiac [Mass/volume] in Serum, Plasma or Blood by Rapid immunoassay
+3002069	20.4	inf	0	0	99	23		Alkaline phosphatase.bone/Alkaline phosphatase.total in Serum or Plasma
 3017958	-inf	0.45	0	0	103		6	Strawberry IgE Ab [Units/volume] in Serum
+3044011	0.05	inf	0	0	87	9		Niacin [Moles/volume] in Serum or Plasma
+3010054	-inf	0.19	0	1	102		51	Hazelnut Pollen IgE Ab [Units/volume] in Serum
+3013927	-inf	inf	0	0	101			Measles virus IgG Ab [Units/volume] in Serum
 3029847	44.0	inf	0	0	69	24		von Willebrand factor (vWf).collagen binding activity actual/normal in Platelet poor plasma by Immunoassay
+3042503	43.7	44.9	1	1	14	12	13	Neutrophils/Leukocytes in Dialysis fluid
 3042552	7.0	7.0	1	1	94	49	47	Rheumatoid factor [Units/volume] in Pleural fluid
-3006044	-inf	inf	0	0	93			Creatine kinase.total/Creatine kinase.MB [Enzymatic activity ratio] in Serum or Plasma
-40769427	0.52	inf	1	0	74	36		Triglyceride [Moles/volume] in Peritoneal fluid
-3043722	-inf	1.0	0	1	95		45	Hyaline casts [#/area] in Urine sediment by Automated count
+40759716	-inf	inf	0	0	101			Latex recombinant (rHev b) 5 IgE Ab [Units/volume] in Serum
+3016311	-inf	inf	0	0	93			Creatine kinase.MB/Creatine kinase.total in Serum or Plasma
+36306016	-inf	1.0	0	1	95		45	Hyaline casts [#/area] in Urine sediment
 3042951	-inf	22.0	0	1	50		23	Complement C1q Ab [Units/volume] in Serum
-3019298	0.0	0.0	1	1	71	44	39	Eosinophils/Leukocytes in Peritoneal fluid
+3019298	0.0	0.0	1	1	71	36	40	Eosinophils/Leukocytes in Peritoneal fluid
 3013676	43.0	inf	0	0	73	12		Sertraline [Moles/volume] in Serum or Plasma
 3004593	-inf	16.0	0	1	87		44	Baker's yeast IgA Ab [Units/volume] in Serum
 3015665	-inf	0.35	0	0	95		17	Acarus siro IgE Ab [Units/volume] in Serum
@@ -772,47 +1244,49 @@ ID	LOW_LIMIT	HIGH_LIMIT	LOW_PROBLEM	HIGH_PROBLEM	people	low_people	high_people	N
 3040794	-inf	inf	0	0	68			Aluminum [Moles/volume] in Urine
 3007456	-inf	0.46	0	0	83		5	Orange IgE Ab [Units/volume] in Serum
 3048821	-inf	inf	0	0	86			Cortisol [Moles/volume] in Serum or Plasma --post 1 mg dexamethasone PO overnight
-42528783	-inf	1e-05	0	1	83		41	Honey bee recombinant (rApi m) 10 IgE Ab [Units/volume] in Serum
+42528783	-inf	1e-05	0	1	83		40	Honey bee recombinant (rApi m) 10 IgE Ab [Units/volume] in Serum
 3009208	-inf	2.79	0	1	83		41	Meadow Fescue IgE Ab [Units/volume] in Serum
+40766287	0.97	0.98	1	1	74	38	38	aPTT actual/normal in Platelet poor plasma by Coagulation assay
 3006969	15.0	16.0	1	1	72	37	35	Lambda light chains [Mass/volume] in Urine
 3009385	-inf	1.7	0	0	71		26	Beta-2-Microglobulin [Mass/volume] in Cerebral spinal fluid
 3017414	-inf	0.4	0	0	83		17	Tyrophagus putrescentiae IgE Ab [Units/volume] in Serum
-3035544	-inf	3.0	0	1	64		32	Cardiolipin IgG Ab [Units/volume] in Serum or Plasma
 3041198	-inf	inf	0	0	12			Albumin [Mass/volume] in Peritoneal dialysis fluid
 3021855	0.025	0.026000000000000002	1	1	58	34	27	Mononuclear cells [#/volume] in Cerebral spinal fluid
-3026029	-inf	0.51	0	0	77		8	Penicillin V IgE Ab [Units/volume] in Serum
 3027305	29.6	30.3	1	1	73	39	36	Fractional oxyhemoglobin in Arterial cord blood
 3027505	-inf	inf	0	0	74			Alpha-1-Fetoprotein [Units/volume] in Amniotic fluid
-3030862	0.003	0.003	1	1	58	35	29	Granulocytes [#/volume] in Cerebral spinal fluid
-3036048	-inf	160.0	0	1	55		31	Francisella tularensis Ab [Titer] in Serum
+3030862	0.003	0.003	1	1	58	35	28	Granulocytes [#/volume] in Cerebral spinal fluid
+3040893	4.8	4.8	1	1	26	18	14	Potassium [Moles/volume] in Capillary blood
 3035082	26.0	27.0	1	1	66	34	34	Kappa light chains [Mass/volume] in Urine
 3005067	30.4	inf	0	0	32	9		clonazePAM [Moles/volume] in Serum or Plasma
 3008092	-inf	16.0	0	1	68		32	Baker's yeast IgG Ab [Units/volume] in Serum
 3014114	-inf	inf	0	0	73			Aureobasidium pullulans IgG Ab [Mass/volume] in Serum
+40769427	0.8	inf	1	0	61	33		Triglyceride [Moles/volume] in Peritoneal fluid
+3013784	1.16	inf	0	0	64	22		Calcium.ionized [Moles/volume] in Serum or Plasma by Ion-selective membrane electrode (ISE)
+3026712	-inf	80.0	0	1	68		34	Neutrophil cytoplasmic Ab [Titer] in Serum
 3030313	-inf	10.0	0	1	56		30	Adrenal Ab [Titer] in Serum
-3038702	139.0	139.0	1	1	24	13	18	Sodium [Moles/volume] in Capillary blood
+3038702	139.0	139.0	1	1	24	12	17	Sodium [Moles/volume] in Capillary blood
 3035060	-inf	10.0	0	0	48		17	Mercury [Moles/volume] in Blood
 3025296	-inf	0.37	0	0	72		17	Carrot IgE Ab [Units/volume] in Serum
 3052912	3.2	14.0	0	1	33	14	18	Proteinase 3 IgG Ab [Units/volume] in Serum
 3034552	-inf	2.2	0	0	64		27	Adenosine deaminase [Enzymatic activity/volume] in Cerebral spinal fluid
 37019676	0.014199999999999999	0.0169	1	1	66	34	31	Renin [Units/volume] in Plasma --supine
-3003771	82.0	inf	0	0	59	28		Antithrombin Ag actual/normal in Platelet poor plasma by Immunoassay
+3003771	82.0	inf	0	0	59	27		Antithrombin Ag actual/normal in Platelet poor plasma by Immunoassay
 3005593	-inf	100.0	0	1	64		33	Pancreatic islet cell Ab [Titer] in Serum
 3017166	-inf	inf	0	0	67			Chili Pepper IgE Ab [Units/volume] in Serum
 42868555	7900.0	7980.0	1	1	66	33	33	Amyloid beta 40 peptide [Mass/volume] in Cerebral spinal fluid
 3039114	-inf	inf	0	0	57			Acanthocytes/1000 erythrocytes in Blood by Light microscopy
 3008640	-inf	inf	0	0	58			Bordetella pertussis IgG Ab [Titer] in Serum
-3010380	32.0	39.0	1	1	57	31	28	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid
 3012787	-inf	inf	0	0	16			Ethosuximide [Moles/volume] in Serum or Plasma
-3008994	0.0	inf	1	0	60	29		Creatine kinase.BB [Enzymatic activity/volume] in Serum or Plasma by Electrophoresis
+3048402	-inf	inf	0	0	42			Erythrocytes [#/area] in Urine sediment by Automated count
+3008994	0.0	inf	1	0	60	30		Creatine kinase.BB [Enzymatic activity/volume] in Serum or Plasma by Electrophoresis
 3027696	-inf	1400.0	0	1	58		27	Helicobacter pylori Ab [Titer] in Serum
-3037297	-inf	0.46	0	0	60		5	Penicillin G IgE Ab [Units/volume] in Serum
+3018461	54.72	59.04	1	1	38	20	19	Alpha 1 globulin [Mass/time] in 24 hour Urine by Electrophoresis
+3031040	5.0	5.0	1	1	23	17	13	Bacteria [#/volume] in Urine by Automated count
 3008717	50.0	320.0	0	1	55	7	27	Parietal cell Ab [Titer] in Serum
 3009754	-inf	0.48	0	0	57		10	Celery IgE Ab [Units/volume] in Serum
 3016976	268.0	277.0	1	1	46	24	24	Cortisol [Moles/volume] in Serum or Plasma --baseline
-3003531	-inf	0.03	0	1	54		26	Amoxicillin IgE Ab [Units/volume] in Serum
 3028772	12.0	inf	0	0	44	6		Osteocalcin [Mass/volume] in Serum or Plasma
-3009992	2.0	3.0	1	1	31	15	21	Blasts/cells in Bone marrow
+3009992	2.0	3.0	1	1	31	15	22	Blasts/cells in Bone marrow
 3021661	-inf	0.46	0	0	49		5	Pineapple IgE Ab [Units/volume] in Serum
 3009883	-inf	0.42	0	0	47		10	Potato IgE Ab [Units/volume] in Serum
 3008896	25.0	150.0	0	0	42	9	5	Cortisol [Moles/volume] in Urine
@@ -822,65 +1296,75 @@ ID	LOW_LIMIT	HIGH_LIMIT	LOW_PROBLEM	HIGH_PROBLEM	people	low_people	high_people	N
 3005570	-inf	inf	0	0	30			Glucose [Moles/volume] in Urine
 3014178	-inf	50.0	0	1	43		22	Parietal cell Ab [Units/volume] in Serum
 3020934	-inf	0.36	0	0	45		13	Sesame Seed IgE Ab [Units/volume] in Serum
+3053155	-inf	1.71	0	1	46		23	Food Allergen Mix 1 (Peanut+Brazil nut+Coconut+Hazelnut+Almond) IgE Ab [Units/volume] in Serum by Multidisk
 3020047	-inf	inf	0	0	37			Haemophilus influenzae B Ab [Mass/volume] in Serum
 3025966	-inf	0.59	0	1	43		22	Peach IgE Ab [Units/volume] in Serum
 3016184	-inf	19925.0	0	1	15		5	Myelin associated glycoprotein Ab [Units/volume] in Serum
 3045177	0.12	inf	0	0	40	11		Copper [Moles/volume] in Urine
 3026820	-inf	inf	0	0	42			Hemoglobin [Mass/volume] in Venous cord blood
 3046914	-inf	1.0	0	1	41		21	Granular casts [#/area] in Urine by Computer assisted method
+3051304	-inf	0.3	0	1	41		20	Food Allergen Mix 22 (Cashew+Pecan or Hickory nut+Walnut+Pistachio) IgE Ab [Units/volume] in Serum by Multidisk
 3004541	-inf	41000.0	0	0	35		12	Aldosterone [Moles/volume] in Urine
 3042301	-inf	inf	0	0	38			Urate [Moles/volume] in Synovial fluid
-3014973	7.0	7.0	1	1	33	17	17	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid
+3039622	-inf	111.0	0	0	20		5	Clot formation.intrinsic coagulation system activated [Time] in Blood by Rotational TEG
+3039870	-inf	63.0	0	1	20		13	Maximum clot firmness.intrinsic coagulation system activated [Length] in Blood by Rotational TEG
+3041107	-inf	inf	0	0	20			Clotting time.intrinsic coagulation system activated of Blood by Rotational TEG
+3041664	-inf	4.0	0	1	20		12	Maximum lysis.intrinsic coagulation system activated [Length fraction] in Blood by Rotational TEG
 3001409	10.6	10.8	1	1	28	16	13	Leptospira sp IgM Ab [Units/volume] in Serum
 3014171	0.18	inf	1	0	25	16		Thiocyanate [Moles/volume] in Serum or Plasma
+3036086	0.4	0.4	1	1	22	14	11	Jo-1 extractable nuclear Ab [Units/volume] in Serum by Immunoassay
 3038205	-inf	0.57	0	0	35		6	Alternaria alternata IgE Ab [Units/volume] in Serum
 3046594	-inf	inf	0	0	29			Interleukin 8 [Mass/volume] in Serum or Plasma
 3025481	4.9	10.8	1	0	18	10	5	Topiramate [Mass/volume] in Serum or Plasma
+3017817	0.17	0.23	1	1	29	16	14	Protein [Mass] in Urine collected for unspecified duration
 3039744	-inf	2.0	0	1	32		15	RNA polymerase III Ab [Units/volume] in Serum
-3000690	-inf	29.0	0	1	26		13	Aldosterone [Moles/time] in 24 hour Urine
-3015147	-inf	inf	0	0	27			Influenza virus A IgG Ab [Units/volume] in Serum
+3016628	1700.0	inf	0	0	19	7		Fibrinogen Ag [Mass/volume] in Platelet poor plasma by Immunoassay
 3018910	-inf	23.0	0	1	27		15	Alkaline phosphatase.bone [Mass/volume] in Serum or Plasma
-3044590	12.0	37.0	1	0	29	15	5	Delta aminolevulinate [Moles/volume] in Urine
-40760866	0.8	0.9	1	1	30	14	15	Procollagen type III.N-terminal propeptide [Units/volume] in Serum
+40760866	0.8	0.9	1	1	30	15	15	Procollagen type III.N-terminal propeptide [Units/volume] in Serum
 3003593	4.5	6.1	1	1	22	13	11	Leptospira sp IgG Ab [Units/volume] in Serum
 3017497	-inf	inf	0	0	28			Pine Nut IgE Ab [Units/volume] in Serum
 3017894	-inf	0.66	0	0	27		8	Mustard IgE Ab [Units/volume] in Serum
 3027020	-inf	0.41	0	0	29		7	Pear IgE Ab [Units/volume] in Serum
+3028029	1.0	2.0	1	1	16	9	10	Mesothelial cells/Leukocytes in Pleural fluid
 3039528	10.0	15.0	1	1	16	7	13	Macrophages/Leukocytes in Pleural fluid by Manual count
 3010422	-inf	0.52	0	0	27		6	Chicken meat IgE Ab [Units/volume] in Serum
 3025830	-inf	14.0	0	1	27		13	Chlamydophila pneumoniae IgM Ab [Units/volume] in Serum
+3034988	1.2	1.22	1	1	25	12	13	Calcium [Moles/volume] in Capillary blood
 3042045	20.0	22.0	1	1	25	13	11	Bilirubin.total [Moles/volume] in Peritoneal fluid
+46235775	1850.0	2080.0	1	1	27	13	13	Erythrocytes [#/volume] in Cerebral spinal fluid by Manual count --1st tube
 3051950	-inf	inf	0	0	8			MCV [Entitic mean volume] in Cord blood
 3010801	22.0	24.0	1	1	24	11	12	5-Hydroxyindoleacetate [Moles/volume] in 24 hour Urine
 3012892	-inf	inf	0	0	7			Hematocrit [Volume Fraction] of Cord blood by calculation
 3018487	-inf	inf	0	0	25			Sunflower Seed IgE Ab [Units/volume] in Serum
 3026906	-inf	inf	0	0	22			Gabapentin [Moles/volume] in Serum or Plasma
 3011436	-inf	10.0	0	1	19		8	Histone Ab [Units/volume] in Serum
-3039621	4.0	4.0	1	1	9	7	6	Maximum lysis.intrinsic coagulation system activated.heparin insensitive [Length fraction] in Blood by Rotational TEG
+3039608	159.0	159.0	1	1	9	5	7	Clotting time.intrinsic coagulation system activated.heparin insensitive of Blood by Rotational TEG
+3039621	4.0	4.0	1	1	9	6	6	Maximum lysis.intrinsic coagulation system activated.heparin insensitive [Length fraction] in Blood by Rotational TEG
+3039879	62.0	62.0	1	1	9	6	7	Maximum clot firmness.intrinsic coagulation system activated.heparin insensitive [Length] in Blood by Rotational TEG
+3041982	86.0	89.0	1	1	9	7	5	Clot formation.intrinsic coagulation system activated.heparin insensitive [Time] in Blood by Rotational TEG
 3012403	-inf	23.23	0	1	22		11	Metanephrines [Moles/time] in 24 hour Urine
 3023006	-inf	inf	0	0	21			Beef IgE Ab [Units/volume] in Serum
 36660577	-inf	inf	0	0	12			Edoxaban [Mass/volume] in Platelet poor plasma by Chromogenic method
+3037534	-inf	inf	0	0	15			Parathyrin related protein [Mass/volume] in Serum or Plasma
 36031836	-inf	inf	0	0	16			Tocilizumab [Mass/volume] in Serum
 3011324	-inf	inf	0	0	20			Intrinsic factor Ab [Units/volume] in Serum
 3012138	-inf	0.42	0	1	20		10	Guinea pig epithelium IgE Ab [Units/volume] in Serum
-3016330	74.79	inf	1	0	19	9		Potassium [Moles/time] in 24 hour Urine
+3014014	-inf	inf	0	0	18			Glucose [Mass/volume] in Amniotic fluid
 3015531	0.0	0.0	1	1	17	9	9	Creatine kinase.macromolecular [Enzymatic activity/volume] in Serum or Plasma
+3025090	18.0	18.0	1	1	12	8	5	Borrelia burgdorferi Ab [Units/volume] in Serum
 36304315	84.0	89.0	1	1	15	8	8	Certolizumab Ab [Units/volume] in Serum or Plasma by Immunoassay
 3008343	0.4	0.5	1	1	17	8	8	Lysozyme [Mass/volume] in Urine
 3002022	46.0	inf	0	0	16	6		Protein C Ag actual/normal in Platelet poor plasma by Immunoassay
-3008838	24.0	inf	1	0	9	6		Granulocytes/Leukocytes in Peritoneal fluid
-3015616	1.7	inf	1	0	12	7		Isopropanol [Moles/volume] in Serum or Plasma
 3020399	-inf	inf	0	0	12			Glucose [Mass/volume] in Urine
+40757494	-inf	inf	0	0	5			Bilirubin.total [Moles/volume] in Blood
 3032773	-inf	80.0	0	1	13		6	Endomysium IgG Ab [Titer] in Serum
-3001488	0.61	0.66	1	1	14	7	7	Cow milk IgE Ab [Units/volume] in Serum
-3009220	400.0	500.0	1	1	12	6	7	Epithelial cells.squamous [#/volume] in Urine sediment
+3022250	-inf	218.0	0	1	13		6	Lactate dehydrogenase [Enzymatic activity/volume] in Serum or Plasma by Lactate to pyruvate reaction
 3026480	2.0	2.0	1	1	14	7	7	Teichoate Ab [Titer] in Serum
+3033236	-inf	inf	0	0	6			Creatine kinase.MB [Mass/volume] in Blood
 3036566	-inf	inf	0	0	14			Thyroxine binding globulin [Moles/volume] in Serum or Plasma
 3041082	-inf	50.0	0	1	7		6	Glomerular basement membrane Ab [Titer] in Serum by Immunofluorescence
 3006906	-inf	inf	0	0	10			Calcium [Mass/volume] in Serum or Plasma
-3008402	-inf	inf	0	0	9			Methanol [Moles/volume] in Serum or Plasma
 3009179	1.9	2.1	1	1	12	6	5	Lactate [Moles/volume] in Peritoneal fluid
-3025549	-inf	inf	0	0	10			Creatine [Moles/time] in 24 hour Urine
 3045191	-inf	inf	0	0	12			Normetanephrine [Moles/volume] in Urine
 3003195	1.25	1.49	1	1	9	5	5	risperiDONE [Mass/volume] in Serum or Plasma
 3011829	-inf	inf	0	0	12			Common Millet IgE Ab [Units/volume] in Serum
@@ -888,6 +1372,7 @@ ID	LOW_LIMIT	HIGH_LIMIT	LOW_PROBLEM	HIGH_PROBLEM	people	low_people	high_people	N
 40763527	0.0	0.0	1	1	12	6	6	Lymphocytes.vacuolated [Presence] in Blood by Light microscopy
 3006407	-inf	inf	0	0	9			Chromogranin A [Mass/volume] in Serum or Plasma
 3006706	-inf	inf	0	0	7			IgM [Mass/volume] in Cerebral spinal fluid
+3003722	-inf	77.0	0	1	9		5	Amyloid associated protein [Mass/volume] in Serum
 3016072	8.1	8.5	1	1	9	5	5	Theophylline [Mass/volume] in Serum or Plasma
 3037201	73.0	inf	1	0	10	5		Protein S Ag actual/normal in Platelet poor plasma by Immunoassay
 3003220	-inf	inf	0	0	9			Varicella zoster virus IgG Ab [Titer] in Serum
@@ -895,6 +1380,10 @@ ID	LOW_LIMIT	HIGH_LIMIT	LOW_PROBLEM	HIGH_PROBLEM	people	low_people	high_people	N
 3008304	-inf	inf	0	0	8			Triiodothyronine (T3) [Moles/volume] in Serum or Plasma
 3014620	-inf	inf	0	0	8			Thyroxine (T4) [Moles/volume] in Serum or Plasma
 3034707	-inf	inf	0	0	8			Cochineal extract IgE Ab [Units/volume] in Serum
+3039615	-inf	inf	0	0	6			Maximum lysis.extrinsic coagulation system activated.fibrinolysis suppressed [Length fraction] in Blood by Rotational TEG
+3039899	-inf	inf	0	0	6			Clotting time.extrinsic coagulation system activated.fibrinolysis suppressed of Blood by Rotational TEG
+3040527	-inf	inf	0	0	6			Maximum clot firmness.extrinsic coagulation system activated.fibrinolysis suppressed [Length] in Blood by Rotational TEG
+3041070	-inf	inf	0	0	6			Clot formation.extrinsic coagulation system activated.fibrinolysis suppressed [Time] in Blood by Rotational TEG
 3026657	-inf	inf	0	0	7			Rickettsia conorii Ab [Titer] in Serum
 3027540	-inf	inf	0	0	7			Rickettsia typhi Ab [Titer] in Serum
 3028050	-inf	inf	0	0	7			Streptolysin O Ab [Titer] in Serum
@@ -902,10 +1391,9 @@ ID	LOW_LIMIT	HIGH_LIMIT	LOW_PROBLEM	HIGH_PROBLEM	people	low_people	high_people	N
 3047185	-inf	inf	0	0	7			IgG [Mass/volume] in Urine
 3027859	-inf	inf	0	0	6			Formaldehyde IgE Ab [Units/volume] in Serum
 40762473	-inf	inf	0	0	6			Aspergillus versicolor IgG Ab [Mass/volume] in Serum
-44816697	-inf	inf	0	0	6			Penicillium sp IgG Ab [Mass/volume] in Serum or Plasma by Immunoassay
+46234850	-inf	inf	0	0	6			Other cells/Leukocytes in Cerebral spinal fluid by Manual count
 3002480	-inf	inf	0	0	5			Lead [Moles/volume] in Urine
-3004269	-inf	inf	0	0	5			Kappa light chains [Mass/time] in 24 hour Urine
+3003031	-inf	inf	0	0	5			Transferrin.carbohydrate deficient.disialo/Transferrin.total in Serum or Plasma
 3021993	-inf	inf	0	0	5			C3 nephritic factor [Units/volume] in Serum or Plasma
-3023030	-inf	inf	0	0	5			Cortisol Free [Moles/time] in 24 hour Urine
 3027529	-inf	inf	0	0	5			Toxoplasma gondii IgM Ab [Units/volume] in Serum
 3034266	-inf	inf	0	0	5			Fusarium moniliforme IgG Ab [Mass/volume] in Serum
