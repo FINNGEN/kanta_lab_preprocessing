@@ -8,7 +8,7 @@ import pytest
 
 from kanta import config
 from kanta.engine import reference_data
-from kanta.engine.filters import harmonization
+from kanta.engine.filters import harmonization, qc
 
 COLS = ["mapping_status", "TEST_NAME", "MEASUREMENT_UNIT", "UNIT", "unit_fix_reasoning", "concept_id",
         "ignore_undecided_reason", "concept_code", "concept_name", "vocabulary_id", "is_panel", "has_component",
@@ -213,6 +213,51 @@ def test_omop_qc_rescaling_and_skipping(harm_file, fresh_refs, tmp_path, monkeyp
     assert bp["3027946"][2] == pytest.approx(np.nextafter(20 * 7.500637554, np.inf))
     assert bp["3009542"][1] == pytest.approx(np.nextafter(80.0, np.inf))
     assert bp["3000963"][1] == pytest.approx(np.nextafter(300.0, np.inf))
+
+
+@pytest.fixture
+def qc_file(harm_file, fresh_refs, tmp_path, monkeypatch):
+    """Point the engine at an omop_qc.tsv of these (OMOP_ID, THRESHOLD, SIDE, UNIT, QC_NOTES) rules."""
+
+    def write(rules):
+        harm_file()
+        path = tmp_path / "omop_qc.tsv"
+        pd.DataFrame(rules, columns=["harmonization_omop::OMOP_ID", "THRESHOLD", "SIDE", "UNIT", "QC_NOTES"]).to_csv(
+            path, sep="\t", index=False)
+        monkeypatch.setattr(config, "OMOP_QC_FILE", path)
+        fresh_refs()
+
+    return write
+
+
+def test_omop_qc_several_limits_per_side(qc_file):
+    """Each value gets the note of the outermost limit it fails, whatever the order and units of the rows."""
+    qc_file([
+        ("3009542", "100", ">", "%", "IMPOSSIBLE_VALUE"),
+        ("3009542", "0.01", "<", "ratio", "WRONG_UNIT"),          # < 1 %
+        ("3009542", "75", ">", "%", "IMPLAUSIBLE_VALUE"),
+        ("3009542", "0", "<=", "%", "IMPOSSIBLE_VALUE"),
+        ("3009542", "42", "==", "%", "EXTRACTION_ISSUE"),
+        ("3000963", "300", ">", "g/L", "IMPLAUSIBLE_VALUE"),      # another concept: its own bins
+    ])
+    want = [("-1", "0", "IMPOSSIBLE_VALUE"), ("0", "0", "IMPOSSIBLE_VALUE"), ("0.4", "0", "WRONG_UNIT"), ("1", "1", "NA"),
+            ("40", "1", "NA"), ("42", "0", "EXTRACTION_ISSUE"), ("75", "1", "NA"), ("80", "0", "IMPLAUSIBLE_VALUE"),
+            ("100", "0", "IMPLAUSIBLE_VALUE"), ("101", "0", "IMPOSSIBLE_VALUE"), ("NA", "1", "NA")]
+    df = pd.DataFrame({"harmonization_omop::OMOP_ID": ["3009542"] * len(want) + ["3000963"],
+                       "harmonization_omop::MEASUREMENT_VALUE": [w[0] for w in want] + ["0.4"],
+                       "QC_PASS": "2", "QC_NOTES": "NA"})
+    out = qc.flag_omop_qc(df)
+    assert out[["QC_PASS", "QC_NOTES"]].values.tolist() == [[w[1], w[2]] for w in want] + [["1", "NA"]]
+
+
+@pytest.mark.parametrize("rules, message", [
+    ([("1", "<", "%"), ("0.01", "<", "ratio")], "two .* limits at 1"),
+    ([("60", "<", "%"), ("50", ">", "%")], "no value can pass"),
+])
+def test_omop_qc_contradicting_limits(qc_file, rules, message):
+    qc_file([("3009542", *r, "IMPLAUSIBLE_VALUE") for r in rules])
+    with pytest.raises(ValueError, match=message):
+        reference_data.get_compiled_omop_qc()
 
 
 def test_convertible_units(harm_file):

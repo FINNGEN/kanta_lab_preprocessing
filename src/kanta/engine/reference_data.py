@@ -622,17 +622,18 @@ def get_compiled_omop_qc():
     process -- @lru_cache alone would only dedupe within a single process.
 
     Returns (breakpoints, point_rules, registered_ids):
-      - breakpoints: per OMOP_ID, an ascending (threshold, note) step function for the <=1
-        lower-bound + <=1 upper-bound rules, with a -inf anchor. Meant for a single grouped
-        pd.merge_asof(..., by=OMOP_ID, direction="backward").
+      - breakpoints: per OMOP_ID, the bins between its limits as an ascending (threshold, note)
+        step function with a -inf anchor; note None is the bin that passes. Meant for a single
+        grouped pd.merge_asof(..., by=OMOP_ID, direction="backward"). Any number of limits per
+        side: a value gets the note of the outermost one it fails (<=0 IMPOSSIBLE_VALUE and
+        <1 WRONG_UNIT: -1 is only impossible, 0.4 a wrong unit).
       - point_rules: the (rare) ==/!= rules, which aren't intervals and stay a separate,
         independently OR'd check.
       - registered_ids: every OMOP_ID appearing in the file at all (placeholder or active),
         used for the QC_PASS="1" bulk-registration step.
 
-    Raises ValueError if any OMOP_ID has more than one lower-bound or more than one
-    upper-bound rule (only <=1 of each is supported) -- a real invariant of today's file
-    (verified empirically), not assumed silently. A rule whose UNIT has no conversion for its
+    Raises ValueError if an OMOP_ID has two limits of one side at the same point (which note?)
+    or lower and upper limits that leave no value to pass. A rule whose UNIT has no conversion for its
     OMOP_ID in the harmonisation table is skipped, with a warning listing it.
     """
 
@@ -673,30 +674,25 @@ def get_compiled_omop_qc():
             upper = group[group["SIDE"].isin(_QC_UPPER_SIDES)]
             point = group[group["SIDE"].isin(_QC_POINT_SIDES)]
 
-            if len(lower) > 1 or len(upper) > 1:
-                which = "lower-bound" if len(lower) > 1 else "upper-bound"
-                raise ValueError(
-                    f"omop_qc.tsv: OMOP_ID {omop_id} has more than one {which} rule -- the "
-                    f"compiler only supports at most one of each per OMOP_ID."
-                )
+            # where each limit cuts, in the harmonised unit: the first value past a lower one, the first an upper one fails
+            ends = sorted(((t if side == "<" else np.nextafter(t, np.inf), note) for side, t, note in
+                          zip(lower["SIDE"], lower["_threshold_rescaled"], lower["QC_NOTES"])), key=lambda cut: cut[0])
+            starts = sorted(((np.nextafter(t, np.inf) if side == ">" else t, note) for side, t, note in
+                            zip(upper["SIDE"], upper["_threshold_rescaled"], upper["QC_NOTES"])), key=lambda cut: cut[0])
+            for which, cuts in (("lower", ends), ("upper", starts)):
+                for (t, _), (after, _) in zip(cuts, cuts[1:]):
+                    if t == after:
+                        raise ValueError(f"omop_qc.tsv: OMOP_ID {omop_id} has two {which} limits at {t:g} (in its "
+                                         f"harmonised unit): keep one")
+            if ends and starts and ends[-1][0] >= starts[0][0]:
+                raise ValueError(f"omop_qc.tsv: OMOP_ID {omop_id}: no value can pass, a lower limit ({ends[-1][0]:g}) is "
+                                 f"not under an upper one ({starts[0][0]:g})")
 
-            bps = []
-            anchor_note = None
-            if len(lower):
-                r = lower.iloc[0]
-                t = r["_threshold_rescaled"]
-                anchor_note = r["QC_NOTES"]
-                resume_at = t if r["SIDE"] == "<" else np.nextafter(t, np.inf)
-                bps.append((resume_at, None))
-            if len(upper):
-                r = upper.iloc[0]
-                t = r["_threshold_rescaled"]
-                fail_at = np.nextafter(t, np.inf) if r["SIDE"] == ">" else t
-                bps.append((fail_at, r["QC_NOTES"]))
-
-            if bps:
-                breakpoint_rows.append((omop_id, -np.inf, anchor_note))
-                breakpoint_rows.extend((omop_id, t, note) for t, note in bps)
+            if ends or starts:
+                # a lower limit's note holds from the end of the one below it (the first from -inf), then the passing bin
+                edges = [-np.inf] + [t for t, _ in ends]
+                notes = [note for _, note in ends] + [None]
+                breakpoint_rows.extend((omop_id, t, note) for t, note in [*zip(edges, notes), *starts])
 
             point_rows.extend(
                 (omop_id, r["SIDE"], r["_threshold_rescaled"], r["QC_NOTES"])

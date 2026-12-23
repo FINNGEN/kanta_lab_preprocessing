@@ -53,6 +53,8 @@ def flag_omop_qc(df: pd.DataFrame) -> pd.DataFrame:
     3026361  20         >     ->  "0" if value > 20
     3026361  0.5        <     ->  "0" if value < 0.5
 
+    A concept can have several limits per side; QC_NOTES gets the note of the outermost one the value fails.
+
     Interval (</<=/>/>=) rules are applied via a single grouped merge_asof against a compiled
     per-OMOP_ID step function (see reference_data.get_compiled_omop_qc); ==/!= point rules are
     applied separately and OR'd on top, since they aren't representable as an interval.
