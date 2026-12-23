@@ -45,7 +45,7 @@ If the working tree already has changes, build the baseline from a clean worktre
   test file of that filter or table (e.g. `tests/test_fix_unit.py`). Only when the behaviour needs the whole pipeline,
   a case in an existing test of `tests/test_e2e.py`. No new golden and no new end-to-end test module.
 - Never edit a file matching `*GOLDEN*` (denied in `.claude/settings.json`); never edit `src/kanta/refs/` data or the
-  lock (that is `/refs-update`).
+  lock (that is `src/kanta/refs/AGENTS.md`).
 
 ## 4. pytest
 `pytest -p no:cacheprovider tests` (about a minute). If the golden test fails: copy its column diff, label every line

@@ -336,19 +336,19 @@ below all start from its tidied parquet.
    (from the `learn` task) with `/update-ref` (new, changed and undecided pairs, one at a time), which writes
    [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv). The coding systems need nothing: their
    organisations come from THL's register ([`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz)), which
-   changes only with `/refs-update sote`. **Step 1 ends by freezing THL's lab list with the unit mapping, and the
+   changes only with `python -m kanta.refs fetch sote`. **Step 1 ends by freezing THL's lab list with the unit mapping, and the
    coding tables** (`python -m kanta.refs freeze thl <date>`, which freezes `unit_mapping.txt` too, and `freeze coding
    <date>`): the injection learns under this run's test names from its cleaned units. The unit regexes and the other
    text rules in `config.py` (`UNIT_REPLACEMENTS`, the test-name and free-text rules) are code, not frozen: leave them
    alone after step 1 too.
-2. **Dry run with the new injection** (`/refs-update injection`) and the reference limits of step 1. Its `summaries`
+2. **Dry run with the new injection** (`refs fetch injection`) and the reference limits of step 1. Its `summaries`
    outputs go to the OMOP mapping (`summaryReference` carries the mean reference limits per test × unit, the ones
    filled from `ref_text_limits.tsv` included)
    ([FINNGEN/kanta_lab_harmonisation](https://github.com/FINNGEN/kanta_lab_harmonisation)).
    **Step 2 ends by freezing the injection** (`freeze injection <date>`).
-3. **OMOP feedback loop.** With the updated mapping (`/refs-update harmonisation`), rerun and check the results with
+3. **OMOP feedback loop.** With the updated mapping (`refs fetch harmonisation`), rerun and check the results with
    the phenotype team; repeat until the OMOP mapping is set. **Step 3 ends by fetching the final mapping and freezing
-   it** (`/refs-update harmonisation`, then `freeze harmonisation <date>`): step 4 learns from it.
+   it** (`refs fetch harmonisation`, then `freeze harmonisation <date>`): step 4 learns from it.
 4. **Run on the final OMOP mapping** to build the OMOP-dependent tables in the `learn` task: `pos_text_tally.tsv`
    (reviewed with `/update-posneg` into [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)) and
    the abnormality limits (for
@@ -391,7 +391,7 @@ the ones there, and stops if no branch has them; `build_docker.py BRANCH` builds
 The external files are pinned in [`src/kanta/refs/refs.lock.tsv`](/src/kanta/refs/refs.lock.tsv): source and branch
 (for the GitHub files also the commit, and for the injection results the settings they were made with), sha256, fetch
 date, freeze date and a note. The engine never downloads: a run stops when a file doesn't match the lock, and
-`python -m kanta.refs` is the only way to change one (`/refs-update` walks through it). Every fetch or freeze is a
+`python -m kanta.refs` is the only way to change one ([how to update one](/src/kanta/refs/AGENTS.md)). Every fetch or freeze is a
 data commit of its own: the file (if any) and the lock. One table edited here is in the lock too, so it can be
 frozen: `unit_mapping.txt` (source `internal`), pinned only while frozen. Only the files in the lock can be frozen:
 the other tables in `engine/data/` (learned or edited here) change only through their own data commits.
@@ -429,10 +429,10 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 
 | Table | Source | Made by | Description |
 |---|---|---|---|
-| `thl_lab_id_abbrv_map.txt` | external: THL (chain, step 1) | `kanta.refs fetch thl` (`/refs-update`) | THL's national lab code list: national test code → test name (abbreviation); names the national tests |
-| `injection_results.tsv` | external: [kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection) (chain, step 2) | made upstream from a dry run's output; `kanta.refs fetch injection` (`/refs-update`) | primary unit injection: per test name, the unit to give a value with none, from the value distributions of the units seen for that test |
-| `harmonisationTable.tsv` | external: [kanta_lab_harmonisation](https://github.com/FINNGEN/kanta_lab_harmonisation) (chain, step 3) | made upstream from the summaries; `kanta.refs fetch harmonisation` (`/refs-update`) | test name × unit → OMOP concept, harmonised unit and conversion; its `UNIT` where it differs from `MEASUREMENT_UNIT` is the secondary injection (e.g. b-hkr `osuus` → `ratio`) |
-| `org_codes.tsv.gz`, built from `refs/data/`: `sote.txt.gz`, `municipality_history.tsv` | external: THL's sote organisation register and Statistics Finland's municipality classifications (coding) | `kanta.refs fetch sote` / `municipality_history` (`/refs-update`). Either fetch rebuilds `org_codes` (`kanta.refs.orgs`; `fetch org_codes` after a change to its rules) | organisation code → name and maakunta (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`); the engine reads only `org_codes`, the other two are its inputs |
+| `thl_lab_id_abbrv_map.txt` | external: THL (chain, step 1) | `kanta.refs fetch thl` | THL's national lab code list: national test code → test name (abbreviation); names the national tests |
+| `injection_results.tsv` | external: [kanta_lab_injection](https://github.com/FINNGEN/kanta_lab_injection) (chain, step 2) | made upstream from a dry run's output; `kanta.refs fetch injection` | primary unit injection: per test name, the unit to give a value with none, from the value distributions of the units seen for that test |
+| `harmonisationTable.tsv` | external: [kanta_lab_harmonisation](https://github.com/FINNGEN/kanta_lab_harmonisation) (chain, step 3) | made upstream from the summaries; `kanta.refs fetch harmonisation` | test name × unit → OMOP concept, harmonised unit and conversion; its `UNIT` where it differs from `MEASUREMENT_UNIT` is the secondary injection (e.g. b-hkr `osuus` → `ratio`) |
+| `org_codes.tsv.gz`, built from `refs/data/`: `sote.txt.gz`, `municipality_history.tsv` | external: THL's sote organisation register and Statistics Finland's municipality classifications (coding) | `kanta.refs fetch sote` / `municipality_history`. Either fetch rebuilds `org_codes` (`kanta.refs.orgs`; `fetch org_codes` after a change to its rules) | organisation code → name and maakunta (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`); the engine reads only `org_codes`, the other two are its inputs |
 | `unit_mapping.txt` | internal (chain, step 1) | by hand, reviewed on a dry run with `kanta.report.unit_review`; frozen with `freeze thl` / `unit_mapping` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
 | `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |
 | `pos_text_mapping.tsv` | internal | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg` | (OMOP concept, or `*` for any test; free text) → positive or negative (`extracted::IS_POS`) |

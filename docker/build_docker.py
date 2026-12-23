@@ -15,7 +15,7 @@ kanta.branch.
 
 Inside the build the reference tables are checked against the refs lock (docker/Dockerfile: RUN python -m kanta.refs
 verify); a mismatch stops the build, so nothing unverified is pushed. What changed upstream is a question for an
-update (`python -m kanta.refs check`, /refs-update), not for the build.
+update (`python -m kanta.refs check`), not for the build.
 Then put the printed image in wdl/engine.json and wdl/intake.json.
 """
 import argparse
