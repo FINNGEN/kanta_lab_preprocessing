@@ -6,3 +6,4 @@ sote	refs/data/sote.txt.gz	https://koodistopalvelu.kanta.fi/codeserver/pages/dow
 municipality_history	refs/data/municipality_history.tsv	https://data.stat.fi/api/classifications/v2	e4819d5f4ddaef07f54922be8e73d6d0cc9dc9b7279694e7c378887a8a139412	2026-11-03	2026-12-17			
 org_codes	engine/data/org_codes.tsv.gz	kanta.refs.orgs from sote@437425a63ac2 municipality_history@e4819d5f4dda	80e1dce42d08c53f6ba6b9f9c01d62e292d337d5813aed729a2756f7efb617f5	2026-12-16	2026-12-17			
 unit_mapping	engine/data/unit_mapping.txt	internal	e2090db37cb0a1369f92b166d51f05c3a0ae6c46004b6a809a62c9ed60018b83		2026-12-17			
+posneg	engine/data/pos_text_mapping.tsv	internal	1c2b5301cc014d4833dbc7ed6aee74cc23b64eb5a8bf91a94ec838f0f86f108f	2026-12-24				

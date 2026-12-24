@@ -1,1444 +1,433 @@
-harmonization_omop::OMOP_ID	MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	DESC	COUNT	Npeople	NOTES
-*	NEGAT	0	1	*	3030865	274725	NA
-*	negat	0	1	*	2747151	211812	NA
-*	neg	0	1	*	1061878	133479	NA
-*	Negat	0	1	*	1018605	201377	NA
-*	NEG	0	1	*	1001607	183959	NA
-*	Negat.	0	1	*	631454	132152	NA
-*	Neg	0	1	*	360621	84534	NA
-*	A RhD pos	NA	1	*	175294	66826	NA
-*	O RhD pos	NA	1	*	128834	48582	NA
-*	Posit.	1	1	*	116973	54800	NA
-*	-(neg)	0	1	*	111447	34708	NA
-*	NEGAT.	0	1	*	111316	9572	NA
-*	Negatiivinen	0	1	*	105338	43060	NA
-*	POSIT	1	1	*	95279	62051	NA
-*	Posit	1	1	*	75301	59260	NA
-*	posit	1	1	*	74456	39869	NA
-3045414	+	1	1	Leukocytes [Presence] in Urine	72069	42968	NA
-*	B RhD pos	NA	1	*	68623	26283	NA
-*	negat.	0	1	*	58261	32683	NA
-*	POS	1	1	*	54066	33679	NA
-3003344	+	1	1	Hemoglobin [Presence] in Urine	53828	27886	NA
-3045414	+++	1	1	Leukocytes [Presence] in Urine	40894	22201	NA
-3037185	+	1	1	Protein [Presence] in Urine	39268	23626	NA
-3045414	++	1	1	Leukocytes [Presence] in Urine	38906	24829	NA
-*	SEULPOS	1	1	*	37073	14689	NA
-*	negative	0	1	*	35320	2833	NA
-*	Tutkimuksen tulos: NEGAT	0	1	*	34609	8577	NA
-3042812	+	1	1	Nitrite [Presence] in Urine	32878	17821	NA
-*	AB RhD pos	NA	1	*	32747	12552	NA
-*	seulneg	0	1	*	31350	9849	NA
-3045424	1+	1	1	Erythrocytes [Presence] in Urine	30617	18866	NA
-*	A RhD neg	NA	1	*	30594	9731	NA
-3045424	+	1	1	Erythrocytes [Presence] in Urine	29960	18778	NA
-3045414	3+	1	1	Leukocytes [Presence] in Urine	28346	15164	NA
-*	NEGATIVE	0	1	*	27083	2624	NA
-*	NEG NNNNN	0	1	*	26718	11402	NA
-*	negatiivinen	0	1	*	25400	18542	NA
-3020650	+++	1	1	Glucose [Presence] in Urine	24995	11678	NA
-3025987	+	1	1	Albumin [Presence] in Urine	24806	14568	NA
-*	pos	1	1	*	24650	12264	NA
-*	POSIT*	1	1	*	23860	17256	NA
-3003344	++	1	1	Hemoglobin [Presence] in Urine	23496	14736	NA
-3045414	1+	1	1	Leukocytes [Presence] in Urine	23369	16337	NA
-3028893	+	1	1	Ketones [Presence] in Urine	22894	18129	NA
-*	O RhD neg	NA	1	*	22572	7416	NA
-3045414	2+	1	1	Leukocytes [Presence] in Urine	20944	14100	NA
-*	Pos	1	1	*	20201	11292	NA
-3045424	3+	1	1	Erythrocytes [Presence] in Urine	17232	11054	NA
-3003344	+++	1	1	Hemoglobin [Presence] in Urine	16754	10977	NA
-3003344	+*	1	1	Hemoglobin [Presence] in Urine	16607	6866	NA
-3020650	3+	1	1	Glucose [Presence] in Urine	16346	7688	NA
-3011397	+*	1	1	Hemoglobin [Presence] in Urine by Test strip	15898	6842	NA
-*	Positiivinen	1	1	*	15590	14007	NA
-3045424	2+	1	1	Erythrocytes [Presence] in Urine	15225	10810	NA
-*	Tutkimuksen tulos: NEG	0	1	*	14129	4773	NA
-3025987	++	1	1	Albumin [Presence] in Urine	14091	7768	NA
-3045424	++	1	1	Erythrocytes [Presence] in Urine	13532	9314	NA
-3037185	++	1	1	Protein [Presence] in Urine	13379	8878	NA
-3045424	+++	1	1	Erythrocytes [Presence] in Urine	13105	8526	NA
-*	+(pos)	1	1	*	12939	6348	NA
-3025987	1+	1	1	Albumin [Presence] in Urine	12657	8276	NA
-3037185	1+	1	1	Protein [Presence] in Urine	12319	7529	NA
-3020650	+	1	1	Glucose [Presence] in Urine	12205	7446	NA
-3045414	+*	1	1	Leukocytes [Presence] in Urine	11981	6426	NA
-*	B RhD neg	NA	1	*	11924	3803	NA
-*	2 vrk neg.	0	1	*	11747	4888	NA
-*	Tutkimuksen tulos: Negat.	0	1	*	10469	3097	NA
-*	Tutkimuksen tulos: negat	0	1	*	10234	4087	NA
-3020650	++	1	1	Glucose [Presence] in Urine	9862	6365	NA
-*	A Rh POS	NA	1	*	9300	8010	NA
-*	Resultat: NEGAT	0	1	*	9058	687	NA
-*	A Rh(D)pos	NA	1	*	8321	5287	NA
-3045414	++*	1	1	Leukocytes [Presence] in Urine	8062	4373	NA
-3045414	+++*	1	1	Leukocytes [Presence] in Urine	7967	3784	NA
-*	Tutkimuksen tulos: Negatiivinen	0	1	*	7469	3328	NA
-*	Negative	0	1	*	7293	1143	NA
-*	Tutkimuksen tulos: neg	0	1	*	7185	1578	NA
-*	POSIT.	1	1	*	6928	1866	NA
-3025987	2+	1	1	Albumin [Presence] in Urine	6890	4289	NA
-*	O Rh POS	NA	1	*	6826	5759	NA
-*	O Rh(D)pos	NA	1	*	6689	4103	NA
-*	neg.	0	1	*	6664	1966	NA
-3021601	+*	1	1	Nitrite [Presence] in Urine by Test strip	6589	3012	NA
-3042812	+*	1	1	Nitrite [Presence] in Urine	6589	3012	NA
-3037185	2+	1	1	Protein [Presence] in Urine	6530	4036	NA
-*	NEGAT pmy/ml	0	1	*	6433	4071	NA
-3025987	+*	1	1	Albumin [Presence] in Urine	6340	4083	NA
-3029937	+*	1	1	Albumin [Presence] in Urine by Test strip	6340	4083	NA
-*	Seul negat	0	1	*	6312	2825	NA
-3028893	1+	1	1	Ketones [Presence] in Urine	6243	5556	NA
-*	NEGATIIVINEN	0	1	*	6216	2940	NA
-*	AB RhD neg	NA	1	*	6025	1926	NA
-3045424	1+ NNNNN	1	1	Erythrocytes [Presence] in Urine	5969	4292	NA
-3003344	++*	1	1	Hemoglobin [Presence] in Urine	5940	3481	NA
-*	Tehty NEGAT	0	1	*	5801	5085	NA
-*	NEGAT Vastaus perustuu bakteeri- ja leukosyyttilaskentaan.	0	1	*	5779	5020	NA
-*	Neg.	0	1	*	5722	722	NA
-3011397	++*	1	1	Hemoglobin [Presence] in Urine by Test strip	5718	3408	NA
-*	Provresultat: Negat	0	1	*	5713	736	NA
-*	Tutkimuksen tulos: Neg	0	1	*	5459	3145	NA
-3021601	1+	1	1	Nitrite [Presence] in Urine by Test strip	5446	2970	NA
-3042812	1+	1	1	Nitrite [Presence] in Urine	5443	2967	NA
-3020650	1+	1	1	Glucose [Presence] in Urine	5371	3599	NA
-3025987	+++	1	1	Albumin [Presence] in Urine	5345	2668	NA
-*	posit*	1	1	*	5137	2396	NA
-*	positiivinen	1	1	*	5015	4828	NA
-3025987	1+ NNNNN	1	1	Albumin [Presence] in Urine	4896	3502	NA
-3029937	1+ NNNNN	1	1	Albumin [Presence] in Urine by Test strip	4896	3502	NA
-3045414	3+ NNNNN	1	1	Leukocytes [Presence] in Urine	4829	3116	NA
-*	Negatiiv	0	1	*	4705	1757	NA
-*	Negat. Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	NA	1	*	4593	4047	NA
-3028893	++	1	1	Ketones [Presence] in Urine	4578	4181	NA
-3037185	+++	1	1	Protein [Presence] in Urine	4549	2933	NA
-3003344	+++*	1	1	Hemoglobin [Presence] in Urine	4367	2755	NA
-3045414	1+ NNNNN	1	1	Leukocytes [Presence] in Urine	4282	3402	NA
-3011397	+++*	1	1	Hemoglobin [Presence] in Urine by Test strip	4249	2741	NA
-3045424	3+ NNNNN	1	1	Erythrocytes [Presence] in Urine	4066	2916	NA
-3009261	+++*	1	1	Glucose [Presence] in Urine by Test strip	4016	1822	NA
-3020650	+++*	1	1	Glucose [Presence] in Urine	4016	1822	NA
-3025987	++*	1	1	Albumin [Presence] in Urine	3995	2470	NA
-3029937	++*	1	1	Albumin [Presence] in Urine by Test strip	3995	2470	NA
-*	Posit.*	1	1	*	3970	2970	NA
-3020650	2+	1	1	Glucose [Presence] in Urine	3842	2712	NA
-3021601	+ NNNNN	1	1	Nitrite [Presence] in Urine by Test strip	3782	2555	NA
-3042812	+ NNNNN	1	1	Nitrite [Presence] in Urine	3782	2555	NA
-3016251	+(pos)	1	1	Hemoglobin.gastrointestinal [Presence] in Stool	3729	1804	NA
-3045414	2+ NNNNN	1	1	Leukocytes [Presence] in Urine	3674	2878	NA
-*	Resultat: neg	0	1	*	3672	1032	NA
-3028893	+*	1	1	Ketones [Presence] in Urine	3669	2864	NA
-3035350	+*	1	1	Ketones [Presence] in Urine by Test strip	3669	2864	NA
-*	B Rh POS	NA	1	*	3567	3043	NA
-*	<0.35 Negatiivinen. Herkistyminen onepätodennäköinen, NNNNN ei poissuljettu.	0	1	*	3315	625	NA
-*	B Rh(D)pos	NA	1	*	3187	2107	NA
-*	Seul posit	1	1	*	3144	2163	NA
-3009261	3+ NNNNN	1	1	Glucose [Presence] in Urine by Test strip	3126	1834	NA
-3020650	3+ NNNNN	1	1	Glucose [Presence] in Urine	3126	1834	NA
-*	Tutkimuksen tulos: Negat	0	1	*	2942	1389	NA
-*	Tehty 1. LÖYDÖS: Negatiivinen	0	1	*	2762	2535	NA
-3025987	2+ NNNNN	1	1	Albumin [Presence] in Urine	2703	1802	NA
-3029937	2+ NNNNN	1	1	Albumin [Presence] in Urine by Test strip	2703	1802	NA
-*	Posit*	1	1	*	2686	1705	NA
-*	POSITIVE	1	1	*	2681	1594	NA
-3045424	4+	1	1	Erythrocytes [Presence] in Urine	2537	2244	NA
-3045424	2+ NNNNN	1	1	Erythrocytes [Presence] in Urine	2502	2027	NA
-*	Tehty; NEGATIIVINEN	0	1	*	2483	1740	NA
-*	Provresultat: neg	0	1	*	2471	527	NA
-3020650	4+	1	1	Glucose [Presence] in Urine	2411	1610	NA
-*	Viljely Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	NA	1	*	2223	1854	NA
-3045424	+/-	NA	1	Erythrocytes [Presence] in Urine	2218	1808	NA
-3037185	3+	1	1	Protein [Presence] in Urine	2112	1434	NA
-3028893	+++	1	1	Ketones [Presence] in Urine	2085	1895	NA
-3028893	2+	1	1	Ketones [Presence] in Urine	1999	1887	NA
-3045414	3+*	1	1	Leukocytes [Presence] in Urine	1993	931	NA
-*	-(negat)	0	1	*	1953	1886	NA
-3045414	++++	1	1	Leukocytes [Presence] in Urine	1952	1588	NA
-*	POSITIVE*	1	1	*	1906	799	NA
-3003344	1+	1	1	Hemoglobin [Presence] in Urine	1837	1431	NA
-3033319	+(pos)	1	1	Streptococcus pyogenes Ag [Presence] in Throat	1828	1635	NA
-*	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinen	0	1	*	1764	1227	NA
-3025987	3+	1	1	Albumin [Presence] in Urine	1754	1124	NA
-3045424	1+*	1	1	Erythrocytes [Presence] in Urine	1748	1036	NA
-*	POSIT.*	1	1	*	1732	377	NA
-3045414	2+*	1	1	Leukocytes [Presence] in Urine	1725	1024	NA
-1001926	+(pos)	1	1	Buprenorphine [Presence] in Urine by Screen method	1719	109	NA
-*	AB Rh POS	NA	1	*	1714	1476	NA
-*	Resultat: Neg.	0	1	*	1675	324	NA
-*	GRAM-VÄRJ:: ; AER.VILJ:: NEGATIIVINEN; ANAER.VI:: NEGATIIVINEN; SIENI-VI:: ; HERKKYYS:: ; NhO::	NA	1	*	1662	813	Package, so information needs to be unpacked
-3045414	1+*	1	1	Leukocytes [Presence] in Urine	1651	1059	NA
-*	ABRh(D)pos	NA	1	*	1613	958	NA
-*	pos*	1	1	*	1590	674	NA
-3009261	+*	1	1	Glucose [Presence] in Urine by Test strip	1582	1053	NA
-3020650	+*	1	1	Glucose [Presence] in Urine	1582	1053	NA
-*	negat U/ml	0	1	*	1551	1400	NA
-3021601	+	1	1	Nitrite [Presence] in Urine by Test strip	1510	800	NA
-3037185	1+*	1	1	Protein [Presence] in Urine	1497	925	NA
-3014051	1+*	1	1	Protein [Presence] in Urine by Test strip	1465	898	NA
-3000764	+(pos)	1	1	Benzodiazepines [Presence] in Urine	1425	427	NA
-3009261	++*	1	1	Glucose [Presence] in Urine by Test strip	1357	911	NA
-3020650	++*	1	1	Glucose [Presence] in Urine	1357	911	NA
-*	A Rh NEG	NA	1	*	1354	1128	NA
-3009261	1+ NNNNN	1	1	Glucose [Presence] in Urine by Test strip	1347	960	NA
-3020650	1+ NNNNN	1	1	Glucose [Presence] in Urine	1347	960	NA
-*	Negatiivinen tulos ei poissulje primaarivaiheen syfilistä	0	1	*	1295	1022	NA
-*	posit.	1	1	*	1282	924	NA
-36304419	+++	1	1	Bacteria [Presence] in Urine	1251	492	NA
-*	Resultat: pos	1	1	*	1247	557	NA
-*	1. LÖYDÖS: Negatiivinen	0	1	*	1241	910	NA
-*	Nukleiinihaponosoitukset negatiiviset.	0	1	*	1228	782	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	1	*	1218	940	NA
-*	A Rh(D)neg	NA	1	*	1152	704	NA
-*	Tutkimuksen tulos: NEGATNäytelaatu:Nenänieluerite	0	1	*	1149	1004	NA
-3018095	+++	1	1	Leukocytes [#/volume] in Urine	1125	804	NA
-*	NEGATNäytteen laatu:nenänielu	0	1	*	1093	767	NA
-*	positive	1	1	*	1089	568	NA
-*	1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	*	1086	782	NA
-*	Tutkimuksen tulos: negatiivinen	0	1	*	1074	816	NA
-3020650	++++	1	1	Glucose [Presence] in Urine	1073	886	NA
-36304419	+	1	1	Bacteria [Presence] in Urine	1073	607	NA
-*	Negat. Serokonversio HCV-infektiossa tapahtuu useimmiten vasta 3 - 4 kuukautta tartunnasta. Vasta-aineiden tutkiminen on näin ollen akuutin C-hepatiitin diagnostiikassa vain rajallisesti sovelias.	NA	1	*	1065	816	NA
-*	Vastaus: neg	0	1	*	1061	280	NA
-3025987	+++*	1	1	Albumin [Presence] in Urine	1059	737	NA
-3029937	+++*	1	1	Albumin [Presence] in Urine by Test strip	1059	737	NA
-*	Tehty Negatiivinen	0	1	*	1041	941	NA
-*	NEGAT U/ml	0	1	*	1039	948	NA
-*	posit pmy/ml	1	1	*	1020	626	NA
-*	O Rh NEG	NA	1	*	1019	870	NA
-*	NEGAT HPV 16 - NegatiivinenHPV 18 - NegatiivinenMuut korkean riskin HPV-tyypit(31,33,35,39,45,51,52,56,58,59,66,68) -Negatiivinen	NA	1	*	1008	1004	Package, so information needs to be unpacked
-3014051	1+	1	1	Protein [Presence] in Urine by Test strip	995	711	NA
-3009261	3+*	1	1	Glucose [Presence] in Urine by Test strip	985	537	NA
-3020650	3+*	1	1	Glucose [Presence] in Urine	985	537	NA
-*	NEG E6/L	0	1	*	984	807	NA
-*	Provresultat: NEG	0	1	*	983	473	NA
-*	Resultat: NEGAT Lomake	0	1	*	957	479	NA
-*	SARS-CoV-2-nukleiinihappo-osoitus negatiivinen.	0	1	*	941	695	NA
-*	NEG IU/ml	0	1	*	932	520	NA
-*	NEGAT Titteri	0	1	*	917	650	NA
-*	Provresultat: NEGAT	0	1	*	917	405	NA
-*	Neg E6/L	0	1	*	913	752	NA
-*	Tutkimuksen tulos: negatNäytelaatu:Nenänieluerite	0	1	*	906	809	NA
-3045424	2+*	NA	0	Erythrocytes [Presence] in Urine	888	616	NA
-*	seulpos	1	1	*	884	310	NA
-3045414	Resultat: 2+	1	1	Leukocytes [Presence] in Urine	879	474	NA
-3003344	2+	1	1	Hemoglobin [Presence] in Urine	870	751	NA
-3028893	1+ NNNNN	1	1	Ketones [Presence] in Urine	862	790	NA
-3035350	1+ NNNNN	1	1	Ketones [Presence] in Urine by Test strip	862	790	NA
-*	O Rh(D)neg	NA	1	*	846	562	NA
-3045424	3+*	NA	0	Erythrocytes [Presence] in Urine	843	582	NA
-3037121	+	1	1	Protein [Mass/volume] in Urine	833	725	NA
-3045424	++++	1	1	Erythrocytes [Presence] in Urine	822	699	NA
-3045414	4+	NA	0	Leukocytes [Presence] in Urine	799	692	NA
-3037121	+/-	NA	1	Protein [Mass/volume] in Urine	788	682	NA
-3045414	Provresultat: 3+	1	1	Leukocytes [Presence] in Urine	779	399	NA
-3045414	Resultat: 1+	1	1	Leukocytes [Presence] in Urine	771	481	NA
-*	Resultat: NEG Lomake	0	1	*	767	564	NA
-*	<20 Menetelmä ja viitearvot ovat  muuttuneet 10.3.2025.Reumafaktorin ollessa 30-50 IU/ml katsotaan tuloksen olevan heikosti positiivinen.	NA	1	*	766	757	NA
-*	POS NNNNN	1	1	*	755	507	NA
-3018095	+	1	1	Leukocytes [#/volume] in Urine	753	660	NA
-3045414	Resultat: 3+	1	1	Leukocytes [Presence] in Urine	746	394	NA
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Negatiivinen	0	1	*	738	719	NA
-*	Negat HPV 16 - NegatHPV 18/45 - NegatMuut korkean riskin HPV-tyypit (31,33,35,39,45,51,52,56,58,59,66,68) - Negat	0	1	*	733	729	NA
-3014051	2+	1	1	Protein [Presence] in Urine by Test strip	726	468	NA
-*	Näytteenottotapa: KeskisuihkuRakkoaika: Alle 4hBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	722	572	NA
-*	Resultat: neg Lomake	0	1	*	721	403	NA
-3036180	+(pos)	1	1	Methadone [Presence] in Urine	715	74	NA
-3028707	+(pos)	1	1	Methadone [Presence] in Urine by Screen method	714	73	NA
-*	POS/NEG	NA	1	*	708	592	WTF
-3025987	3+ NNNNN	1	1	Albumin [Presence] in Urine	707	479	NA
-3029937	3+ NNNNN	1	1	Albumin [Presence] in Urine by Test strip	707	479	NA
-3028893	3+	1	1	Ketones [Presence] in Urine	706	670	NA
-*	tehty; NEGATIIVINEN	0	1	*	704	574	NA
-3011397	1+	1	1	Hemoglobin [Presence] in Urine by Test strip	697	433	NA
-*	POSIT U/ml	1	1	*	687	483	NA
-*	Negat. U/l	0	1	*	673	604	NA
-3014051	+	1	1	Protein [Presence] in Urine by Test strip	663	557	NA
-*	Resultat: Neg	0	1	*	661	174	NA
-3003344	3+	1	1	Hemoglobin [Presence] in Urine	654	563	NA
-3018095	++	1	1	Leukocytes [#/volume] in Urine	654	547	NA
-*	Tutkimuksen tulos: NEGATNäytelaatu:NENÄNIELUERITE	0	1	*	647	597	NA
-3037185	Resultat: 1+	1	1	Protein [Presence] in Urine	645	390	NA
-3014051	Resultat: 1+	1	1	Protein [Presence] in Urine by Test strip	642	388	NA
-*	Tutkimuksen tulos: POSIT	1	1	*	637	551	NA
-*	Tutkimuksen tulos: negat.	0	1	*	632	491	NA
-3037185	2+*	1	1	Protein [Presence] in Urine	632	419	NA
-*	POSITIIVINEN	1	1	*	630	608	NA
-*	? RhD pos	NA	1	*	622	118	NA
-*	Ei tehty, koska seulonta negatiivinen	NA	1	*	622	261	NA
-*	Provresultat: neg Lomake	0	1	*	621	177	NA
-3014051	2+*	1	1	Protein [Presence] in Urine by Test strip	621	408	NA
-3008230	+/-	NA	1	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	611	483	NA
-*	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Negatiivinen	0	1	*	607	575	NA
-*	neg NNNNN	0	1	*	590	334	NA
-*	Tutkimuksen tulos: Negatiivinen streptokokkiviljely.	0	1	*	588	500	NA
-*	Tutkimuksen tulos: Lausunto1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	*	582	174	NA
-*	Vastaus: NEGAT	0	1	*	581	88	NA
-3014051	Provresultat: 1+	1	1	Protein [Presence] in Urine by Test strip	581	379	NA
-3037185	Provresultat: 1+	1	1	Protein [Presence] in Urine	581	379	NA
-*	+(pos eiA)	1	1	*	576	476	NA
-3024135	+(pos eiA)	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	576	476	NA
-3053028	+(pos eiA)	1	1	Streptococcus sp identified in Specimen by Organism specific culture	576	476	NA
-*	<0.10 Negatiivinen. Herkistyminen onepätodennäköinen, NNNNN ei poissuljettu.	0	1	*	569	292	NA
-*	Tutkimuksen tulos: Pos	1	1	*	563	445	NA
-3016888	++	1	1	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	562	415	NA
-3011397	h+	NA	0	Hemoglobin [Presence] in Urine by Test strip	560	328	NA
-3045414	Provresultat: 2+	1	1	Leukocytes [Presence] in Urine	560	370	NA
-3014051	+/-	NA	1	Protein [Presence] in Urine by Test strip	559	481	NA
-3011397	3+	1	1	Hemoglobin [Presence] in Urine by Test strip	558	325	NA
-3011397	2+	1	1	Hemoglobin [Presence] in Urine by Test strip	557	364	NA
-3037185	+/-	NA	1	Protein [Presence] in Urine	556	497	NA
-3002523	+(pos)	1	1	Influenza virus A Ag [Presence] in Specimen	554	552	NA
-3009261	2+ NNNNN	1	1	Glucose [Presence] in Urine by Test strip	550	447	NA
-3020650	2+ NNNNN	1	1	Glucose [Presence] in Urine	550	447	NA
-3016888	+/-	NA	1	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	548	439	NA
-*	Tutkimuksen tulos: NEG NNNNN	0	1	*	535	432	NA
-*	Tutkimuksen tulos: NEGAT Titteri	0	1	*	535	503	NA
-*	B Rh(D)neg	NA	1	*	518	308	NA
-*	Tulos negatiivinen. Ei aktiiviin tai latenttiin tuberkuloosiin viittaavaa.	0	1	*	518	249	NA
-*	Provresultat: Negat l	0	1	*	511	283	NA
-*	Resultat: NEG	0	1	*	498	424	NA
-*	Näytteenottotapa: KeskisuihkuBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	491	427	NA
-*	B Rh NEG	0	1	*	486	434	NA
-3028300	+(pos)	1	1	Cannabinoids [Presence] in Urine	482	165	NA
-3045414	Provresultat: 1+	1	1	Leukocytes [Presence] in Urine	481	361	NA
-3021601	1+ NNNNN	1	1	Nitrite [Presence] in Urine by Test strip	480	407	NA
-3042812	1+ NNNNN	1	1	Nitrite [Presence] in Urine	480	407	NA
-*	Näytteenottotapa: KeskisuihkuRakkoaika: Yli 4hBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	477	411	NA
-*	Tutkimuksen tulos: Negat. Serokonversio HCV-infektiossa tapahtuu useimmiten vasta 3 - 4 kuukautta sairastumisesta. Vasta-aineiden tutkiminen on näin ollen akuutin C-hepatiitin diagnostiikassa vain rajallisesti sovelias.	0	1	*	477	221	NA
-*	<0.1 Erittelytutkimuksia (NNNNN (g6), hevonen (e3), NNNNN (t3), pujo (w6), kotipölypunkki D.pteronyssinus (d1), kissa (e1), koira (e5), NNNNN Cladosporium herbarum (m2)) ei ole tehty, koska seulonta on negatiivinen.	0	1	*	475	473	NA
-3018095	2+	1	1	Leukocytes [#/volume] in Urine	474	382	NA
-3003344	+/-	NA	1	Hemoglobin [Presence] in Urine	464	409	NA
-*	Tehty; 2 VRK:N VILJELY NEGATIIVINEN Mikäli kasvua ilmenee rikastusviljelyssä,  ilmoitamme siitä noin 6 vrk:n kuluessa.	NA	1	*	462	297	Package, so information needs to be unpacked
-*	NNNNN-arvot:Negatiivinen &lt;50Raja-arvoinen 50-120Positiivinen &gt;120	NA	1	*	461	220	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.Virtsanäytetyyppi: PLV (Keskivirtsa)Rakkoaika: Ei tietoa	0	1	*	459	419	NA
-3028893	++*	1	1	Ketones [Presence] in Urine	457	413	NA
-3035350	++*	1	1	Ketones [Presence] in Urine by Test strip	457	413	NA
-40758897	+	1	1	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	451	363	NA
-3044938	+(pos)	1	1	Influenza virus A RNA [Presence] in Specimen by NAA with probe detection	448	438	NA
-3025987	+/-	NA	1	Albumin [Presence] in Urine	446	383	NA
-3045424	Provresultat: 1+	1	1	Erythrocytes [Presence] in Urine	445	302	NA
-*	Tutkimuksen tulos: posit	1	1	*	444	317	NA
-3037121	++	1	1	Protein [Mass/volume] in Urine	438	382	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: kontr.	NA	1	*	437	137	Package, so information needs to be unpacked
-3002582	+/-	NA	1	Erythrocytes [#/volume] in Urine	436	308	NA
-3028893	2+ NNNNN	1	1	Ketones [Presence] in Urine	436	405	NA
-3035350	2+ NNNNN	1	1	Ketones [Presence] in Urine by Test strip	436	405	NA
-3035350	+	1	1	Ketones [Presence] in Urine by Test strip	428	358	NA
-3008230	+	1	1	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	426	331	NA
-3037185	Resultat: 2+	1	1	Protein [Presence] in Urine	426	233	NA
-3016888	+++	1	1	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	423	322	NA
-*	NEGAT Lopullinen vastaus	0	1	*	422	290	NA
-3014051	Resultat: 2+	1	1	Protein [Presence] in Urine by Test strip	422	230	NA
-*	Tutkimuksen tulos: -(neg)	0	1	*	420	202	NA
-*	Tutkimuksen tulos: F -SalmVi Negatiivinen	0	1	*	420	209	NA
-3016251	+*	1	1	Hemoglobin.gastrointestinal [Presence] in Stool	419	277	NA
-3016888	+	1	1	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	417	344	NA
-*	pos.	1	1	*	416	361	NA
-3009261	3+	1	1	Glucose [Presence] in Urine by Test strip	414	206	NA
-3045414	++++*	1	1	Leukocytes [Presence] in Urine	408	260	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.Virtsanäytetyyppi: PLV (Keskivirtsa)Rakkoaika: Yli 4 tuntia	0	1	*	405	375	NA
-*	NEGATNäytteen laatu:Nenänielu	0	1	*	400	340	NA
-*	Negat. Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:Kliiniset tiedot: Oireet:Kliiniset tiedot: Muuta huomioitavaa:Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	0	1	*	399	389	NA
-*	Provresultat: NEG Lomake	0	1	*	399	211	NA
-*	<0.10 Negatiivinen. Herkistyminen on epätodennäköinen, NNNNN ei poissuljettu.	0	1	*	394	102	NA
-*	Provresultat: pos	1	1	*	392	234	NA
-3018095	1+	1	1	Leukocytes [#/volume] in Urine	392	339	NA
-*	Tutkimuksen tulos: Neg.	0	1	*	390	102	NA
-3009261	2+*	1	1	Glucose [Presence] in Urine by Test strip	389	265	NA
-3020650	2+*	1	1	Glucose [Presence] in Urine	389	265	NA
-*	EI TEHTYS-HCVAb-O negatiivinen.P-HCVNhJt-tutkimusta ei tehdä.	NA	1	*	385	311	NA
-*	Negat. Ei vasta-aineita. Ei viitettä H. pylori-infektiosta.	0	1	*	382	382	NA
-*	Neisseria gonorrhoeae negatiivinen	0	1	*	382	243	NA
-*	Tehty NEGATAkkreditoitu tutkimus.	0	1	*	379	372	NA
-3045424	+*	NA	0	Erythrocytes [Presence] in Urine	379	312	NA
-*	negat Titteri	0	1	*	376	226	NA
-*	Chlamydia trachomatis negatiivinen	0	1	*	374	243	NA
-3018095	3+	1	1	Leukocytes [#/volume] in Urine	373	318	NA
-*	Tehty NegatiivinenTutkimus sisältää osatutkimukset F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.Analysen innehåller delanalyserna F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.	0	1	*	365	358	NA
-*	Tutkimuksen tulos: POS	1	1	*	365	316	NA
-*	Tehty 1. LÖYDÖS: (Viljely) Negatiivinen	0	1	*	362	354	NA
-*	Näytteenottotapa: KeskisuihkuRakkoaika: 4hBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	361	328	NA
-*	Tutkimuksen tulos: NEGATNäytelaatu:ERITE, NENÄNIELU-	0	1	*	358	336	NA
-*	Tehty Näytteen laatu:VirtsaNEGAT	0	1	*	353	337	NA
-*	Tutkimuksen tulos: neg NNNNN	0	1	*	353	201	NA
-3018095	++++	1	1	Leukocytes [#/volume] in Urine	346	283	NA
-3009261	1+*	1	1	Glucose [Presence] in Urine by Test strip	343	239	NA
-3020650	1+*	1	1	Glucose [Presence] in Urine	343	239	NA
-*	Provresultat: Neg.	0	1	*	342	74	NA
-3045424	Provresultat: 3+	1	1	Erythrocytes [Presence] in Urine	340	200	NA
-*	<0.1 Erittelytutkimuksia (munanvalkuainen (f1), maito (f2), turska (f3), vehnä (f4), maapähkinä (f13), soijapapu (f14)) ei ole tehty, koska seulonta on negatiivinen.	NA	1	*	339	337	NA
-*	<3 Viitearvot S -hCG: Fertiili-ikäiset                 alle  5 IU/l Postmenopaussi                   alle 14 IU/l Raskaus tai raskauden jälkitila  yli  24 IU/l Referensvärdena S -hCG: Fertil ålder mindre än 5 IU/l Postmenopaus mindre än 14 IU/l Under graviditeten mer än 24 IU/l	NA	1	*	334	216	False "positive" (pun intended) from Post string
-40758897	(+)	1	1	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	333	297	NA
-*	Provresultat: Posit	1	1	*	329	212	NA
-*	Tehty; NEGATIIVINEN; NEGATIIVINEN	0	1	*	328	167	NA
-*	NEGAT Vastaus perustuu bakteeri- ja leukosyyttilaskentaan.Akkreditoitu tutkimus.	0	1	*	325	312	NA
-*	Resultat: POSITIVE	1	1	*	323	123	NA
-3011397	Resultat: 3+	1	1	Hemoglobin [Presence] in Urine by Test strip	323	171	NA
-*	Tehty F -BaktVi1 NEGATTutkimus sisältääosatutkimuksetF -CampVi, F -SalmVi,F -ShigVi ja F -YersViF-BaktVi1 innehåller följandedelundersökningar:F-CampVi, F-SalmVi, F-Shig-Vi, F-YersVi	0	1	*	322	318	NA
-3037121	1+	1	1	Protein [Mass/volume] in Urine	318	271	NA
-*	Negat Akkreditoitu tutkimus.	0	1	*	316	148	NA
-*	Negat. NNNNN	0	1	*	314	36	NA
-*	Negat. < 10 µg/g; Negatiivinen eli normaalitulos. Ulosteessa ei NNNNN.10 - 25 µg/g; NNNNN-arvoinen tulos; oireisella potilaalla suoliston verenvuoto on mahdollinen.> 25 µg/g; Positiivinen. Ulosteessa NNNNN.	0	1	*	313	245	NA
-*	Resultat: neg.	0	1	*	310	236	NA
-3045414	Resultat: 4+	1	1	Leukocytes [Presence] in Urine	309	192	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: kontrolli	0	1	*	307	152	NA
-*	Ottotapa: KeskisuihkuRakkoaika: 4Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	306	276	NA
-*	Tutkimuksen tulos: Negat. titteri	0	1	*	304	299	NA
-3035350	1+	1	1	Ketones [Presence] in Urine by Test strip	301	269	NA
-*	Näytteestä ei ole osoitettavissa Cl. difficile -bakteerin B-toksiinigeeniä.Nukleiinihaponosoitukset negatiiviset.	0	1	*	299	239	NA
-*	-(Neg)	0	1	*	295	274	NA
-*	-neg	0	1	*	292	114	NA
-3011397	Resultat: 1+	1	1	Hemoglobin [Presence] in Urine by Test strip	292	158	NA
-*	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinennäytteenlaatu Limakalvoanatomia Nieluottotapa Pumpulitikku	0	1	*	289	192	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV	NA	1	*	288	271	NA
-*	POSIT EIU	1	1	*	287	272	NA
-*	Tehty.NEGAT	0	1	*	286	157	NA
-*	Tehty1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	*	286	144	NA
-*	negat g/l	0	1	*	286	278	NA
-3016251	+	1	1	Hemoglobin.gastrointestinal [Presence] in Stool	286	190	NA
-3008230	+++	1	1	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	285	221	NA
-*	Provresultat: NEGAT Lomake	0	1	*	284	146	NA
-*	Tutkimuksen tulos: Positiivinen	1	1	*	281	260	NA
-*	Ottotapa: KS^KeskisuihkuRakkoaika: 4Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	278	253	NA
-*	POS*	1	1	*	276	219	NA
-*	SEULONTA:: ; VÄRJÄYS:: ; NHO:: ; AER.PULLO:: NEGATIIVINEN; ANAER.PULLO:: NEGATIIVINEN	NA	1	*	276	173	package test result
-*	Tehty; SIENINATIIVI NEGATIIVINEN; EI SIENIKASVUA	0	1	*	276	246	NA
-*	AB Rh NEG	NA	1	*	273	222	NA
-3003344	Tutkimuksen tulos: +	1	1	Hemoglobin [Presence] in Urine	273	212	NA
-3009261	Provresultat: 3+	1	1	Glucose [Presence] in Urine by Test strip	273	160	NA
-3020650	Provresultat: 3+	1	1	Glucose [Presence] in Urine	273	160	NA
-3014051	++	1	1	Protein [Presence] in Urine by Test strip	272	230	NA
-3002582	+	1	1	Erythrocytes [#/volume] in Urine	270	237	NA
-3011397	+/-	NA	1	Hemoglobin [Presence] in Urine by Test strip	270	192	NA
-*	Tutkimuksen tulos: Ps-StrVi Negatiivinen	1	1	*	268	250	NA
-40758897	+++	1	1	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	265	100	NA
-*	Tutkimuksen tulos: Ei tehty, koska S -ENA negat. U ml	NA	1	*	264	84	NA
-*	Tutkimuksen tulos: NEGAT AU/ml	0	1	*	261	134	NA
-3042812	Provresultat: +	1	1	Nitrite [Presence] in Urine	261	173	NA
-36304419	++	1	1	Bacteria [Presence] in Urine	261	212	NA
-40758897	++	1	1	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	261	154	NA
-3008230	++	1	1	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	260	211	NA
-*	NEG<25	0	1	*	259	196	NA
-*	Provresultat: Neg	0	1	*	258	140	NA
-*	Resultat: negat Lomake	0	1	*	256	100	NA
-*	1. LÖYDÖS: (Viljely) 2 VRK NEG   Mikäli kasvua ilmenee rikastusviljelyssä,   ilmoitamme siitä noin 6 vrk:n kuluessa.Ottokohta2: veri	NA	1	*	255	180	NA
-*	Vastaus: NEGAT Lomake	0	1	*	255	141	NA
-3045414	Tutkimuksen tulos: +	1	1	Leukocytes [Presence] in Urine	255	223	NA
-3045414	3+ *	1	1	Leukocytes [Presence] in Urine	254	238	NA
-3009261	Resultat: 4+	1	1	Glucose [Presence] in Urine by Test strip	253	144	NA
-3018095	4+	1	1	Leukocytes [#/volume] in Urine	253	181	NA
-3020650	Resultat: 4+	1	1	Glucose [Presence] in Urine	253	144	NA
-*	+(pos A)	1	1	*	249	226	NA
-3024135	+(pos A)	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	249	226	NA
-3050238	+	1	1	Crystals [Presence] in Synovial fluid by Light microscopy	249	216	NA
-3053028	+(pos A)	1	1	Streptococcus sp identified in Specimen by Organism specific culture	249	226	NA
-*	negat kopio/ml	0	1	*	248	61	NA
-*	-/neg	0	1	*	247	148	NA
-*	Tutkimuksen tulos: Posit.	1	1	*	246	213	NA
-3009261	Provresultat: 4+	1	1	Glucose [Presence] in Urine by Test strip	246	149	NA
-3020650	Provresultat: 4+	1	1	Glucose [Presence] in Urine	246	149	NA
-3021601	Provresultat: +	1	1	Nitrite [Presence] in Urine by Test strip	243	156	NA
-*	Vastaus: neg Lomake	0	1	*	242	149	NA
-*	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinenNäytteen laatu:VAGINAN ERITE	0	1	*	241	237	NA
-3009261	+++	1	1	Glucose [Presence] in Urine by Test strip	241	150	NA
-3045414	Tutkimuksen tulos: 3+	NA	0	Leukocytes [Presence] in Urine	241	162	NA
-*	Tehty NEGAT NhO tulosNäytteestä ei ole tehty viljelyä. Tutkimukseen sisältyvät Campylobacter spp,Salmonella spp., Shigella spp., Yersinia enterocolitica ja vain NhO-tutkimuksellatodettavissa olevat ripulia aiheuttavat E.colit (ETEC, EPEC, EIEC, EAEC, EHEC),Vibrio spp., Aeromonas spp., Clostridium difficile toxin B ja hypervirulentti Clostridium difficile.	0	1	*	240	239	NA
-3014051	Provresultat: 2+	1	1	Protein [Presence] in Urine by Test strip	240	146	NA
-3037185	Provresultat: 2+	1	1	Protein [Presence] in Urine	240	146	NA
-*	Tutkimuksen tulos: neg.	0	1	*	239	142	NA
-3002582	3+	1	1	Erythrocytes [#/volume] in Urine	239	171	NA
-3045424	Resultat: 1+	1	1	Erythrocytes [Presence] in Urine	238	159	NA
-*	Pos*	1	1	*	237	161	NA
-*	Tutkimuksen tulos: SEULPOS	1	1	*	235	175	NA
-*	VILJELY: NEGATIIVINEN; HERKKYYS::	0	1	*	234	204	NA
-3011397	+	1	1	Hemoglobin [Presence] in Urine by Test strip	234	170	NA
-3011397	Resultat: 2+	1	1	Hemoglobin [Presence] in Urine by Test strip	231	146	NA
-3045424	Provresultat: 2+	1	1	Erythrocytes [Presence] in Urine	231	165	NA
-*	Resultat: Pos.	1	1	*	227	155	NA
-3037121	2+	1	1	Protein [Mass/volume] in Urine	226	179	NA
-3002582	2+	1	1	Erythrocytes [#/volume] in Urine	225	168	NA
-*	Tutkimuksen tulos: Negat. Viitearvot: Negat.	0	1	*	219	187	NA
-*	Tutkimuksen tulos: pos	1	1	*	219	178	NA
-3002582	+++	1	1	Erythrocytes [#/volume] in Urine	219	179	NA
-3045424	heikko+	1	1	Erythrocytes [Presence] in Urine	217	174	NA
-3037185	4+	1	1	Protein [Presence] in Urine	216	170	NA
-3045424	Resultat: 2+	1	1	Erythrocytes [Presence] in Urine	215	159	NA
-3045424	Resultat: 3+	1	1	Erythrocytes [Presence] in Urine	214	146	NA
-*	Vastaus: pos	1	1	*	212	106	NA
-*	Tutkimuksen tulos: Negat. Ei kasvua	0	1	*	210	188	NA
-*	ABRh(D)neg	NA	1	*	209	142	NA
-*	ChtrNhO:: NEGATIIVINEN; GcNhO:: NEGATIIVINEN; .:	0	1	*	209	148	NA
-3042812	Tutkimuksen tulos: +	1	1	Nitrite [Presence] in Urine	209	153	NA
-3045424	4+ *	1	1	Erythrocytes [Presence] in Urine	209	197	NA
-3003740	+(pos)	1	1	Influenza virus B Ag [Presence] in Specimen	208	207	NA
-*	Positive	1	1	*	205	162	NA
-3014051	3+	1	1	Protein [Presence] in Urine by Test strip	205	152	NA
-3014051	Resultat: +/-	NA	1	Protein [Presence] in Urine by Test strip	203	118	NA
-3037185	Resultat: +/-	NA	1	Protein [Presence] in Urine	203	118	NA
-3002582	++	1	1	Erythrocytes [#/volume] in Urine	202	173	NA
-3011397	++	1	1	Hemoglobin [Presence] in Urine by Test strip	202	138	NA
-*	NEGAT bakt/ml	0	1	*	200	98	NA
-*	Tehty Viljely: NEGAT	0	1	*	199	195	NA
-*	Resultat: negat	0	1	*	197	86	NA
-3021601	Tutkimuksen tulos: +	1	1	Nitrite [Presence] in Urine by Test strip	197	143	NA
-3029937	1+	1	1	Albumin [Presence] in Urine by Test strip	197	155	NA
-3037121	+++	1	1	Protein [Mass/volume] in Urine	197	179	NA
-*	NEGAT AU/ml	0	1	*	196	133	NA
-*	Tutkimuksen tulos: Lausunto1. LÖYDÖS: NEGATIIVINEN	0	1	*	196	64	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.Virtsanäytetyyppi: PLV (Keskivirtsa)Rakkoaika: Alle 4 tuntia	0	1	*	195	186	NA
-*	ChtrNhO:: NEGATIIVINEN; GcNhO:: NEGATIIVINEN	0	1	*	193	150	NA
-*	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri neg ph 5 prot neg nitr neg leuk neg	0	1	*	193	183	NA
-3028893	(+)	1	1	Ketones [Presence] in Urine	193	175	NA
-*	Tehty Negatiivinen.	0	1	*	190	165	NA
-*	negat Indeksi	0	1	*	190	185	NA
-3024135	mahd A+++	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	190	180	NA
-3035350	(+)	1	1	Ketones [Presence] in Urine by Test strip	190	172	NA
-3009261	1+	1	1	Glucose [Presence] in Urine by Test strip	187	139	NA
-3028893	1+*	1	1	Ketones [Presence] in Urine	187	174	NA
-3035350	1+*	1	1	Ketones [Presence] in Urine by Test strip	187	174	NA
-*	Negat. Näytteessä ei todeta M.pneumoniae -bakteerin DNA:ta. Ei viitettä infektiosta.	0	1	*	186	185	NA
-3045424	Tutkimuksen tulos: 1+	NA	0	Erythrocytes [Presence] in Urine	184	152	NA
-*	NhO:: NEGATIIVINEN	0	1	*	183	151	NA
-*	Vasta-aineet natiivia DNA:ta kohtaan negatiiviset.	0	1	*	183	154	NA
-3002582	1+	1	1	Erythrocytes [#/volume] in Urine	183	155	NA
-3011397	Provresultat: 3+	1	1	Hemoglobin [Presence] in Urine by Test strip	182	119	NA
-3037467	1+	1	1	Urinalysis macro (dipstick) panel - Urine	180	130	NA
-3045424	1+ *	1	1	Erythrocytes [Presence] in Urine	180	174	NA
-3045424	+++*	1	1	Erythrocytes [Presence] in Urine	179	141	NA
-*	VILJELY:: NEGATIIVINEN; HERKKYYS::	0	1	*	178	148	NA
-*	nega	0	1	*	178	74	NA
-3002582	++++	1	1	Erythrocytes [#/volume] in Urine	178	127	NA
-3027456	+	1	1	Digoxin [Moles/volume] in Serum or Plasma	178	157	NA
-4097887	+	1	1	Digoxin blood measurement	178	157	NA
-*	Resultat: NEGAT Titteri	0	1	*	177	114	NA
-*	Pos *	1	1	*	176	160	NA
-*	Vastaus: NEG Lomake	0	1	*	175	120	NA
-3045424	Tutkimuksen tulos: +/-	NA	1	Erythrocytes [Presence] in Urine	175	158	NA
-*	Resultat: pos Lomake	1	1	*	174	116	NA
-*	Tehty; NEGATIIVINEN; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	0	1	*	174	127	NA
-*	VÄRJÄYS:: NEGATIIVINEN; VILJELY:: NEGATIIVINEN	0	1	*	173	89	NA
-3033533	+(pos)	1	1	Heterophile Ab [Presence] in Serum	173	166	NA
-3035350	h+	NA	0	Ketones [Presence] in Urine by Test strip	173	140	NA
-*	Tehty NEGAT NhO tulosNäytteestä ei ole tehty viljelyä. Tutkimukseen sisältyvät Campylobacter spp,Salmonella spp., Shigella spp., Yersinia enterocolitica, EHEC, Aeromonas spp.,Vibrio spp., Clostridium difficile toxin B, hypervirulentti Clostridium difficile ja vain NhO-tutkimuksella todettavissa olevat ripulia aiheuttavat E.colit (ETEC, EPEC, EIEC, EAEC).Provet är inte odlat. I analysen ingår Campylobacter spp,Salmonella spp, Shigella spp, Yersinia entercolitica, EHEC, Aeromonas spp,Vibrio spp, Clostridium difficile toxin B, hypervirulenta Clostridium difficileoch endast med NhO-tekniken fastställbara E.NNNNN NNNNN orsakar diarre (ETEC, EPEC, EIEC, EAEC).	0	1	*	172	172	NA
-*	negativ	0	1	*	169	134	NA
-3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	169	160	NA
-3028893	3+ NNNNN	1	1	Ketones [Presence] in Urine	169	148	NA
-3035350	3+ NNNNN	1	1	Ketones [Presence] in Urine by Test strip	169	148	NA
-3045424	3+ *	1	1	Erythrocytes [Presence] in Urine	168	159	NA
-3050238	uraat+	1	1	Crystals [Presence] in Synovial fluid by Light microscopy	167	141	NA
-3042812	Resultat: +	1	1	Nitrite [Presence] in Urine	166	120	NA
-*	Resultat: Negat	0	1	*	165	37	NA
-*	NEG.	0	1	*	164	74	NA
-*	Tutkimuksen tulos: F -SalmVi Negatiivinen  F -ShigVi Negatiivinen  F -YersVi Negatiivinen  F -CampVi Negatiivinen	0	1	*	164	161	NA
-3045414	Tutkimuksen tulos: 2+	NA	0	Leukocytes [Presence] in Urine	164	134	NA
-*	Ottotapa: KS^KeskisuihkuRakkoaika: 3Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	163	140	NA
-*	posit***	1	1	*	163	94	NA
-1761868	+	1	1	Lipid panel - Serum or Plasma	163	52	NA
-3045424	h+	1	1	Erythrocytes [Presence] in Urine	163	115	NA
-3009261	Resultat: 3+	1	1	Glucose [Presence] in Urine by Test strip	162	114	NA
-3020650	Resultat: 3+	1	1	Glucose [Presence] in Urine	162	114	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV: alle 4 h	0	1	*	161	146	NA
-3045414	Tutkimuksen tulos: 1+	NA	0	Leukocytes [Presence] in Urine	161	137	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: kontr	0	1	*	160	45	NA
-*	Resultat: negativ	0	1	*	160	97	NA
-3009261	2+	1	1	Glucose [Presence] in Urine by Test strip	160	123	NA
-*	LÖYDÖS: (Värjäys) Värjäystulos negat1. LÖYDÖS: Negatiivinen	0	1	*	159	100	NA
-*	POS IU/ml	0	1	*	158	66	NA
-3038288	+(pos)	1	1	Influenza virus B RNA [Presence] in Specimen by NAA with probe detection	158	156	NA
-*	neg Lopullinen vastaus	0	1	*	157	25	NA
-*	posit EIU	1	1	*	157	154	NA
-3045424	(+)	1	1	Erythrocytes [Presence] in Urine	157	90	NA
-*	POSIT:	1	1	*	156	122	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.	0	1	*	155	139	NA
-*	NEGAT kopiota/ml	0	1	*	153	29	NA
-*	Tutkimuksen tulos: Negat l	0	1	*	153	85	NA
-3045414	heikko+	1	1	Leukocytes [Presence] in Urine	153	117	NA
-*	Negat. Kliiniset tiedot: Infektion työdiagnoosi:Kliiniset tiedot: Näytteenottoaika:Kliiniset tiedot: Virtsa rakossa yli 4 tuntia:Kliiniset tiedot: Antimikrobilääkitys:Kliiniset tiedot: Lisätietoja:Kliiniset tiedot: Virtsanäytetyyppi:Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	0	1	*	152	148	NA
-3021601	Tutkimuksen tulos: + NNNNN	1	1	Nitrite [Presence] in Urine by Test strip	152	124	NA
-3042812	Tutkimuksen tulos: + NNNNN	1	1	Nitrite [Presence] in Urine	152	124	NA
-40758895	+++	1	1	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	152	59	NA
-*	Viljely Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:Kliiniset tiedot: Oireet:Kliiniset tiedot: Muuta huomioitavaa:Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	1	1	*	151	142	NA
-3028893	++++	1	1	Ketones [Presence] in Urine	151	139	NA
-3045414	2+ *	1	1	Leukocytes [Presence] in Urine	151	145	NA
-*	Ottotapa: KeskisuihkuRakkoaika: 3Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	150	140	NA
-*	Tehty S -ENA: SeulontanegatiivisestaENAAb/ENAAbLa-näytteestäei analysoida spesifisiä vasta-aineita.(NNNNN NNNNN)	0	1	*	150	147	NA
-3009261	++++	1	1	Glucose [Presence] in Urine by Test strip	150	111	NA
-3037467	+	1	1	Urinalysis macro (dipstick) panel - Urine	150	111	NA
-3045414	Tutkimuksen tulos: ++	1	1	Leukocytes [Presence] in Urine	150	133	NA
-3045424	Tutkimuksen tulos: 2+	NA	0	Erythrocytes [Presence] in Urine	150	126	NA
-*	ENA vasta-aineseulonta (RNP,Sm,SSA,SSB,Jo1,Scl70,Cent) negatiivinenSpesifisiä vasta-aineita ei määritetä.	0	1	*	149	125	NA
-3009261	4+	1	1	Glucose [Presence] in Urine by Test strip	149	103	NA
-3028893	Resultat: 1+	1	1	Ketones [Presence] in Urine	149	128	NA
-3027008	+(pos)	1	1	Opiates [Presence] in Urine	147	90	NA
-3027456	+++	1	1	Digoxin [Moles/volume] in Serum or Plasma	147	41	NA
-4097887	+++	1	1	Digoxin blood measurement	147	41	NA
-*	-negatiivinen	0	1	*	146	132	NA
-*	- negatiivinen	0	1	*	144	122	NA
-*	E-ABORh: O Rh(D) pos P-VRAb-O: Negat	NA	1	*	144	140	NA
-*	Negat.Tulkinta/viitearvot,Negat.	0	1	*	144	24	NA
-*	Ottotapa: KeskisuihkuBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	144	130	NA
-*	Tutkimuksen tulos: Negat. U ml	0	1	*	144	95	NA
-3011397	Tutkimuksen tulos: +	1	1	Hemoglobin [Presence] in Urine by Test strip	144	112	NA
-3028893	+++*	1	1	Ketones [Presence] in Urine	144	140	NA
-3035350	+++*	1	1	Ketones [Presence] in Urine by Test strip	144	140	NA
-40758895	++	1	1	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	144	76	NA
-*	VÄRJ: Leuk:: ; VÄRJ: Bakt:: ; HERKKYYS:: ; .: ; AER.VILJ:: NEGATIIVINEN; ANAER.VI:: NEGATIIVINEN	0	1	*	143	87	NA
-3045414	Tutkimuksen tulos: +++	1	1	Leukocytes [Presence] in Urine	143	116	NA
-*	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinenNäytteen laatu:NIELUERITE	0	1	*	142	124	NA
-3009261	Resultat: 1+	1	1	Glucose [Presence] in Urine by Test strip	142	105	NA
-3020650	Resultat: 1+	1	1	Glucose [Presence] in Urine	142	105	NA
-3007844	+/-	NA	1	Epstein Barr virus capsid IgM Ab [Units/volume] in Serum by Immunoassay	141	118	NA
-3015635	+/-	NA	1	Cytomegalovirus IgM Ab [Units/volume] in Serum or Plasma	141	121	NA
-40761511	+	1	1	CBC panel - Blood by Automated count	140	54	NA
-*	Resultat: positiv	1	1	*	138	77	NA
-3035350	2+	1	1	Ketones [Presence] in Urine by Test strip	138	128	NA
-*	Ottotapa: KS^KeskisuihkuBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	136	133	NA
-3011397	+++	1	1	Hemoglobin [Presence] in Urine by Test strip	136	108	NA
-3029937	+	1	1	Albumin [Presence] in Urine by Test strip	136	129	NA
-*	PCR:: NEGATIIVINEN	0	1	*	135	96	NA
-*	Vastaus: Neg.	0	1	*	135	21	NA
-3035350	Resultat: 1+	1	1	Ketones [Presence] in Urine by Test strip	135	115	NA
-*	Tutkimuksen tulos: Posit	1	1	*	134	101	NA
-3045424	2+ *	1	1	Erythrocytes [Presence] in Urine	134	129	NA
-*	Tutkimuksen tulos: NEG Lomake	0	1	*	133	57	NA
-3044254	+(pos)	1	1	Respiratory syncytial virus RNA [Presence] in Specimen by NAA with probe detection	133	122	NA
-*	Tutkimuksen tulos: Negat. Titteri	0	1	*	132	131	NA
-3005570	++++	1	1	Glucose [Moles/volume] in Urine	132	102	NA
-3011397	Provresultat: 1+	1	1	Hemoglobin [Presence] in Urine by Test strip	132	106	NA
-3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / +++Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	131	129	NA
-*	Virtsanäytetyyppi: PLVBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	*	130	127	NA
-3037185	3+*	1	1	Protein [Presence] in Urine	130	93	NA
-3045414	1+ *	1	1	Leukocytes [Presence] in Urine	130	127	NA
-*	StrB-Viljely: NEGATIIVINEN	0	1	*	129	123	NA
-3021082	+(pos)	1	1	Mycoplasma pneumoniae IgM Ab [Presence] in Serum	129	121	NA
-*	Nukleiinihappo-osoitukset negatiiviset.	NA	1	*	128	108	NA
-*	negat kopiota/ml	0	1	*	128	26	NA
-3014051	h+	NA	0	Protein [Presence] in Urine by Test strip	128	99	NA
-3024135	Tehty Streptococcus pyogenes / +++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	128	123	NA
-*	Negativ	0	1	*	127	75	NA
-*	Värjäys: VÄRJÄYSTULOS NEGATNEGATIIVINEN	NA	1	*	127	65	NA
-3014051	3+*	1	1	Protein [Presence] in Urine by Test strip	127	90	NA
-*	Virtsanäytetyyppi: PLV:aamu/&gt;4hBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	*	126	106	NA
-3045424	Tutkimuksen tulos: 3+	NA	0	Erythrocytes [Presence] in Urine	126	106	NA
-3045683	02+.05+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	126	125	HLA genotype
-*	Ottotapa: KS^KeskisuihkuRakkoaika: 2Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	124	115	NA
-3009261	Provresultat: 1+	1	1	Glucose [Presence] in Urine by Test strip	124	97	NA
-3020650	Provresultat: 1+	1	1	Glucose [Presence] in Urine	124	97	NA
-*	Tutkimuksen tulos: Negatiivinen.	0	1	*	123	113	NA
-3021601	Resultat: +	1	1	Nitrite [Presence] in Urine by Test strip	123	87	NA
-3028893	4+	1	1	Ketones [Presence] in Urine	123	122	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	*	122	111	NA
-*	HPV 16 - NegatiivinenHPV 18 - NegatiivinenMuut korkean riskin HPV-tyypit(31,33,35,39,45,51,52,56,58,59,66,68) -NegatiivinenOttokohta: cervixOttokohta:cervix	NA	1	*	122	116	NA
-*	NEG mmol/l	0	1	*	122	51	NA
-*	Provresultat: negat	0	1	*	121	27	NA
-*	Tehty----- LOPULLINEN VASTAUS -----1. LÖYDÖS: (Viljely) NEGATIIVINEN----- LOPULLINEN VASTAUS -----	0	1	*	121	112	NA
-*	Tutkimuksen tulos: F -Madonmunat Toukat: Negat.Alkuel.kystat: Negat.	0	1	*	121	49	NA
-*	-negat	0	1	*	120	112	NA
-*	Negat. Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:  Oireet:  Muuta huomioitavaa:Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	0	1	*	120	117	NA
-3003191	+(>25 U/l)	1	1	Choriogonadotropin [Presence] in Serum or Plasma	120	107	NA
-3048929	+(pos)	1	1	Epstein Barr virus Ab [Presence] in Serum	120	116	NA
-*	E-ABORh: A Rh(D) pos P-VRAb-O: Negat	NA	1	*	118	114	NA
-3011397	+/- hieman	NA	1	Hemoglobin [Presence] in Urine by Test strip	118	63	NA
-3045414	Vastaus: 2+	1	1	Leukocytes [Presence] in Urine	118	62	NA
-*	Ottotapa: KeskisuihkuRakkoaika: 2Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	117	106	NA
-*	negat Lomake	0	1	*	117	27	NA
-3024135	Tehty STREPTOCOCCUS PYOGENES(A)  / +++Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	117	111	NA
-*	<0.10 Seulontatutkimuksen tulos on negatiivinen (alle 0.35 kU/l).Ei viitettä IgE välitteisestä herkistymisestä ryhmän allergeeneille.Yksittäisiä allergeeneja ei tehty, koska seulonta ei antanut aihettanäiden määrittämiseen.	0	1	*	116	97	NA
-*	Provresultat: NEGATIV Lomake	0	1	*	116	19	NA
-3009261	+	1	1	Glucose [Presence] in Urine by Test strip	116	101	NA
-3037121	3+	1	1	Protein [Mass/volume] in Urine	116	93	NA
-3037467	2+	1	1	Urinalysis macro (dipstick) panel - Urine	116	96	NA
-3011397	+/- Intact	NA	0	Hemoglobin [Presence] in Urine by Test strip	115	72	NA
-*	1. LÖYDÖS: NEGATIIVINEN	0	1	*	114	83	NA
-*	Provresultat: neg g/l	NA	1	*	112	63	NA
-*	negatiivin	0	1	*	112	85	NA
-3050238	+*	1	1	Crystals [Presence] in Synovial fluid by Light microscopy	112	103	NA
-*	Provresultat: Neg Lomake	NA	1	*	111	97	NA
-*	pos NNNNN	1	1	*	111	93	NA
-*	+(pos)*	1	1	*	110	105	NA
-*	NEG Lopullinen vastaus SARS-CoV-2-nukleiinihappo-osoitus negatiivinen.	0	1	*	110	101	NA
-*	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.025 veri neg ph 5 prot neg nitr neg leuk neg	0	1	*	110	104	NA
-3009261	Resultat: 2+	1	1	Glucose [Presence] in Urine by Test strip	110	88	NA
-3020650	Resultat: 2+	1	1	Glucose [Presence] in Urine	110	88	NA
-*	+++(pos)	1	1	*	109	106	NA
-*	S-HCVAb-O negatiivinen. P-HCVNhJt-tutkimusta ei tehdä.	0	1	*	109	97	NA
-*	Tehty NEGAT NhO tulosNäytteestä ei ole tehty viljelyä.Tutkimukseen sisältyvät Campylobacter spp,Salmonella spp., Shigella spp., Yersiniaenterocolitica, EHEC, Aeromonas spp.,Vibrio spp., Clostridium difficile toxin B,hypervirulentti Clostridium difficile ja vain NhO-tutkimuksella todettavissa olevat ripuliaaiheuttavat E.colit (ETEC, EPEC, EIEC, EAEC).	0	1	*	109	109	NA
-3009261	4+ *	1	1	Glucose [Presence] in Urine by Test strip	109	96	NA
-3020650	4+ *	1	1	Glucose [Presence] in Urine	109	96	NA
-3033319	+++(pos)	1	1	Streptococcus pyogenes Ag [Presence] in Throat	109	106	NA
-*	lopull.neg	0	1	*	108	98	NA
-*	- (Neg)	0	1	*	106	100	NA
-*	1. LÖYDÖS: (Viljely) Negatiivinen	NA	1	*	106	79	NA
-*	<2.3 S-hCG viitearvot:fert.ikäiset alle 5 IU/lraskaus/raskauden jälkitila yli 25 IU/lpostmenopaussi alle 14 IU/lTutkimusmenetelmä on muuttunut 21.2.2025.S-hCG viitearvot:fert.ikäiset alle 5 IU/lraskaus/raskauden jälkitila yli 25 IU/lpostmenopaussi alle 14 IU/lTutkimusmenetelmä on muuttunut 21.2.2025.	NA	1	*	106	75	NA
-*	Resultat: POSIT Lomake	1	1	*	106	65	NA
-3029937	2+	1	1	Albumin [Presence] in Urine by Test strip	106	90	NA
-*	Tehty LÖYDÖS: (Värjäys) Negatiivinen	0	1	*	105	80	NA
-*	posit**	1	1	*	105	82	NA
-3014137	tehty; Staphylococcus aureus +++	1	1	Bacteria identified in Wound shallow by Aerobe culture	105	94	NA
-3045683	02+,05+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	105	102	HLA genotype
-*	Tutkimuksen tulos: Negat. indeksi	0	1	*	104	103	NA
-3003344	Tutkimuksen tulos: ++	1	1	Hemoglobin [Presence] in Urine	104	91	NA
-3011397	+/-INTACT	NA	1	Hemoglobin [Presence] in Urine by Test strip	104	80	NA
-*	POSIT kopiota/ml	1	1	*	103	22	NA
-*	Tulos positiivinen, näytteestä osoitettu CMV-DNA:ta.	NA	1	*	103	25	NA
-3009261	++	1	1	Glucose [Presence] in Urine by Test strip	103	85	NA
-3027944	+(pos)	1	1	Amphetamines [Presence] in Urine	103	43	NA
-3045424	Resultat: +/-	NA	1	Erythrocytes [Presence] in Urine	103	61	NA
-*	Tehty 1. LÖYDÖS: Sekaflooraa Määrä: E4-5Grampositiivista kokkisekakasvua.	NA	1	*	102	98	NA
-*	Virtsanäytetyyppi: PLV: alle 4 hMIKSI NÄYTE ON OTETTU?: kontrolliBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	*	102	86	NA
-3037467	3+	1	1	Urinalysis macro (dipstick) panel - Urine	101	74	NA
-*	<10 ug/g Negatiivinen eli normaalitulos. Ulosteessa ei NNNNN.	0	1	*	100	41	NA
-*	U-Stixit kaikki Negat.	0	1	*	100	79	NA
-3035350	++	1	1	Ketones [Presence] in Urine by Test strip	98	93	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.Näytteenoton syy: kirvely/tihent.tarveNäytteen ottotapa: keskivirtsa	0	1	*	97	85	NA
-*	Nukleiinihaponosoitukset negatiiviset.F -GiarNhO: NEGF -CrypNhO: NEGF -EhisNhO: NEGF -DienNhO: NEG	0	1	*	97	90	NA
-*	Provresultat: negat Lomake	0	1	*	97	36	NA
-*	Tutkimuksen tulos: negat Lomake	0	1	*	97	44	NA
-*	Tutkimuksen tulos: NEGAT.	0	1	*	96	35	NA
-*	Tutkimuksen tulos: positiivinen	1	1	*	96	95	NA
-40758895	+	1	1	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	96	66	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV: alle 4 hMIKSI NÄYTE ON OTETTU?: kontrolli	0	1	*	95	91	NA
-*	NEG index	0	1	*	95	95	Helicobacter pylori IgG Ab (3004806, s-hepyabg)
-3045414	h+	1	1	Leukocytes [Presence] in Urine	95	74	NA
-*	<0.3 Miehet ja ei-raskaana olevat naiset      alle 5 IU/lPostmenopausaaliset naiset               alle 14 IU/l	NA	1	*	94	72	hCG value with reference limits, no pos/neg result ('pos' is from Postmenopausaaliset)
-3009261	++++*	1	1	Glucose [Presence] in Urine by Test strip	94	60	NA
-3020650	++++*	1	1	Glucose [Presence] in Urine	94	60	NA
-3028893	Resultat: 1+ l	1	1	Ketones [Presence] in Urine	94	78	NA
-3035350	Resultat: 1+ l	1	1	Ketones [Presence] in Urine by Test strip	94	78	NA
-3045424	++*	NA	0	Erythrocytes [Presence] in Urine	94	82	NA
-*	Virtsanäytetyyppi: PLV: alle 4 hBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	*	93	89	NA
-*	LÖYDÖS: (Värjäys) Negatiivinen	0	1	*	92	76	NA
-*	Tutkimuksen tulos: neg Lomake	0	1	*	92	43	NA
-*	Tutkimuksen tulos: Lopullinen vastaus1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	*	90	69	NA
-3009261	Provresultat: 2+	1	1	Glucose [Presence] in Urine by Test strip	90	71	NA
-3020650	Provresultat: 2+	1	1	Glucose [Presence] in Urine	90	71	NA
-3037185	+*	1	1	Protein [Presence] in Urine	89	75	NA
-3045424	Tutkimuksen tulos: +	NA	0	Erythrocytes [Presence] in Urine	89	79	NA
-36304419	Resultat: +	1	1	Bacteria [Presence] in Urine	89	55	NA
-*	POS Lausunto	1	1	*	88	59	NA
-3014051	1+ *	1	1	Protein [Presence] in Urine by Test strip	88	86	NA
-3027456	++	1	1	Digoxin [Moles/volume] in Serum or Plasma	88	57	NA
-3037185	1+ *	1	1	Protein [Presence] in Urine	88	86	NA
-4097887	++	1	1	Digoxin blood measurement	88	57	NA
-*	NEGAT EIU	0	1	*	87	71	NA
-*	POSIT kopio/ml	1	1	*	87	24	NA
-*	Vastaus: negat Lomake	0	1	*	87	31	NA
-3025987	Provresultat: 1+	1	1	Albumin [Presence] in Urine	87	72	NA
-3029937	Provresultat: 1+	1	1	Albumin [Presence] in Urine by Test strip	87	72	NA
-3045414	Vastaus: 1+	1	1	Leukocytes [Presence] in Urine	87	55	NA
-*	<2 S-hCG viitearvot:fert.ikäiset alle 5 IU/lraskaus/raskauden jälkitila yli 25 IU/lpostmenopaussi alle 14 IU/lS-hCG viitearvot:fert.ikäiset alle 5 IU/lraskaus/raskauden jälkitila yli 25 IU/lpostmenopaussi alle 14 IU/l	NA	1	*	85	73	hCG value with reference limits, no pos/neg result; regex collision: 'pos' matched in 'postmenopaussi'
-*	Tutkimuksen tulos: NEGAT bakt/ml	0	1	*	85	54	NA
-3011397	Provresultat: 2+	1	1	Hemoglobin [Presence] in Urine by Test strip	85	63	NA
-*	Negatiivinen.	0	1	*	84	75	NA
-*	Tehty NegatiivinenAkkreditoitu tutkimus.	0	1	*	84	84	NA
-*	Viljely Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:  Oireet:  Muuta huomioitavaa:Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	NA	0	*	84	82	NA
-3014051	Tutkimuksen tulos: 1+	NA	0	Protein [Presence] in Urine by Test strip	84	67	NA
-3020650	Tutkimuksen tulos: 3+	1	1	Glucose [Presence] in Urine	84	62	NA
-3045424	+h	1	1	Erythrocytes [Presence] in Urine	84	62	NA
-3045683	02-.0302+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	84	82	HLA genotype
-*	Posit HPV 16 - NegatHPV 18/45 - NegatPotilaalla on yhden tai useamman papilloomaviruksen aiheuttama infektio. Näytteessä ei havaita genotyyppejä 16, 18 tai 45, joten virus tai virukset ovat genotyypiltään 31, 33, 35, 39, 51, 52, 56, 58, 59, 66 tai 68.	NA	0	*	83	82	NA
-*	Resultat: negativ Lomake	0	1	*	83	60	NA
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta: ei1. LÖYDÖS: Negatiivinen	0	1	*	83	83	NA
-3005570	3+	1	1	Glucose [Moles/volume] in Urine	83	59	NA
-3009261	Tutkimuksen tulos: 3+	1	1	Glucose [Presence] in Urine by Test strip	83	61	NA
-3014051	+*	1	1	Protein [Presence] in Urine by Test strip	83	69	NA
-*	<3 Viitearvot S -hCG:Fertiili-ikäiset alle  5 IU/lPostmenopaussi alle 14 IU/lRaskaus tai raskauden jälkitila yli  25 IU/l	NA	1	*	82	51	hCG value with reference limits, no pos/neg result; regex collision: 'pos' matched in 'Postmenopaussi'
-*	NEGAT Lopullinen vastaus Näytteen NNNNN5:PUUTTUU	0	1	*	82	79	NA
-*	NEGATNäytteen laatu:NENÄNIELU	0	1	*	82	78	NA
-*	Tutkimuksen tulos: NEGAT U/ml	0	1	*	82	74	NA
-3025987	Tutkimuksen tulos: 1+	1	1	Albumin [Presence] in Urine	82	69	NA
-3029937	Tutkimuksen tulos: 1+	1	1	Albumin [Presence] in Urine by Test strip	82	69	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.Näytteenoton syy: raskausNäytteen ottotapa: keskivirtsa	0	1	*	81	73	NA
-*	negatNäytteenoton syy: VTI epäilyOttotapa: keskisuihkuRakkoaika: > 4 h	0	1	*	81	72	NA
-3025987	Tutkimuksen tulos: +	1	1	Albumin [Presence] in Urine	81	71	NA
-3029937	Tutkimuksen tulos: +	1	1	Albumin [Presence] in Urine by Test strip	81	71	NA
-42868544	+/-	NA	0	Hantavirus puumala IgM Ab [Presence] in Serum or Plasma by Immunofluorescence	81	69	NA
-*	POS>25	1	1	*	79	66	NA
-*	Provresultat: neg.	0	1	*	79	63	NA
-3022907	1+	1	1	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	79	78	NA
-3045414	Provresultat: 4+	1	1	Leukocytes [Presence] in Urine	79	52	NA
-*	Resultat: O Rh(D)pos	NA	1	*	78	18	Blood type
-*	ULTRAMAXTUTKIMUS VASTAANOTOLLA  Negatiivinen.	0	1	*	78	68	NA
-*	VILJELY:: NEGATIIVINEN; .:	0	1	*	78	47	NA
-*	PAKETTI| NEGAT	0	1	*	77	70	NA
-*	Tutkimuksen tulos: Ei tehty, koska S-ENA negat. U ml	NA	1	*	77	63	False negative
-3027456	++++	1	1	Digoxin [Moles/volume] in Serum or Plasma	77	21	NA
-3028893	1+ *	1	1	Ketones [Presence] in Urine	77	72	NA
-3035350	1+ *	1	1	Ketones [Presence] in Urine by Test strip	77	72	NA
-3037467	+++	1	1	Urinalysis macro (dipstick) panel - Urine	77	57	NA
-4097887	++++	1	1	Digoxin blood measurement	77	21	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLVMIKSI NÄYTE ON OTETTU?: inf?	0	1	*	76	76	NA
-*	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinennäytteenlaatu Eriteanatomia Nieluottotapa Pumpulitikku	0	1	*	76	68	NA
-*	Tehty 1. LÖYDÖS: Sekaflooraa Määrä: E3-4Grampositiivista kokkisekakasvua.	NA	1	*	76	74	mixed flora; regex collision: 'pos' matched in 'Grampositiivista'
-*	Tehty----- LOPULLINEN VASTAUS -----1. LÖYDÖS: (Viljely) NEGATIIVINENPyyntötarrat puuttuivat.----- LOPULLINEN VASTAUS -----	0	1	*	76	68	NA
-3003191	+(pos)	1	1	Choriogonadotropin [Presence] in Serum or Plasma	76	76	NA
-3028893	Tutkimuksen tulos: +	1	1	Ketones [Presence] in Urine	76	75	NA
-*	Heikko pos	1	1	*	75	58	NA
-*	tehty S -MypnAb: IgG-luokan vasta-aineet negatiiviset,matala (eidiagnostinen) IgM-titteri. Tuoretta infektiotaepäiltäessä suositellaan bakteerin osoittamistanenänielunäytteestä nukleiinihappomonistusmenetelmällä (NhO) ja/tai IgG-serokonversion tutkimistakontrollinäyttellä 2 viikon kuluttua.	NA	1	*	75	75	NA
-*	<25 (neg)	0	1	*	74	62	NA
-3014051	+++	1	1	Protein [Presence] in Urine by Test strip	74	72	NA
-3029937	h+	NA	0	Albumin [Presence] in Urine by Test strip	74	65	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4h	0	1	*	73	70	NA
-*	Näytteestä ei ole osoitettavissa Cl. difficile -bakteerinB-toksiinigeeniä.Nukleiinihaponosoitukset negatiiviset.	0	1	*	73	68	NA
-*	Ottotapa: KeskisuihkuRakkoaika: 5Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	73	70	NA
-*	POSIT Potilaalla on yhden tai useammanpapilloomaviruksen aiheuttama infektio.Näytteessä ei havaita genotyyppejä 16, 18 tai 45,joten virus tai virukset ovat genotyypiltään 31,33, 35, 39, 51, 52, 56, 58, 59, 66 tai 68.	1	1	*	73	69	NA
-*	Provresultat: negativ	0	1	*	73	43	NA
-*	negat.-	0	1	*	73	70	NA
-1092202	+(pos)	1	1	Streptococcus pyogenes [Presence] in Specimen	73	69	NA
-3029937	Tutkimuksen tulos: +/-	NA	0	Albumin [Presence] in Urine by Test strip	73	70	NA
-3035350	Tutkimuksen tulos: +	1	1	Ketones [Presence] in Urine by Test strip	73	72	NA
-*	Negat. Kliiniset tiedot: 1155 U-Baktvi on virtsan bakteeriviljely koneellisella partikkeliseulonnalla.Kliiniset tiedot: Lisätiedot:_Kliiniset tiedot: Antibioottihoito/estolääkitys viimeisen 7 vrk:n aikana:_Kliiniset tiedot: Onko kontrollikäynti?:_Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	0	1	*	72	71	NA
-*	Y1000.00S-HBsAb positiivinen.Tulos voi liittyä aikaisemmin sairastettuuninfektioon tai potilas on rokotettu.	1	1	*	72	68	NA
-3014051	Resultat: 1+ Lomake	1	1	Protein [Presence] in Urine by Test strip	72	63	NA
-3037185	Resultat: 1+ Lomake	1	1	Protein [Presence] in Urine	72	63	NA
-36304419	Resultat: 3+	1	1	Bacteria [Presence] in Urine	72	43	NA
-*	Tutkimuksen tulos: +(pos)	1	1	*	71	45	NA
-*	Tutkimuksen tulos: Ei tehty,koska S-ENA negat. U ml	NA	1	*	71	69	NA
-3027456	(+)	1	1	Digoxin [Moles/volume] in Serum or Plasma	71	67	NA
-4097887	(+)	1	1	Digoxin blood measurement	71	67	NA
-*	Tutkimuksen tulos: pos NNNNN	1	1	*	70	39	NA
-*	Vastaus: NEG	0	1	*	70	62	NA
-3045414	Tutkimuksen tulos: 4+	NA	0	Leukocytes [Presence] in Urine	70	65	NA
-*	<25(neg)	0	1	*	69	54	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.Näytteenoton syy: kirvely,tihent.tarveNäytteen ottotapa: keskivirtsa	0	1	*	69	62	NA
-*	Näytteenoton syy: VTI epäilyOttotapa: keskisuihkuRakkoaika: &gt; 4 hNEGAT	NA	0	*	69	69	NA
-3014051	Vastaus: 1+	1	1	Protein [Presence] in Urine by Test strip	69	38	NA
-3037185	Vastaus: 1+	1	1	Protein [Presence] in Urine	69	38	NA
-3037467	++	1	1	Urinalysis macro (dipstick) panel - Urine	69	52	NA
-*	Tutkimuksen tulos: NEGATPotilas ei ole sairastanut hepatiitti B-virus-infektiota(NNNNN NNNNN)	NA	0	*	68	66	NA
-3024135	Tehty STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / +++Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	68	67	NA
-36032419	+(pos)	1	1	SARS-CoV-2 (COVID-19) Ag [Presence] in Upper respiratory specimen by Immunoassay	68	66	NA
-*	E-ABORh: B Rh(D) pos P-VRAb-O: Negat	NA	0	*	67	64	NA
-*	Näytteenottotapa: AlusastiaBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	67	63	NA
-*	U-Prot: negU-Gluk: neg	NA	0	*	67	66	NA
-3011397	4+	1	1	Hemoglobin [Presence] in Urine by Test strip	67	59	NA
-3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	67	67	NA
-3050238	Uraatti+	1	1	Crystals [Presence] in Synovial fluid by Light microscopy	67	58	NA
-*	Positiv	NA	0	*	66	63	NA
-*	Tutkimuksen tulos: NEGATNäytelaatu:NenänielueriteMistä otettu: nn	NA	0	*	66	64	NA
-3000764	+,ei varm.	NA	0	Benzodiazepines [Presence] in Urine	66	38	NA
-3028893	Provresultat: 1+	1	1	Ketones [Presence] in Urine	66	60	NA
-*	Fl-Vi neg	NA	0	*	65	61	NA
-*	Ottotapa: KS^KeskisuihkuRakkoaika: 5Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	65	63	NA
-*	Viljely Kliiniset tiedot: Infektion työdiagnoosi:Kliiniset tiedot: Näytteenottoaika:Kliiniset tiedot: Virtsa rakossa yli 4 tuntia:Kliiniset tiedot: Antimikrobilääkitys:Kliiniset tiedot: Lisätietoja:Kliiniset tiedot: Virtsanäytetyyppi:Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	NA	0	*	65	60	NA
-3002766	+(pos)	1	1	Leukocytes [Presence] in Vaginal fluid by Wet preparation	65	63	NA
-3009261	Tutkimuksen tulos: +++	1	1	Glucose [Presence] in Urine by Test strip	65	49	NA
-3020650	Tutkimuksen tulos: +++	1	1	Glucose [Presence] in Urine	65	49	NA
-3024135	mahd A++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	65	64	NA
-*	A+(pos)	NA	0	*	64	63	NA
-*	MIKSI NÄYTE ON OTETTU?: kurkkukipuNEGATIIVINEN	NA	0	*	64	60	NA
-*	Vastaus: Neg	0	1	*	64	14	NA
-3003694	A+(pos)	NA	0	ABO and Rh group [Type] in Blood	64	63	NA
-3044938	+(pos)*	1	1	Influenza virus A RNA [Presence] in Specimen by NAA with probe detection	64	63	NA
-3045414	Vastaus: 3+	1	1	Leukocytes [Presence] in Urine	64	42	NA
-40758897	++++	1	1	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	64	31	NA
-*	Raskausviikko: 36NEGAT	NA	0	*	63	63	NA
-3045414	Resultat: 3+ Lomake	1	1	Leukocytes [Presence] in Urine	63	53	NA
-*	NEGAT.Vastaus perustuu bakteeri-ja leukosyyttilaskentaan.	0	1	*	62	57	NA
-*	Ottotapa: KS KeskisuihkuRakkoaika: 4Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	62	60	NA
-*	Tutkimuksen tulos: I:negat II:negat III:negat	NA	0	*	62	61	NA
-3014051	Resultat: + Lomake	1	1	Protein [Presence] in Urine by Test strip	62	40	NA
-3037185	Resultat: + Lomake	1	1	Protein [Presence] in Urine	62	40	NA
-*	HPV-16:: NEGATIIVINEN; HPV-18/45:: NEGATIIVINEN; Muut hrHPV:: NEGATIIVINEN	NA	0	*	61	55	NA
-*	Ps-StrViNegatiivinen	NA	0	*	61	59	NA
-*	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.015 veri neg ph 5 prot neg nitr neg leuk neg	NA	0	*	61	58	NA
-*	U-Prot: negat; U-Gluk: negat	NA	0	*	61	55	NA
-3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	61	59	NA
-*	Negat. Näytteessä ei todeta HSV-1:n tai HSV-2:n DNA:ta. Ei merkkejä herpes simplex virus -infektiosta.	NA	0	*	60	60	NA
-*	Tutkimuksen tulos: negatNäytelaatu:NenänielueriteMistä otettu: nn	NA	0	*	60	59	NA
-*	1:1 posit	NA	0	*	59	55	NA
-*	Lausunto1. LÖYDÖS: (Viljely) NEGATIIVINEN	NA	0	*	59	25	NA
-*	Ottokohta: cervixHPV 16 - NegatHPV 18/45 - NegatMuut korkean riskin HPV-tyypit (31,33,35,39,45,51,52,56,58,59,66,68) - Negat	NA	0	*	59	58	NA
-*	Resultat: O Rh(D)pos lomake	NA	0	*	59	24	NA
-*	Tehty Kliiniset tiedot: Matkustusanamneesi:Kliiniset tiedot: Matkustusanamneesi:Kliiniset tiedot: Oireet:1. LÖYDÖS: Negat.ulosteviljelyTutkimus sisältää salmonella-, shigella-, yersinia- ja kampylobakteeriviljelyt.	NA	0	*	59	58	NA
-*	Tutkimuksen tulos: leuk 0-1eryt 0-1epit 0-1bakt negat	NA	0	*	59	58	NA
-3009261	Vastaus: 4+	1	1	Glucose [Presence] in Urine by Test strip	59	33	NA
-3020650	Vastaus: 4+	1	1	Glucose [Presence] in Urine	59	33	NA
-3044889	am+jivex	NA	0	12 lead EKG panel	59	59	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: Munuaissiirtopotilas, kontrolli	NA	0	*	58	12	NA
-*	Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinennäytteenlaatu Limakalvoanatomia Vaginaottotapa Pumpulitikku	NA	0	*	58	48	NA
-*	Pos.	1	1	*	58	56	NA
-*	Resultat: Negativt	NA	0	*	58	13	NA
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:-1. LÖYDÖS: Negatiivinen	0	1	*	58	57	NA
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:ei1. LÖYDÖS: Negatiivinen	0	1	*	58	58	NA
-*	negat AU/ml	0	1	*	58	48	NA
-3005570	4+	1	1	Glucose [Moles/volume] in Urine	58	49	NA
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	58	56	NA
-*	HIVAgAb:: NEGATIIVINEN; HIVAg:: ; HIVAb::	NA	0	*	57	50	NA
-*	Posit Löydös voi aiheuttaa ripulia, joka perusterveellä paranee itsestään.	NA	0	*	57	47	NA
-*	Provresultat: A RhD pos	NA	0	*	57	14	NA
-*	Resultat: Pos	1	1	*	57	45	NA
-*	Resultat: neg -	0	1	*	57	48	NA
-*	Tulos negatiivinen. Ei interferoni-gamma tuotantoa. Einäyttöä M.tuberculosis  -kontaktista. Mikäli potilas onvahvassa immunosupressiossa tai sairastaa vaikeaaM.tuberculosis -infektiota, negatiivinen tulos ei sulje poisinfektion mahdollisuutta.	NA	0	*	57	51	NA
-3012471	+(pos)	1	1	Hemoglobin.gastrointestinal.lower [Presence] in Stool by Immunoassay	57	43	NA
-3028893	Tutkimuksen tulos: 1+	1	1	Ketones [Presence] in Urine	57	56	NA
-3035350	Provresultat: 1+	1	1	Ketones [Presence] in Urine by Test strip	57	52	NA
-*	Näytteenottotapa: KertakatetriBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	NA	0	*	56	49	NA
-*	O+(pos)	NA	0	*	56	56	NA
-*	Resultat: neg /l	NA	0	*	56	46	NA
-3003694	O+(pos)	NA	0	ABO and Rh group [Type] in Blood	56	56	NA
-3008051	+(pos)	1	1	Streptococcus pyogenes Ag [Presence] in Specimen	56	55	NA
-3016251	Tutkimuksen tulos: +(pos)	1	1	Hemoglobin.gastrointestinal [Presence] in Stool	56	30	NA
-3045414	Provresultat: 1+ Lomake	1	1	Leukocytes [Presence] in Urine	56	48	NA
-3011397	Resultat: +/-	NA	0	Hemoglobin [Presence] in Urine by Test strip	55	43	NA
-3011397	Tutkimuksen tulos: ++	1	1	Hemoglobin [Presence] in Urine by Test strip	55	52	NA
-*	HEIKKO POS	1	1	*	54	38	NA
-3023511	+(>25 U/l)	1	1	Choriogonadotropin [Units/volume] in Urine	54	50	NA
-3035350	+++	1	1	Ketones [Presence] in Urine by Test strip	54	53	NA
-3035350	Tutkimuksen tulos: 1+	1	1	Ketones [Presence] in Urine by Test strip	54	53	NA
-3037121	++++	1	1	Protein [Mass/volume] in Urine	54	47	NA
-3037185	Resultat: 3+	1	1	Protein [Presence] in Urine	54	42	NA
-*	E-ABORh: A Rh(D)pos P-VRAb-O: Negat	NA	1	*	53	53	NA
-3000121	+(pos)	1	1	Eosinophils/Leukocytes in Bronchial specimen	53	53	NA
-3037185	++*	1	1	Protein [Presence] in Urine	53	37	NA
-*	Tutkimuksen tulos: negat U/ml	0	1	*	52	48	NA
-3014051	Resultat: 3+	1	1	Protein [Presence] in Urine by Test strip	52	40	NA
-3029937	+/-	NA	1	Albumin [Presence] in Urine by Test strip	52	50	NA
-3035350	+/-	NA	0	Ketones [Presence] in Urine by Test strip	52	49	NA
-3045424	Tutkimuksen tulos: ++	1	1	Erythrocytes [Presence] in Urine	52	50	NA
-3045683	02-,0302+	NA	1	HLA typing for celiac disease panel - Blood or Tissue	52	52	HLA genotype
-*	2vrk:neg	0	1	*	51	46	NA
-*	Negat. U/ml	0	1	*	51	32	NA
-3014051	Provresultat: 3+	1	1	Protein [Presence] in Urine by Test strip	51	32	NA
-3024135	Tehty 1. LÖYDÖS: (Viljely) Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	51	49	NA
-3029937	3+	1	1	Albumin [Presence] in Urine by Test strip	51	46	NA
-3037185	Provresultat: 3+	1	1	Protein [Presence] in Urine	51	32	NA
-46234833	tehty; Staphylococcus aureus +++; EI ANAEROBIKASVUA	1	1	Bacteria identified in Abscess by Anaerobe+Aerobe culture	51	47	NA
-*	NEGATIIVINEN.	0	1	*	50	10	NA
-3014051	++*	1	1	Protein [Presence] in Urine by Test strip	50	34	NA
-3045414	Provresultat: 3+ Lomake	1	1	Leukocytes [Presence] in Urine	50	39	NA
-3014051	+/- hieman	NA	0	Protein [Presence] in Urine by Test strip	49	36	NA
-3025987	Provresultat: 2+	1	1	Albumin [Presence] in Urine	49	40	NA
-3029937	Provresultat: 2+	1	1	Albumin [Presence] in Urine by Test strip	49	40	NA
-3033319	+++(pos) Vahva positiivinen, vastaa viljelypositiivista löydöstä.	1	1	Streptococcus pyogenes Ag [Presence] in Throat	49	48	NA
-3045414	Resultat: 2+ Lomake	1	1	Leukocytes [Presence] in Urine	49	44	NA
-*	Tutkimuksen tulos: Negat Lomake	0	1	*	48	17	NA
-3020650	Tutkimuksen tulos: 4+	1	1	Glucose [Presence] in Urine	48	31	NA
-3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / ++Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	1	1	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	48	48	NA
-3024684	+(pos)	1	1	Eosinophils [Presence] in Sputum by Wright stain	48	48	NA
-3033319	+	1	1	Streptococcus pyogenes Ag [Presence] in Throat	48	42	NA
-3035350	3+	1	1	Ketones [Presence] in Urine by Test strip	48	46	NA
-3009261	Tutkimuksen tulos: 4+	1	1	Glucose [Presence] in Urine by Test strip	47	30	NA
-3014051	+h	NA	0	Protein [Presence] in Urine by Test strip	47	43	NA
-3047074	+(pos)	1	1	Bacteria [Presence] in Vaginal fluid by Wet preparation	47	46	NA
-36304419	Resultat: 2+	1	1	Bacteria [Presence] in Urine	47	29	NA
-*	Resultat: pos.	1	1	*	46	40	NA
-3014051	Resultat: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	46	38	NA
-3025987	Tutkimuksen tulos: ++	1	1	Albumin [Presence] in Urine	46	43	NA
-3026389	Resultat: +++ Lomake	1	1	Candida sp identified in Specimen by Organism specific culture	46	35	NA
-3029937	Tutkimuksen tulos: ++	1	1	Albumin [Presence] in Urine by Test strip	46	43	NA
-3037185	Tutkimuksen tulos: 2+	1	1	Protein [Presence] in Urine	46	33	NA
-3042812	++	1	1	Nitrite [Presence] in Urine	46	45	NA
-3045424	Provresultat: 1+ Lomake	1	1	Erythrocytes [Presence] in Urine	45	39	NA
-*	Tutkimuksen tulos: NEGAT titteri	0	1	*	44	39	NA
-*	Tutkimuksen tulos: negatNäytelaatu:NENÄNIELUERITE	0	1	*	44	44	NA
-*	Tutkimuksen tulos: posit.	1	1	*	44	43	NA
-3009261	h+	NA	0	Glucose [Presence] in Urine by Test strip	44	36	NA
-3029937	++	1	1	Albumin [Presence] in Urine by Test strip	44	43	NA
-*	NEGATIV	0	1	*	43	13	NA
-*	heikko pos	1	1	*	43	40	NA
-3014051	Tutkimuksen tulos: 2+	1	1	Protein [Presence] in Urine by Test strip	43	30	NA
-3021601	Provresultat: + Lomake	1	1	Nitrite [Presence] in Urine by Test strip	43	26	NA
-3042812	Provresultat: + Lomake	1	1	Nitrite [Presence] in Urine	43	26	NA
-*	2vrk/neg	0	1	*	42	33	NA
-*	Tehty.Näytteen laatu:VirtsaNEGAT	0	1	*	42	36	NA
-3011397	+h	1	1	Hemoglobin [Presence] in Urine by Test strip	42	22	NA
-3045414	Resultat: 1+ Lomake	1	1	Leukocytes [Presence] in Urine	41	39	NA
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta: -1. LÖYDÖS: Negatiivinen	0	1	*	40	39	NA
-*	Tehty#1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	*	40	21	NA
-*	Tutkimuksen tulos: Negat. AU/ml	0	1	*	40	21	NA
-*	negat EIU	0	1	*	40	36	NA
-3005570	++	1	1	Glucose [Moles/volume] in Urine	40	38	NA
-3005570	+++	1	1	Glucose [Moles/volume] in Urine	40	39	NA
-3022907	+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	40	34	NA
-3025987	Tutkimuksen tulos: 2+	1	1	Albumin [Presence] in Urine	40	35	NA
-3029937	Tutkimuksen tulos: 2+	1	1	Albumin [Presence] in Urine by Test strip	40	35	NA
-*	Seulpos	1	1	*	39	27	NA
-*	negat Lopullinen vastaus	0	1	*	39	12	NA
-3014051	Resultat: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	39	37	NA
-3029937	(+)	NA	0	Albumin [Presence] in Urine by Test strip	39	33	NA
-3005570	+	NA	0	Glucose [Moles/volume] in Urine	38	38	NA
-3014051	Resultat: ++ Lomake	NA	0	Protein [Presence] in Urine by Test strip	38	24	NA
-3014051	Vastaus: 2+	NA	0	Protein [Presence] in Urine by Test strip	38	23	NA
-3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / +Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	38	38	NA
-*	Positiivinen.	1	1	*	37	37	NA
-*	Resultat: neg. Lomake	0	1	*	37	25	NA
-*	TehtyNegatiivinen	0	1	*	37	35	NA
-3032183	+(pos)	1	1	Eosinophils [Presence] in Nose by Hansel stain	37	37	NA
-3035350	Provresultat: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	37	32	NA
-40758895	(+)	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	37	32	NA
-*	NEGAT kopio/ml	0	1	*	36	27	NA
-*	SeulPos	1	1	*	36	25	NA
-*	Tutkimuksen tulos: NEGATIIVINEN	0	1	*	36	32	NA
-3014051	3+ *	NA	0	Protein [Presence] in Urine by Test strip	36	32	NA
-3024135	Tehty Streptococcus pyogenes / ++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	36	35	NA
-3029937	+++	1	1	Albumin [Presence] in Urine by Test strip	36	34	NA
-*	+/pos	1	1	*	35	19	NA
-*	- NEGATIIVINEN	0	1	*	35	33	NA
-*	Provresultat: Pos.	1	1	*	34	34	NA
-*	Vastaus: negat	0	1	*	34	17	NA
-3001684	+(pos)	1	1	Respiratory syncytial virus Ag [Presence] in Specimen	34	34	NA
-3007625	+(pos)	1	1	Streptococcus pneumoniae Ag [Presence] in Specimen	34	33	NA
-3010380	+++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	34	31	NA
-3014051	Provresultat: +/-	NA	0	Protein [Presence] in Urine by Test strip	34	28	NA
-3035350	Resultat: 2+	NA	0	Ketones [Presence] in Urine by Test strip	34	31	NA
-*	NEGAT titteri	0	1	*	33	25	NA
-*	O RhD Pos	NA	1	*	33	33	NA
-*	neg.-	0	1	*	33	30	NA
-3024135	Tehty STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / +Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	33	33	NA
-3050238	pyrof+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	33	28	NA
-*	-(NEG)	0	1	*	32	32	NA
-*	-NEGATIIVINEN	0	1	*	32	31	NA
-*	NEG Lopullinen vastaus	0	1	*	32	21	NA
-*	Tehty1. LÖYDÖS: NEGATIIVINEN	0	1	*	32	17	NA
-*	Tutkimuksen tulos: Neg Lomake	0	1	*	32	28	NA
-*	negat pmy/ml	0	1	*	32	31	NA
-3002582	4+	NA	0	Erythrocytes [#/volume] in Urine	32	30	NA
-3011397	Vastaus: 3+	NA	0	Hemoglobin [Presence] in Urine by Test strip	32	20	NA
-3017143	+/-	NA	0	Hepatitis C virus Ab [Presence] in Serum	32	20	NA
-3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	32	31	NA
-3024135	tehty; Streptococcus pyogenes A-ryhmän beetahemolyyttinen streptokokki   +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	32	30	NA
-3029937	4+	NA	0	Albumin [Presence] in Urine by Test strip	32	25	NA
-3037467	+1	NA	0	Urinalysis macro (dipstick) panel - Urine	32	30	NA
-*	-, negat	0	1	*	31	30	NA
-3009261	yli3+	NA	0	Glucose [Presence] in Urine by Test strip	31	24	NA
-3033319	++(pos)	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	31	30	NA
-3003694	B+(pos)	NA	0	ABO and Rh group [Type] in Blood	30	29	NA
-3005570	1+	NA	0	Glucose [Moles/volume] in Urine	30	27	NA
-3011363	+(pos)	1	1	Streptococcus pneumoniae Ag [Presence] in Urine	30	29	NA
-3018095	+/-	NA	0	Leukocytes [#/volume] in Urine	30	28	NA
-3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	30	30	NA
-3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: ++	NA	0	Candida sp identified in Specimen by Organism specific culture	30	29	NA
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	30	27	NA
-*	A RhD Pos	NA	1	*	29	29	NA
-*	Provresultat: POS	1	1	*	29	23	NA
-*	Tutkimuksen tulos: negat Indeksi	0	1	*	29	28	NA
-3010380	++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	29	27	NA
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	29	29	NA
-3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: +	NA	0	Candida sp identified in Specimen by Organism specific culture	29	29	NA
-3035350	2+*	NA	0	Ketones [Presence] in Urine by Test strip	29	28	NA
-*	Ottotapa: KS KeskisuihkuRakkoaika: 3Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	28	28	NA
-*	Resultat: Negat. Lomake	0	1	*	28	27	NA
-*	Tutkimuksen tulos: NEGAT Lomake	0	1	*	28	20	NA
-*	Tutkimuksen tulos: negat. Lomake	0	1	*	28	8	NA
-*	Tutkimuksen tulos: negatiivinen.	0	1	*	28	21	NA
-*	Vastaus: neg -	0	1	*	28	20	NA
-*	negat NNNNN	0	1	*	28	5	NA
-*	tehty 1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	*	28	28	NA
-3014792	+(pos)	1	1	Clue cells [Presence] in Vaginal fluid by Wet preparation	28	28	NA
-3024135	mahd A+	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	28	27	NA
-3037467	+/-	NA	0	Urinalysis macro (dipstick) panel - Urine	28	23	NA
-*	A, Rh(D) Pos	NA	1	*	27	27	NA
-*	Ottotapa: KS KeskisuihkuBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	27	27	NA
-*	Provresultat: Negat.	0	1	*	27	6	NA
-*	Resultat: Neg Lomake	0	1	*	27	21	NA
-*	Resultat: POS Lomake	1	1	*	27	26	NA
-*	Vastaus: neg.	0	1	*	27	25	NA
-3014051	2+ *	NA	0	Protein [Presence] in Urine by Test strip	27	27	NA
-3015736	+	NA	0	pH of Urine	27	24	NA
-3024135	Tehty STREPTOCOCCUS PYOGENES(A)  / ++Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	27	27	NA
-40758436	+(pos)	1	1	Fungus [Presence] in Vaginal fluid by KOH preparation	27	27	NA
-*	POSIT* kopiota/ml	1	1	*	26	6	NA
-*	Tutkimuksen tulos: Negat. U/ml	0	1	*	26	22	NA
-*	Tutkimuksen tulos: negatNäytelaatu:ERITE, NENÄNIELU-	0	1	*	26	26	NA
-3014051	(+)	NA	0	Protein [Presence] in Urine by Test strip	26	26	NA
-3035350	+++++	NA	0	Ketones [Presence] in Urine by Test strip	26	25	NA
-3037467	++++	NA	0	Urinalysis macro (dipstick) panel - Urine	26	20	NA
-3045683	02+,05-	NA	1	HLA typing for celiac disease panel - Blood or Tissue	26	26	HLA genotype
-36304419	Provresultat: +	NA	0	Bacteria [Presence] in Urine	26	20	NA
-3001496	+(pos)	1	1	Yeast [Presence] in Vaginal fluid by Wet preparation	25	25	NA
-3011397	+heikko	NA	0	Hemoglobin [Presence] in Urine by Test strip	25	22	NA
-3019150	+	NA	0	Specific gravity of Urine by Refractometry	25	22	NA
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	25	24	NA
-3026389	Tehty 1. LÖYDÖS: NNNNN albicans Määrä: +++	NA	0	Candida sp identified in Specimen by Organism specific culture	25	25	NA
-3029287	+	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	25	22	NA
-3035350	Resultat: 1+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	25	25	NA
-*	Nega	0	1	*	24	19	NA
-*	Negat pmy/ml	0	1	*	24	24	NA
-*	negativ.	0	1	*	24	23	NA
-3002582	+/- intact	NA	0	Erythrocytes [#/volume] in Urine	24	24	NA
-3035350	++++	1	1	Ketones [Presence] in Urine by Test strip	24	23	NA
-*	-Negatiivinen	0	1	*	23	23	NA
-3003694	A Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	23	23	NA
-3009261	Vastaus: 3+	NA	0	Glucose [Presence] in Urine by Test strip	23	17	NA
-3011397	Tutkimuksen tulos: +++	NA	0	Hemoglobin [Presence] in Urine by Test strip	23	21	NA
-3035162	+(pos)	1	1	Adenovirus Ag [Presence] in Nasopharynx	23	23	NA
-3035350	Tutkimuksen tulos: 2+	NA	0	Ketones [Presence] in Urine by Test strip	23	21	NA
-3037121	+1	NA	0	Protein [Mass/volume] in Urine	23	22	NA
-3041184	+(pos)	1	1	Isoniazid [Presence] in Urine	23	10	NA
-*	Provresultat: Negat Lomake	0	1	*	22	11	NA
-*	Resultat: Neg. Lomake	0	1	*	22	19	NA
-3014051	Vastaus: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	22	18	NA
-3018095	+3	NA	0	Leukocytes [#/volume] in Urine	22	20	NA
-3018095	3 +	NA	0	Leukocytes [#/volume] in Urine	22	22	NA
-3021601	Resultat: + Lomake	NA	0	Nitrite [Presence] in Urine by Test strip	22	20	NA
-3024135	StrA +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	22	22	NA
-3035350	5+	NA	0	Ketones [Presence] in Urine by Test strip	22	22	NA
-3035350	Resultat: 2+ l	NA	0	Ketones [Presence] in Urine by Test strip	22	20	NA
-*	O, Rh(D) Pos	NA	1	*	21	21	NA
-*	Ottotapa: KS KeskisuihkuRakkoaika: 2Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	*	21	20	NA
-*	Provresultat: negativ Lomake	0	1	*	21	21	NA
-*	Tutkimuksen tulos: NEG.	0	1	*	21	7	NA
-*	VILJELY:: NEGATIIVINEN	0	1	*	21	18	NA
-3009261	Tutkimuksen tulos: 1+	NA	0	Glucose [Presence] in Urine by Test strip	21	21	NA
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	21	20	NA
-*	Negat. Titteri	0	1	*	20	14	NA
-*	Tutkimuksen tulos: Positiivinen.	1	1	*	20	19	NA
-3002582	2 +	NA	0	Erythrocytes [#/volume] in Urine	20	19	NA
-3010380	+/-	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	20	20	NA
-3011397	Vastaus: 1+	NA	0	Hemoglobin [Presence] in Urine by Test strip	20	13	NA
-3014051	+-	NA	0	Protein [Presence] in Urine by Test strip	20	20	NA
-3014051	Vastaus: +/-	NA	0	Protein [Presence] in Urine by Test strip	20	16	NA
-3018095	Tutkimuksen tulos: 2+	NA	0	Leukocytes [#/volume] in Urine	20	19	NA
-3024135	StrA ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	20	20	NA
-3029937	+1	NA	0	Albumin [Presence] in Urine by Test strip	20	20	NA
-3029937	Provresultat: 1+ Lomake	NA	0	Albumin [Presence] in Urine by Test strip	20	16	NA
-3035350	4+	1	1	Ketones [Presence] in Urine by Test strip	20	20	NA
-3050238	Ca-pyrof+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	20	18	NA
-*	Lopull.neg	0	1	*	19	19	NA
-3014051	Provresultat: +/- Lomake	NA	0	Protein [Presence] in Urine by Test strip	19	17	NA
-3014051	Resultat: +	NA	0	Protein [Presence] in Urine by Test strip	19	11	NA
-3014051	Vastaus: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	19	17	NA
-3021879	+/-	NA	0	Hepatitis B virus core Ab [Presence] in Serum	19	17	NA
-3024135	StrG/C+	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	19	18	NA
-3025149	+	NA	0	Bordetella pertussis IgA Ab [Units/volume] in Serum	19	16	NA
-3025941	norm.fl+++	NA	0	Bacteria identified in Stool by Culture	19	18	NA
-3035350	Tutkimuksen tulos: ++	NA	0	Ketones [Presence] in Urine by Test strip	19	19	NA
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.025 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	19	19	NA
-*	Tutkimuksen tulos: POSIT.	1	1	*	18	18	NA
-3002582	3 +	NA	0	Erythrocytes [#/volume] in Urine	18	18	NA
-3014973	+/-	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	18	18	NA
-3024135	+++RYHMÄ A	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	18	14	NA
-3024135	Tehty Streptococcus dysgalactiae ssp equisimilis / +++Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	18	18	NA
-3025987	+(pos)	1	1	Albumin [Presence] in Urine	18	18	NA
-3026389	Resultat: ++ Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	18	16	NA
-3029937	+(pos)	1	1	Albumin [Presence] in Urine by Test strip	18	18	NA
-3029937	Provresultat: 2+ Lomake	NA	0	Albumin [Presence] in Urine by Test strip	18	12	NA
-3037467	4+	NA	0	Urinalysis macro (dipstick) panel - Urine	18	16	NA
-3038288	+(pos)*	1	1	Influenza virus B RNA [Presence] in Specimen by NAA with probe detection	18	18	NA
-*	+(Pos)	1	1	*	17	17	NA
-*	E -ABORh: A Rh(D)pos P -VRAb-O: Negat	NA	1	*	17	17	NA
-*	E -ABORh: O Rh(D)pos P -VRAb-O: Negat	NA	1	*	17	17	NA
-*	Negat. AU/ml	0	1	*	17	10	NA
-*	Provresultat: POSIT	1	1	*	17	14	NA
-*	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta: Ei1. LÖYDÖS: Negatiivinen	0	1	*	17	17	NA
-*	negat indeksi	0	1	*	17	15	NA
-3009261	Resultat: +	NA	0	Glucose [Presence] in Urine by Test strip	17	13	NA
-3013512	Tehty+V4R	NA	0	EKG study	17	17	NA
-3014051	Provresultat: 1+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	17	16	NA
-3016251	Tutkimuksen tulos: +	NA	0	Hemoglobin.gastrointestinal [Presence] in Stool	17	11	NA
-3018095	+2	NA	0	Leukocytes [#/volume] in Urine	17	17	NA
-3018095	2 +	NA	0	Leukocytes [#/volume] in Urine	17	17	NA
-3018095	4 +	NA	0	Leukocytes [#/volume] in Urine	17	15	NA
-3018095	Tutkimuksen tulos: 1+	NA	0	Leukocytes [#/volume] in Urine	17	17	NA
-3024135	Tehty STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / ++Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	17	17	NA
-3024135	Tehty STREPTOCOCCUS PYOGENES(A)  / +Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	17	17	NA
-3035350	Provresultat: 2+	NA	0	Ketones [Presence] in Urine by Test strip	17	17	NA
-3044889	jivex+am	NA	0	12 lead EKG panel	17	17	NA
-*	-Neg	0	1	*	16	16	NA
-*	NEGA	0	1	*	16	7	NA
-*	Resultat: neg %	0	1	*	16	15	NA
-3005570	2+	NA	0	Glucose [Moles/volume] in Urine	16	13	NA
-3009261	Tutkimuksen tulos: +	NA	0	Glucose [Presence] in Urine by Test strip	16	15	NA
-3014051	Vastaus: 1+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	16	14	NA
-3044889	ann.muk+jivex	NA	0	12 lead EKG panel	16	16	NA
-36304419	Provresultat: 3+	NA	0	Bacteria [Presence] in Urine	16	13	NA
-706180	+(pos)	1	1	SARS-CoV-2 (COVID-19) IgM Ab [Presence] in Serum, Plasma or Blood by Rapid immunoassay	16	14	NA
-706181	+(pos)	1	1	SARS-CoV-2 (COVID-19) IgG Ab [Presence] in Serum, Plasma or Blood by Rapid immunoassay	16	16	NA
-*	TehtyNEGAT	0	1	*	15	15	NA
-3003344	4+	1	1	Hemoglobin [Presence] in Urine	15	15	NA
-3003694	O Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	15	15	NA
-3014051	Provresultat: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	15	12	NA
-3014051	Resultat: 3+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	15	14	NA
-3018834	+	NA	0	Bilirubin.total [Presence] in Urine by Test strip	15	13	NA
-3019832	+/-	NA	0	Treponema pallidum Ab [Presence] in Serum	15	9	NA
-3021601	Vastaus: +	NA	0	Nitrite [Presence] in Urine by Test strip	15	13	NA
-3024135	StrC +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	15	15	NA
-3024135	StrG/C+++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	15	15	NA
-3024135	Tutkimuksen tulos: Ps-StrVi Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) +++Herkkyysmääritys 1.Penisilliini S Kefuroksiimi S Erytromysiini S Klindamysiini S 1. Streptococcus pyogenes (Beetahemolyyttinen streptokokki ryhmä A) (Nieluerite)	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	15	15	NA
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri 2+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	15	15	NA
-3045683	02+.05-	NA	1	HLA typing for celiac disease panel - Blood or Tissue	15	15	HLA genotype
-*	Neg (-)	0	1	*	14	14	NA
-*	POS.	1	1	*	14	14	NA
-*	Tutkimuksen tulos: Negatiivinen streptokokkiviljely	0	1	*	14	14	NA
-3003344	++++	1	1	Hemoglobin [Presence] in Urine	14	14	NA
-3009261	1+ *	NA	0	Glucose [Presence] in Urine by Test strip	14	14	NA
-3009261	Resultat: +++	NA	0	Glucose [Presence] in Urine by Test strip	14	8	NA
-3009261	Tutkimuksen tulos: 2+	NA	0	Glucose [Presence] in Urine by Test strip	14	14	NA
-3009261	Vastaus: +++	NA	0	Glucose [Presence] in Urine by Test strip	14	7	NA
-3009261	Vastaus: 1+	NA	0	Glucose [Presence] in Urine by Test strip	14	14	NA
-3011397	+H	NA	0	Hemoglobin [Presence] in Urine by Test strip	14	14	NA
-3014051	+1	NA	0	Protein [Presence] in Urine by Test strip	14	14	NA
-3014051	Provresultat: +	NA	0	Protein [Presence] in Urine by Test strip	14	14	NA
-3014051	Provresultat: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	14	12	NA
-3024135	Tehty Streptococcus pyogenes / +++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	14	14	NA
-3024135	Tehty Streptococcus pyogenes / +Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	14	13	NA
-3033319	+(Pos)	1	1	Streptococcus pyogenes Ag [Presence] in Throat	14	14	NA
-3035350	Tutkimuksen tulos: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	14	12	NA
-3035350	Vastaus: 1+ l	NA	0	Ketones [Presence] in Urine by Test strip	14	10	NA
-*	B RhD Pos	NA	1	*	13	13	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettä ei viljellä.	0	1	*	13	12	NA
-*	NEg	0	1	*	13	10	NA
-*	Provresultat: Pos	1	1	*	13	11	NA
-*	Provresultat: neg -	0	1	*	13	11	NA
-*	Tutkimuksen tulos: POSITIIVINEN	1	1	*	13	13	NA
-*	Vastaus: Pos.	1	1	*	13	9	NA
-*	negat titteri	0	1	*	13	10	NA
-*	negatNäytteenoton syy: VTI epäilyOttotapa: keskisuihkuRakkoaika: < 4 h	0	1	*	13	12	NA
-3011397	Heikko+	NA	0	Hemoglobin [Presence] in Urine by Test strip	13	13	NA
-3014051	+++*	NA	0	Protein [Presence] in Urine by Test strip	13	12	NA
-3014051	++++	NA	0	Protein [Presence] in Urine by Test strip	13	13	NA
-3014051	Resultat: +-	NA	0	Protein [Presence] in Urine by Test strip	13	10	NA
-3014051	Vastaus: 2+ Lomake	NA	0	Protein [Presence] in Urine by Test strip	13	12	NA
-3020321	tehty; Streptococcus agalactiae +++	NA	0	Streptococcus agalactiae [Presence] in Vaginal fluid by Organism specific culture	13	12	NA
-3037121	1 +	NA	0	Protein [Mass/volume] in Urine	13	13	NA
-40758895	++++	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	13	10	NA
-*	E -ABORh: A Rh (D) pos P -VRAb-O: Negat	NA	1	*	12	12	NA
-*	E -ABORh: O Rh (D) pos P -VRAb-O: Negat	NA	1	*	12	12	NA
-*	Negat. titteri	0	1	*	12	12	NA
-*	Resultat: Negat.	0	1	*	12	5	NA
-*	Tehty. Negatiivinen	0	1	*	12	9	NA
-*	Y1000.00*S-HBsAb positiivinen.Tulos voi liittyä aikaisemmin sairastettuuninfektioon tai potilas on rokotettu.	1	1	*	12	9	NA
-*	tehty 1. LÖYDÖS: NEGATIIVINEN	0	1	*	12	12	NA
-3011397	Provresultat: +	NA	0	Hemoglobin [Presence] in Urine by Test strip	12	12	NA
-3014051	Vastaus: 3+	NA	0	Protein [Presence] in Urine by Test strip	12	9	NA
-3014973	+++	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	12	9	NA
-3018095	1 +	NA	0	Leukocytes [#/volume] in Urine	12	12	NA
-3024135	StrG +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	NA
-3024135	TEHTY; STREPTOCOCCUS BETAHEMOLYTICUS (EI A,C,G) Epätodennäköinen patogeeni.     Osannolik pathogen.   ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	NA
-3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) ++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	11	NA
-3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	12	12	NA
-3035350	2+ *	NA	0	Ketones [Presence] in Urine by Test strip	12	12	NA
-3035350	Vastaus: 1+	NA	0	Ketones [Presence] in Urine by Test strip	12	12	NA
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.025 veri 2+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	12	11	NA
-3044889	jivex + am	NA	0	12 lead EKG panel	12	12	NA
-3051714	+(pos)	1	1	Fibrin D-dimer FEU [Mass/volume] in Platelet poor plasma	12	11	NA
-40758897	+*	NA	0	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	12	12	NA
-40759836	+/-	NA	0	Histone Ab [Presence] in Serum by Immunoblot	12	12	NA
-*	- neg	0	1	*	11	6	NA
-*	Neg-	0	1	*	11	9	NA
-*	Resultat: negativ %	0	1	*	11	11	NA
-*	tehty 1. LÖYDÖS: Negatiivinen	0	1	*	11	9	NA
-3009261	Vastaus: 2+	NA	0	Glucose [Presence] in Urine by Test strip	11	7	NA
-3010380	+	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Cerebral spinal fluid	11	11	NA
-3011397	Provresultat: +++	NA	0	Hemoglobin [Presence] in Urine by Test strip	11	11	NA
-3014051	4+ *	NA	0	Protein [Presence] in Urine by Test strip	11	10	NA
-3014051	Tutkimuksen tulos: + Lomake	NA	0	Protein [Presence] in Urine by Test strip	11	11	NA
-3018095	+1	NA	0	Leukocytes [#/volume] in Urine	11	11	NA
-3018095	Tutkimuksen tulos: 4+	NA	0	Leukocytes [#/volume] in Urine	11	10	NA
-3018954	+(pos)	1	1	Choriogonadotropin [Presence] in Urine	11	11	NA
-3023511	+(pos)	1	1	Choriogonadotropin [Units/volume] in Urine	11	11	NA
-3024135	StrA +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
-3024135	StrG/C++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	10	NA
-3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: ++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
-3024135	tehty; STREPTOCOCCUS DYSGALACTIAE (C/G) +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	11	11	NA
-3029937	1 +	NA	0	Albumin [Presence] in Urine by Test strip	11	11	NA
-3031040	Tutkimuksen tulos: +	NA	0	Bacteria [#/volume] in Urine by Automated count	11	11	NA
-3037121	+2	NA	0	Protein [Mass/volume] in Urine	11	10	NA
-3037467	TEHTY U-Omp: >1.030U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	11	11	NA
-3050238	Muu kide+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	11	11	NA
-3050238	URAAT+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	11	11	NA
-3050238	Uraat+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	11	11	NA
-36304419	++++	NA	0	Bacteria [Presence] in Urine	11	10	NA
-*	- (Neg.)	0	1	*	10	10	NA
-*	AB RhD Pos	NA	1	*	10	10	NA
-*	B, Rh(D) Pos	NA	1	*	10	10	NA
-*	E-ABORh: O Rh(D) pos P-VRAb-O: negat	NA	1	*	10	10	NA
-*	Negativ.	0	1	*	10	9	NA
-*	Provresultat: NEGAT l	0	1	*	10	10	NA
-*	Resultat: POS	1	1	*	10	9	NA
-*	Tutkimuksen tulos: pos.	1	1	*	10	9	NA
-3002582	1 +	NA	0	Erythrocytes [#/volume] in Urine	10	10	NA
-3003694	AB+(pos)	NA	0	ABO and Rh group [Type] in Blood	10	10	NA
-3008116	1+	NA	0	Ketones [Moles/volume] in Urine by Test strip	10	9	NA
-3008230	Tutkimuksen tulos: +/- AU/ml	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	10	7	NA
-3009261	Resultat: 4+ Lomake	NA	0	Glucose [Presence] in Urine by Test strip	10	5	NA
-3009261	Tutkimuksen tulos: ++	NA	0	Glucose [Presence] in Urine by Test strip	10	8	NA
-3015736	++	NA	0	pH of Urine	10	10	NA
-3016251	h+	NA	0	Hemoglobin.gastrointestinal [Presence] in Stool	10	8	NA
-3016879	+(pos)	1	1	Cocaine [Presence] in Urine	10	6	NA
-3016888	Tutkimuksen tulos: +/-	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	10	10	NA
-3019150	++	NA	0	Specific gravity of Urine by Refractometry	10	10	NA
-3019150	+++	NA	0	Specific gravity of Urine by Refractometry	10	10	NA
-3021601	++	1	1	Nitrite [Presence] in Urine by Test strip	10	10	NA
-3021601	2+	NA	0	Nitrite [Presence] in Urine by Test strip	10	10	NA
-3021601	Resultat: ++	NA	0	Nitrite [Presence] in Urine by Test strip	10	7	NA
-3021601	Tutkimuksen tulos: 1+	NA	0	Nitrite [Presence] in Urine by Test strip	10	9	NA
-3022907	+++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	NA
-3022907	++++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	NA
-3022907	2+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	10	NA
-3022907	4+	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	10	7	NA
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	10	10	NA
-3024135	Tehty Viljely: STREPTOCOCCUS PYOGENES(A)  / +++Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	10	10	NA
-3029287	++	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	10	10	NA
-3031040	Resultat: >10*5+bl.fl.	NA	0	Bacteria [#/volume] in Urine by Automated count	10	10	NA
-3033319	+(pos) Heikko positiivinen.	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	10	10	NA
-3035350	Provresultat: +	NA	0	Ketones [Presence] in Urine by Test strip	10	9	NA
-3037467	eryt+/-	NA	0	Urinalysis macro (dipstick) panel - Urine	10	10	NA
-3050081	+(pos)	1	1	Neutrophils [Presence] in Nose by Wright stain	10	10	NA
-36304419	Provresultat: 2+	NA	0	Bacteria [Presence] in Urine	10	7	NA
-36304419	Vastaus: +	NA	0	Bacteria [Presence] in Urine	10	8	NA
-40758897	++*	NA	0	Direct antiglobulin test.IgG specific reagent [Presence] on Red Blood Cells	10	9	NA
-42868415	+/-	NA	0	European tick borne encephalitis virus IgM Ab [Presence] in Cerebral spinal fluid by Immunoassay	10	10	NA
-*	-Negat	0	1	*	9	9	NA
-*	A Rh pos	NA	1	*	9	8	NA
-*	E-ABORh: A Rh(D) pos P-VRAb-O: negat	NA	1	*	9	9	NA
-*	NEGAT g/l	0	1	*	9	9	NA
-*	NEGAT.Vastaus perustuu bakteeri- ja leukosyyttilaskentaan.	0	1	*	9	8	NA
-*	Negat..	0	1	*	9	7	NA
-*	Provresultat: Negativ Lomake	0	1	*	9	9	NA
-*	Provresultat: negat /l	0	1	*	9	8	NA
-*	Provresultat: pos.	1	1	*	9	9	NA
-*	Resultat: posit Lomake	1	1	*	9	8	NA
-*	Vastaus: Pos	1	1	*	9	7	NA
-*	neg*	0	1	*	9	8	NA
-*	negatiiv	0	1	*	9	8	NA
-3002582	++++ 10E6/l	NA	0	Erythrocytes [#/volume] in Urine	9	9	NA
-3002582	+2	NA	0	Erythrocytes [#/volume] in Urine	9	9	NA
-3003694	B Rh:+pos	NA	0	ABO and Rh group [Type] in Blood	9	9	NA
-3009261	2+ *	NA	0	Glucose [Presence] in Urine by Test strip	9	8	NA
-3009261	Provresultat: +++	NA	0	Glucose [Presence] in Urine by Test strip	9	8	NA
-3011397	++++	1	1	Hemoglobin [Presence] in Urine by Test strip	9	9	NA
-3011397	Vastaus: 2+	NA	0	Hemoglobin [Presence] in Urine by Test strip	9	8	NA
-3014051	4+	1	1	Protein [Presence] in Urine by Test strip	9	9	NA
-3014051	Tutkimuksen tulos: +/-	NA	0	Protein [Presence] in Urine by Test strip	9	9	NA
-3024135	StrG +	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	7	NA
-3024135	StrG++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	8	NA
-3024135	Tehty 1. LÖYDÖS: (Viljely) Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
-3024135	Tehty 1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +++C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja 1. polven kefalosporiineille. Mikäli herkkyystutkimus löydökselle tarvitaan, sen voi pyytää 3 vrk:n kuluessa ottamalla yhteyttä asiakaspalveluun.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
-3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta: ei1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
-3024135	Tehty Streptococcus pyogenes / ++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.Akkreditoitu tutkimus.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	9	9	NA
-3027944	+,ei varm.	NA	0	Amphetamines [Presence] in Urine	9	9	NA
-3029287	+++	NA	0	Urinalysis microscopic panel [#/volume] - Urine by Automated count	9	9	NA
-3029937	Heikko+	NA	0	Albumin [Presence] in Urine by Test strip	9	9	NA
-3033319	Posit+	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	9	9	NA
-3037121	4+	NA	0	Protein [Mass/volume] in Urine	9	9	NA
-3044889	Am+jivex	NA	0	12 lead EKG panel	9	9	NA
-3044889	Mukaan+jivex	NA	0	12 lead EKG panel	9	9	NA
-3044889	jivex+am.	NA	0	12 lead EKG panel	9	9	NA
-3050238	Na-uraat+	NA	0	Crystals [Presence] in Synovial fluid by Light microscopy	9	6	NA
-36304419	Vastaus: 3+	NA	0	Bacteria [Presence] in Urine	9	5	NA
-40763480	+(pos)	1	1	Human metapneumovirus Ag [Presence] in Specimen	9	9	NA
-706170	+(pos)	1	1	SARS-CoV-2 (COVID-19) RNA [Presence] in Specimen by NAA with probe detection	9	9	NA
-*	+pos	1	1	*	8	8	NA
-*	- Neg	0	1	*	8	8	NA
-*	-(neg) Lopullinen vastaus	0	1	*	8	6	NA
-*	NEGATNäytteen laatu:nenä-nielu	0	1	*	8	8	NA
-*	NEgat	0	1	*	8	8	NA
-*	Neg Lopullinen vastaus	0	1	*	8	8	NA
-*	Negat. Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:-Kliiniset tiedot: Oireet:Kliiniset tiedot: Muuta huomioitavaa:Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	0	1	*	8	8	NA
-*	Negatiivin	0	1	*	8	8	NA
-*	Resultat: Negativ Lomake	0	1	*	8	8	NA
-*	Tutkimuksen tulos: NEGATIIVINEN.	0	1	*	8	8	NA
-*	posit.*	1	1	*	8	7	NA
-3009261	Över 3+	NA	0	Glucose [Presence] in Urine by Test strip	8	7	NA
-3011258	+(pos)	1	1	Bilirubin.total [Presence] in Urine	8	7	NA
-3011397	+1	NA	0	Hemoglobin [Presence] in Urine by Test strip	8	8	NA
-3011397	Tutkimuksen tulos: 3+	NA	0	Hemoglobin [Presence] in Urine by Test strip	8	8	NA
-3013139	+/-	NA	0	Helicobacter pylori Ag [Presence] in Stool	8	8	NA
-3014051	1 +	NA	0	Protein [Presence] in Urine by Test strip	8	8	NA
-3015736	+++	NA	0	pH of Urine	8	8	NA
-3018834	+(pos)	1	1	Bilirubin.total [Presence] in Urine by Test strip	8	7	NA
-3024135	Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinilleja kefalosporiineille sekä yleensä herkkiä klindamysiinille.Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	NA
-3024135	Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Strep.dysgalact(C/G) Määrä: +C- tai G-ryhmän beetahemolyyttinen streptokokki.Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	NA
-3024135	Tehty Viljely: STREPTOC. DYSGALACTIAE SSP EQUISIMILIS / +++Beetahemolyyttinen streptokokki, C/G-ryhmä.Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	8	8	NA
-3024740	+/pos	1	1	Streptococcus.beta-hemolytic [Presence] in Specimen by Organism specific culture	8	8	NA
-3025149	++	NA	0	Bordetella pertussis IgA Ab [Units/volume] in Serum	8	8	NA
-3025941	norm.fl +++	NA	0	Bacteria identified in Stool by Culture	8	8	NA
-3026389	Vastaus: +++ Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	8	7	NA
-3031040	+	NA	0	Bacteria [#/volume] in Urine by Automated count	8	7	NA
-3035350	2++	NA	0	Ketones [Presence] in Urine by Test strip	8	8	NA
-3035350	H+	NA	0	Ketones [Presence] in Urine by Test strip	8	7	NA
-3037467	leuk 2+	NA	0	Urinalysis macro (dipstick) panel - Urine	8	8	NA
-3044938	Tutkimuksen tulos: +(pos)	1	1	Influenza virus A RNA [Presence] in Specimen by NAA with probe detection	8	8	NA
-36304419	Tutkimuksen tulos: +	NA	0	Bacteria [Presence] in Urine	8	6	NA
-42868414	+/-	NA	0	European tick borne encephalitis virus IgM Ab [Presence] in Serum by Immunoassay	8	8	NA
-*	+ (Pos)	1	1	*	7	7	NA
-*	- negat	0	1	*	7	7	NA
-*	A RhD Neg	NA	1	*	7	6	NA
-*	Resultat: pos. Lomake	1	1	*	7	5	NA
-*	Tutkimuksen tulos: POS NNNNN	1	1	*	7	7	NA
-*	ULTRAMAXTUTKIMUS VASTAANOTOLLA  negatiivinen	0	1	*	7	7	NA
-*	Vastaus: Neg -	0	1	*	7	6	NA
-*	Virtsanäytetyyppi: PLV: alle 4 hMIKSI NÄYTE ON OTETTU?: KontrolliBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	*	7	7	NA
-1002224	Kts. Liite {Liite:unikysely+ess}	NA	0	Polysomnography panel	7	7	NA
-3002582	+1	NA	0	Erythrocytes [#/volume] in Urine	7	7	NA
-3002582	+3	NA	0	Erythrocytes [#/volume] in Urine	7	6	NA
-3005880	+(pos)	1	1	Parainfluenza virus 3 Ag [Presence] in Specimen	7	7	NA
-3008230	+/- AU/ml	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	7	5	NA
-3009261	+/-	NA	0	Glucose [Presence] in Urine by Test strip	7	7	NA
-3009261	Provresultat: +	NA	0	Glucose [Presence] in Urine by Test strip	7	7	NA
-3011397	Provresultat: +/-	NA	0	Hemoglobin [Presence] in Urine by Test strip	7	7	NA
-3011397	Resultat: +	NA	0	Hemoglobin [Presence] in Urine by Test strip	7	6	NA
-3014051	Provresultat: +-	NA	0	Protein [Presence] in Urine by Test strip	7	6	NA
-3014051	Tutkimuksen tulos: 3+	NA	0	Protein [Presence] in Urine by Test strip	7	5	NA
-3014973	+	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Cerebral spinal fluid	7	7	NA
-3016251	+/pos	1	1	Hemoglobin.gastrointestinal [Presence] in Stool	7	5	NA
-3016888	+/- AU/ml	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	7	5	NA
-3016888	Tutkimuksen tulos: +/- AU/ml	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	7	6	NA
-3021601	+++	NA	0	Nitrite [Presence] in Urine by Test strip	7	7	NA
-3022907	++	NA	0	Direct antiglobulin test.polyspecific reagent [Presence] on Red Blood Cells	7	6	NA
-3024135	+++RYHMÄ G	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	6	NA
-3024135	Tehty 1. LÖYDÖS: Strep.betahemol. (G) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	NA
-3024135	Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Strep.pyogenes (A) Määrä: ++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	NA
-3024135	Tehty----- LOPULLINEN VASTAUS -----1. LÖYDÖS: (Viljely) STREP.BETA-HAEM.G/C  Määrä: +++   Beta-hemol. streptokokit ovat yl. herkkiä    penisill., kefalospor. ja klindamys.      Erytromysiiniresistenssiä esiintyy.   Herkkyysmääritys pyydettävä tarvittaessa   erikseen.   Bakteerikantaa säilytetään 7 vuorokautta.----- LOPULLINEN VASTAUS -----	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	7	7	NA
-3025941	Tehty Campylobacter jejuni / +++Oireetonta tai lieväoireista potilasta ei tarvitse hoitaa antibiootein.En asymtomatisk patient eller en patient med lätt symtom behöver inte behandlas med antibiotika.CIPROFLOXACIN (R)ATSITROMYCIN (S)DOXICYCLINE (R)ERYTROMYCIN (S)Tutkimus sisältää osatutkimukset F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.Analysen innehåller delanalyserna F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.	NA	0	Bacteria identified in Stool by Culture	7	7	NA
-3025941	Tehty Campylobacter jejuni / ++Oireetonta tai lieväoireista potilasta ei tarvitse hoitaa antibiootein.En asymtomatisk patient eller en patient med lätt symtom behöver inte behandlas med antibiotika.CIPROFLOXACIN (R)ATSITROMYCIN (S)DOXICYCLINE (R)ERYTROMYCIN (S)Tutkimus sisältää osatutkimukset F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.Analysen innehåller delanalyserna F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.	NA	0	Bacteria identified in Stool by Culture	7	7	NA
-3026389	Resultat: + Lomake	NA	0	Candida sp identified in Specimen by Organism specific culture	7	7	NA
-3029937	+ NNNNN	NA	0	Albumin [Presence] in Urine by Test strip	7	6	NA
-3033319	+ (Pos)	1	1	Streptococcus pyogenes Ag [Presence] in Throat	7	7	NA
-3035350	Provresultat: 1+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	7	7	NA
-3035350	Tutkimuksen tulos: +++	NA	0	Ketones [Presence] in Urine by Test strip	7	6	NA
-3037121	2 +	NA	0	Protein [Mass/volume] in Urine	7	7	NA
-3037467	TEHTY U-Omp: 1.020U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
-3037467	TEHTY U-Omp: 1.020U-pH-O: 7.0U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
-3037467	TEHTY U-Omp: 1.025U-pH-O: 5.5U-Gluk-O: negU-NNNNN-O: negU-Eryt-O: +U-Alb-O: negU-Nitr-O: negU-Leuk-O: neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.015 veri 1+ ph 5 prot neg nitr neg leuk neg	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
-3037467	Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri neg ph 5 prot neg nitr neg leuk 1+	NA	0	Urinalysis macro (dipstick) panel - Urine	7	7	NA
-3043649	+(pos)	1	1	Fibrin monomer [Presence] in Platelet poor plasma by Hemagglutination	7	6	NA
-3045424	+(pos)	1	1	Erythrocytes [Presence] in Urine	7	5	NA
-40758895	++*	NA	0	Direct antiglobulin test.complement C3d specific reagent [Presence] on Red Blood Cells	7	7	NA
-40759843	+/-	NA	0	Sjogrens syndrome-A extractable nuclear Ab [Presence] in Serum by Immunoblot	7	7	NA
-*	- (NEG)	0	1	*	6	6	NA
-*	<0.1 Erittelytutkimuksia (NNNNN (g6), hevonen (e3), NNNNN (t3),pujo (w6), kotipölypunkki D.pteronyssinus (d1), kissa (e1),koira (e5), NNNNN Cladosporium herbarum (m2)) ei ole tehty,koska seulonta on negatiivinen.	0	1	*	6	6	NA
-*	ARhD pos	NA	1	*	6	6	NA
-*	Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettä ei viljellä.	0	1	*	6	6	NA
-*	Neg(-)	0	1	*	6	6	NA
-*	Resultat: Neg -	0	1	*	6	6	NA
-*	Resultat: Pos. Lomake	1	1	*	6	6	NA
-*	Resultat: Positiv	1	1	*	6	6	NA
-*	Tehty 1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	*	6	6	NA
-*	Vastaus: Negat. Lomake	0	1	*	6	6	NA
-*	negat %	0	1	*	6	6	NA
-3005570	+1	NA	0	Glucose [Moles/volume] in Urine	6	6	NA
-3005570	1 +	NA	0	Glucose [Moles/volume] in Urine	6	6	NA
-3008230	Tutkimuksen tulos: +/-	NA	0	Borrelia burgdorferi IgM Ab [Units/volume] in Serum	6	6	NA
-3009261	Resultat: 1+ Lomake	NA	0	Glucose [Presence] in Urine by Test strip	6	6	NA
-3011397	+/- intact	NA	0	Hemoglobin [Presence] in Urine by Test strip	6	6	NA
-3011397	Provresultat: ++	NA	0	Hemoglobin [Presence] in Urine by Test strip	6	6	NA
-3014051	+heikko	NA	0	Protein [Presence] in Urine by Test strip	6	6	NA
-3014051	Resultat: +- Lomake	NA	0	Protein [Presence] in Urine by Test strip	6	5	NA
-3016888	Tutkimuksen tulos: ++	NA	0	Borrelia burgdorferi IgG Ab [Units/volume] in Serum	6	5	NA
-3020229	+/-	NA	0	Cytomegalovirus DNA [Presence] in Specimen by NAA with probe detection	6	6	NA
-3024135	TEHTY; STREPTOCOCCUS PYOGENES(A)  A,C ja G-ryhmän streptokokit ovat NNNNN herkkiä  penisilliinille ja kefalosporiineille.  A-ryhmän streptokokeista (S.pyogenes) 4% ja C/G-ryhmän  streptokokeista (S.dysgalactiae)10% on resistenttejä  makrolideille ja klindamysiinille.     Streptokocker som hör NNNNN A-, C- eller G-grupper är alltid  känsliga för penicillin och cefalosporiner. 4% av  streptokocker i grupp A och 10% av streptokocker i grupper C  eller G (S.dysgalactiae) är resistenta mot makrolider och  klindamycin.   +++	NA	0	Streptococcus.beta-hemolytic [Presence] in Throat by Organism specific culture	6	5	NA
-3029937	+2	NA	0	Albumin [Presence] in Urine by Test strip	6	6	NA
-3033319	Posit +	NA	0	Streptococcus pyogenes Ag [Presence] in Throat	6	6	NA
-3035350	+1	NA	0	Ketones [Presence] in Urine by Test strip	6	6	NA
-3035350	1 +	NA	0	Ketones [Presence] in Urine by Test strip	6	6	NA
-3035350	Provresultat: 2+ l	NA	0	Ketones [Presence] in Urine by Test strip	6	6	NA
-3035350	Resultat: 2+ Lomake	NA	0	Ketones [Presence] in Urine by Test strip	6	6	NA
-3037467	+2	NA	0	Urinalysis macro (dipstick) panel - Urine	6	6	NA
-3044212	+/-	NA	0	Herpes simplex virus 1+2 IgM Ab [Presence] in Cerebral spinal fluid	6	6	NA
-3044254	+(pos)*	1	1	Respiratory syncytial virus RNA [Presence] in Specimen by NAA with probe detection	6	6	NA
-*	AB, Rh(D) Pos	NA	1	*	5	5	NA
-*	Negat NNNNN	0	1	*	5	5	NA
-*	Tutkimuksen tulos: NEGAT l	0	1	*	5	5	NA
-*	heikko pos.	1	1	*	5	5	NA
-*	negat-	0	1	*	5	5	NA
-*	tehty; NEGATIIVINEN; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	0	1	*	5	5	NA
-1092202	Tutkimuksen tulos: +(pos)	1	1	Streptococcus pyogenes [Presence] in Specimen	5	5	NA
-3029937	++++	NA	0	Albumin [Presence] in Urine by Test strip	5	5	NA
+MEASUREMENT_FREE_TEXT	extracted::IS_POS	DECIDED	TESTS	COUNT	Npeople	NOTES
+NEGAT	0	1	u-keto-o; u-gluk-o; u-nitr-o; -cv19nho; u-baktvi	3030865	274725	NA
+negat	0	1	u-keto-o; u-gluk-o; u-nitr-o; u-prot-o; u-hb-o	2747151	211812	NA
+neg	0	1	u-keto-o; u-gluk-o; u-nitr-o; s-vrab-o; u-leuk-o	1061878	133479	NA
+Negat	0	1	-cv19nho; p-vrab-o; b-baktvi; u-nitr-o; u-keto-o	1018605	201377	NA
+NEG	0	1	s-vrab-o; -cv19nho; u-baktvi; s-hivagab; p-vrab-o	1001607	183959	NA
+Negat.	0	1	b-baktvi; u-bakt; -cv19nho; u-amfet-o; u-canna-o	631454	132152	NA
+Neg	0	1	-mrsavi; u-baktvi; u-gluk-o; u-nitr-o; u-keto-o	360621	84534	NA
++	1	1	u-hb-o; u-prot-o; u-leuk-o; u-nitr-o; u-leuk.	304953	100712	NA
+A RhD pos	NA	1	e-vrtark; e-aborh; e-veriryhmä,tarkistus; e-aborhsp; e-veriryhmäjarh	175294	66826	NA
+O RhD pos	NA	1	e-vrtark; e-aborh; e-veriryhmä,tarkistus; e-aborhsp; e-veriryhmäjarh	128834	48582	NA
+++	1	1	u-leuk-o; u-hb-o; u-prot-o; u-alb-o; u-leuk.	125438	53890	NA
+Posit.	1	1	u-bakt; u-bakteerit; -cv19nho; bakteeritvirtsasta; u-bakteeri	116973	54800	NA
++++	1	1	u-leuk-o; u-gluk-o; u-hb-o; u-leuk.; u-eryt-o	116171	47389	NA
+-(neg)	0	1	ps-straag; f-hhb-o; u-koka-o; infbnho; u-opiaa-o	111447	34708	NA
+NEGAT.	0	1	u-koka-o; u-opiaa-o; u-amfet-o; u-canna-o; u-metad-o	111316	9572	NA
+1+	1	1	u-eryt-o; u-leuk-o; u-prot-o; u-alb-o; u-keto-o	106262	43161	NA
+Negatiivinen	0	1	-cv19nho; -hpvnho; u-chtrnho; s-hivagab; u-gcnho	105338	43060	NA
+POSIT	1	1	-cv19nho; cv19nho; u-nitr-o; f-cldtnho; -infanho	95279	62051	NA
+Posit	1	1	-cv19nho; u-nitr-o; p-vrab-o; f-hhb-o; u-baktvi	75301	59260	NA
+posit	1	1	u-nitr-o; -cv19nho; -hhpvnho; u-nitr-o.; f-hhb-o	74456	39869	NA
+3+	1	1	u-leuk-o; u-eryt-o; u-gluk-o; u-leukosyytit(kval); u-glukoosi(kval)	72693	29133	NA
+B RhD pos	NA	1	e-vrtark; e-aborh; e-veriryhmä,tarkistus; e-aborhsp; e-veriryhmäjarh	68623	26283	NA
+2+	1	1	u-leuk-o; u-eryt-o; u-prot-o; u-alb-o; u-gluk-o	62215	29673	NA
+negat.	0	1	ps-strvi; -mrsavi; u-gluk-o; u-keto-o; u-leuk-o	58261	32683	NA
+POS	1	1	-cv19nho; s-vrab-o; u-bupre-o; cv19nho; u-bendi-o	54066	33679	NA
++*	1	1	u-hb-o; u-leuk-o; u-nitr-o; u-alb-o; u-keto-o	49041	13040	NA
+SEULPOS	1	1	u-baktvi; u-bakteeri,viljely; u-bakteeri,viljelyvirtsasta; u-bakt-vi; u-bakteeri,viljely,virtsa	37073	14689	NA
+negative	0	1	u-prot-o; u-keto-o; u-gluk-o; u-nitr-o; u-eryt-o	35320	2833	NA
+Tutkimuksen tulos: NEGAT	0	1	-cv19nho; s-hivagab; u-glukoosi(kval); u-asetoniaineet(kval); s-hbsag	34609	8577	NA
+AB RhD pos	NA	1	e-vrtark; e-aborh; e-veriryhmä,tarkistus; e-aborhsp; e-veriryhmäjarh	32747	12552	NA
+seulneg	0	1	b-baktvi; b-vervi2; b-vervi1; b-bakt-vi; b-vervi3	31350	9849	NA
+A RhD neg	NA	1	e-vrtark; e-aborh; e-aborhsp; e-veriryhmä,tarkistus; e-veriryhmäjarh	30594	9731	NA
+NEGATIVE	0	1	u-keto-o; u-gluk-o; u-leuk-o; u-eryt-o; u-alb-o	27083	2624	NA
+NEG NNNNN	0	1	u-bakt; bakteerit; sy-kide-o; e-coomb-o; u-koka-o	26718	11402	NA
+negatiivinen	0	1	-cv19nho; -cv19ag0; ps-straag; -cv19ag1; -cv19ag4	25400	18542	NA
+pos	1	1	u-nitr-o; s-vrab-o; b-sikiörh; p-vrab-o; p-vrabosp	24650	12264	NA
+POSIT*	1	1	-cv19nho; u-nitr-o; u-nitriitti(kval); u-chtrnho; f-hepyag	23860	17256	NA
+O RhD neg	NA	1	e-vrtark; e-aborh; e-aborhsp; e-veriryhmä,tarkistus; veriryhmäjarh,spr	22572	7416	NA
+++*	1	1	u-leuk-o; u-hb-o; u-alb-o; u-leukosyytit(kval); u-gluk-o	20622	7815	NA
+Pos	1	1	u-baktvi; ps-strvi; u-nitr-o; ps-straag; -cv19ag5	20201	11292	NA
++++*	1	1	u-leuk-o; u-hb-o; u-gluk-o; u-glukoosi(kval); u-alb-o	18150	6932	NA
+1+ NNNNN	1	1	u-eryt-o; u-alb-o; u-leuk-o; u-gluk-o; u-keto-o	17836	8758	NA
+Positiivinen	1	1	-cv19nho; -hpvnho; s-ana; ly-hlab27; b-hlakeli	15590	14007	NA
+Tutkimuksen tulos: NEG	0	1	-cv19nho; u-baktvi; s-hivagab; s-hcvab; s-hbsag	14129	4773	NA
++(pos)	1	1	f-hhb-o; ps-straag; u-bupre-o; u-bendi-o; u-metad-o	12939	6348	NA
+3+ NNNNN	1	1	u-leuk-o; u-eryt-o; u-gluk-o; u-alb-o; u-keto-o	12897	6160	NA
+B RhD neg	NA	1	e-vrtark; e-aborh; e-aborhsp; e-veriryhmä,tarkistus; e-veriryhmäjarh	11924	3803	NA
+2 vrk neg.	0	1	b-baktvi; b-bakteeri,viljely	11747	4888	NA
++00:00	NA	1	ras.aika	10509	7056	time offset
+Tutkimuksen tulos: Negat.	0	1	-cv19nho; u-amfetamiini(kval); u-kannabis(kval); u-kokaiini(kval); u-buprenorfiini(kval)	10469	3097	NA
+Tutkimuksen tulos: negat	0	1	s-covid-19-koronavirustauti,igg-vasta-aineet; u-gluk-o; u-nitr-o; u-keto-o; u-leuk-o	10234	4087	NA
++02:00	NA	1	ras.aika	10148	6887	time offset
+2+ NNNNN	1	1	u-leuk-o; u-alb-o; u-eryt-o; u-gluk-o; u-keto-o	9865	5577	NA
++/-	NA	1	u-eryt-o; u-prot; s-borrabm; s-borrabg; u-ery	9625	6866	NA
+A Rh POS	NA	1	e-abo-rh; veriryhmäjarh; e-aborh; e-abo/xko; veriryhmätarkistus/sopivuuskoe	9300	8010	NA
+Resultat: NEGAT	0	1	u-keto-o; u-gluk-o; u-prot-o; u-nitr-o; u-eryt-o	9058	687	NA
+A Rh(D)pos	NA	1	e-aborh; e-abovarm; e-abotark; e-aborh-t; e-vrtark	8321	5287	NA
+4+	1	1	u-eryt-o; u-gluk-o; u-leuk-o; u-leuk; u-kemseul,leuk	7550	5547	NA
+Tutkimuksen tulos: Negatiivinen	0	1	-cv19nho; s-hivagab; -chtrnho; -gcnho; u-neisseriagonorrhoeae,nukleiinihappo(kval)	7469	3328	NA
+Negative	0	1	u-veri-o; u-leuk-o; u-gluk-o; u-keto-o; u-nitr-o	7293	1143	NA
+Tutkimuksen tulos: neg	0	1	u-keto-o; u-gluk-o; u-nitr-o; u-alb-o; u-eryt-o	7185	1578	NA
+POSIT.	1	1	u-bendi-o; u-canna-o; u-bupre-o; u-amfet-o; u-metad-o	6928	1866	NA
+O Rh POS	NA	1	e-abo-rh; veriryhmäjarh; e-aborh; e-abo/xko; e-veriryhmäjarh	6826	5759	NA
+O Rh(D)pos	NA	1	e-aborh; e-abovarm; e-abotark; e-vrtark; e-aborh-t	6689	4103	NA
+neg.	0	1	u-gluk; u-keto-o; u-nitr-o; u-prot; u-gluk-o	6664	1966	NA
+NEGAT pmy/ml	0	1	u-baktvi	6433	4071	NA
+Seul negat	0	1	b-baktvi; b-bakteeri,viljelyverestä; bakteeriviljelyverestä; b-bakteeri,veriviljely; b-bakteeri,viljely	6312	2825	NA
+NEGATIIVINEN	0	1	-cv19ag4; -cv19ag5; u-baktjvi; -tbvi; pu-baktvi1	6216	2940	NA
++01:00	NA	1	ras.aika	6065	3828	time offset
+AB RhD neg	NA	1	e-vrtark; e-aborh; e-aborhsp; e-veriryhmä,tarkistus; veriryhmäjarh,spr	6025	1926	NA
+Tehty NEGAT	0	1	ps-strvi; f-salmvi; f-cldivit; f-cldtnho; -candvi	5801	5085	NA
+NEGAT Vastaus perustuu bakteeri- ja leukosyyttilaskentaan.	0	1	u-baktvi	5779	5020	NA
+Neg.	0	1	u-amfet-o; u-koka-o; u-metad-o; u-bendi-o; u-opiaa-o	5722	722	NA
+Provresultat: Negat	0	1	u-nitr-o; u-prot-o; u-keto-o; u-eryt-o; u-gluk-o	5713	736	NA
+++++	1	1	u-leuk-o; u-gluk-o; u-eryt-o; u-leuk; u-eryt	5636	4212	NA
+Tutkimuksen tulos: Neg	0	1	ps-strvi; u-baktvi; f-salmvi; f-baktvi1; u-gluk-o	5459	3145	NA
+1+*	1	1	u-eryt-o; u-leuk-o; u-prot-o; u-gluk-o; u-keto-o	5437	2249	NA
+posit*	1	1	u-bupre-o; u-bendi-o; u-chtrnho; u-metad-o; -cv19nho	5137	2396	NA
+positiivinen	1	1	-cv19nho; -cv19ag0; -cv19ag4; ps-straag; -cv19ag5	5015	4828	NA
+Negatiiv	0	1	u-baktvi; u-bakt; virtsanbakteerit	4705	1757	NA
+Negat. Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	NA	1	u-baktvi	4593	4047	NA
+Posit.*	1	1	u-bakt	3970	2970	NA
+3+*	1	1	u-leuk-o; u-gluk-o; u-eryt-o; u-prot-o; u-leukosyytit(kval)	3961	1645	NA
++ NNNNN	1	1	u-nitr-o; nitriitti(kval); u-alb-o	3802	2567	NA
+2+*	1	1	u-leuk-o; u-eryt-o; u-prot-o; u-gluk-o; u-leukosyytit(kval)	3675	1622	NA
+Resultat: neg	0	1	u-baktvi; u-gluk-0; u-keto-o; u-prot-o; u-nitr-o	3672	1032	NA
+B Rh POS	NA	1	e-abo-rh; veriryhmäjarh; e-aborh; e-abo/xko; veriryhmätarkistus/sopivuuskoe	3567	3043	NA
+<0.35 Negatiivinen. Herkistyminen onepätodennäköinen, NNNNN ei poissuljettu.	0	1	s-allige,kissa(hilse)/katt(mjäll); s-allige,koira(hilse)/hund(mjäl); s-turskae; s-maapähe; s-maitoe	3315	625	NA
+B Rh(D)pos	NA	1	e-aborh; e-abovarm; e-abotark; e-aborh-t; e-vrtark	3187	2107	NA
+Seul posit	1	1	b-baktvi; b-bakteeri,viljely; b-bakteeri,viljelyverestä; bakteeriviljelyverestä	3144	2163	NA
+Tutkimuksen tulos: Negat	0	1	-cv19nho; f-hhb-o; u-nitr-o; u-prot-o; u-gluk-o	2942	1389	NA
+Tehty 1. LÖYDÖS: Negatiivinen	0	1	ps-strvi; -candvi; -mrsavi; f-salmvi; -mdrsvi	2762	2535	NA
+Posit*	1	1	u-nitr-o; f-hhb-o; -cv19nho; p-vrab-o; s-hcg-o	2686	1705	NA
+POSITIVE	1	1	u-nitr-o; u-nitri-o; u-tutk-1-oma,nit; u-tutk-1-,nit; u-nitriitti(kval)	2681	1594	NA
+Tehty; NEGATIIVINEN	0	1	u-baktjvi; ps-strvi; ulosteenbakteeripatogeenit,nukleiinihaponosoitus(pcr); u-baktvi; moniresistentitgramnegatiivisetsauvat,viljely	2483	1740	NA
+Provresultat: neg	0	1	u-keto-o; u-gluk-0; u-nitr-o; u-prot-o; u-leuk-o	2471	527	NA
+Resultat: 1+	1	1	u-leuk-o; u-prot-o; u-veri-o; u-eryt-o; u-keto-o	2298	911	NA
+Viljely Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	NA	1	u-baktvi	2223	1854	NA
+Resultat: 2+	1	1	u-leuk-o; u-prot-o; u-veri-o; u-eryt-o; u-gluk-0	1996	795	NA
+-(negat)	0	1	-cv19nho; f-calpro	1953	1886	NA
+Provresultat: 1+	1	1	u-prot-o; u-leuk-o; u-eryt-o; u-veri-o; u-alb-o	1938	828	NA
+POSITIVE*	1	1	u-nitr-o	1906	799	NA
+Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinen	0	1	chlamydiatrachomatisjaneisseriagonorrhoeae,nukleiinihappo(kval); u-chlamydiatrachomatisjaneisseriagonorrhoeae,nukleiinihappo(kval); u-chlamydiatrachjaneiseriagon,nukleiinihappo(kval)	1764	1227	NA
+POSIT.*	1	1	u-bendi-o; u-bupre-o; u-canna-o; u-amfet-o; u-opiaa-o	1732	377	NA
+AB Rh POS	NA	1	e-abo-rh; veriryhmäjarh; e-aborh; e-abo/xko; veriryhmätarkistus/sopivuuskoe	1714	1476	NA
+h+	1	1	u-tutk-1-oma,blo; u-tutk-1-,blo; u-eryt-o; u-tutk-1-oma,leu; u-tutk-1-,leu	1693	841	NA
+Resultat: Neg.	0	1	u-keto-o; u-gluk-0; u-prot-o; u-nitr-o; u-leuk-o	1675	324	NA
+GRAM-VÄRJ:: ; AER.VILJ:: NEGATIIVINEN; ANAER.VI:: NEGATIIVINEN; SIENI-VI:: ; HERKKYYS:: ; NhO::	NA	1	b-baktvi	1662	813	Package, so information needs to be unpacked
+Provresultat: 3+	1	1	u-leuk-o; u-eryt-o; u-veri-o; u-gluk-o; u-gluk-0	1660	647	NA
+Resultat: 3+	1	1	u-leuk-o; u-veri-o; u-eryt-o; u-gluk-o; u-gluk-0	1635	677	NA
+ABRh(D)pos	NA	1	e-aborh; e-abovarm; e-abotark; e-vrtark; e-aborh-t	1613	958	NA
+pos*	1	1	p-vrab-o; b-sikiörh; veriryhmävasta-aineet,seulonta; b-sikiönrhd-veriryhmäsuojaustavarten; ly-hlab27	1590	674	NA
+negat U/ml	0	1	s-ana-ty; s-enaab	1551	1400	NA
+A Rh NEG	NA	1	e-abo-rh; veriryhmäjarh; e-abo/xko; e-aborh; veriryhmätarkistus/sopivuuskoe	1354	1128	NA
+Negatiivinen tulos ei poissulje primaarivaiheen syfilistä	0	1	s-treponemapallidum,vasta-aineet; treponemapallidum,vasta-aineet	1295	1022	NA
+Provresultat: 2+	1	1	u-leuk-o; u-prot-o; u-eryt-o; u-veri-o; u-alb-o	1293	600	NA
+posit.	1	1	s-ebvabg; epstein-barrinvirus,tuma-antigeeni,vasta-aineet,seerumista; ps-straag; u-nitr-o; s-ebnaab	1282	924	NA
+Resultat: pos	1	1	u-nitr-o; f-hhb-o; u-nitr-0; clue-celle; ps-straag	1247	557	NA
+1. LÖYDÖS: Negatiivinen	0	1	f-ulosteenbakteeripatogeenit,nukleiinihaponosoitus; f-ulosteenparasiitit,nukleiinihappo(kval); parasiitit,ulosteesta(alkueläintenkystat,madot,madonmunat,toukat); f-parasiitit(madot,madonmunat,toukat); ps-streptokokki,jatkoviljely(seulottunäyte)	1241	910	NA
+Nukleiinihaponosoitukset negatiiviset.	0	1	bakteerit,nukleiinihappo(kval),uloste; norovirus,nukleiinihappo(kval); sars-cov-2,influenssaa,bjarsv,nukleiinihappo(kval); clostridiumdifficile,toksiinigeeni,nukleiinihappo; sars-cov-2influenssaa,bjarsvnukleiinihappo(kval)	1228	782	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta; u-bakteeri,viljely	1218	940	NA
+A Rh(D)neg	NA	1	e-aborh; e-abovarm; e-abotark; e-aborh-t; e-vrtark	1152	704	NA
+Tutkimuksen tulos: NEGATNäytelaatu:Nenänieluerite	0	1	-cv19nho	1149	1004	NA
+Tutkimuksen tulos: +	1	1	u-leuk-o; u-hb-o; u-hemoglobiini(kval); u-nitr-o; u-nitriitti(kval)	1143	750	NA
+NEGATNäytteen laatu:nenänielu	0	1	-covid-19-koronavirustauti,nho(kval); -uusikoronavirus,covid-19,nukleiinihaponosoitus; -covid-19-koronavirustauti,nukleiinihappo(kval)	1093	767	NA
+positive	1	1	u-nitr-o; -cv19ag5; -cv19ag4; u-nitr-pi; s-histab	1089	568	NA
+1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	virtsanbakteeriviljely; -streptokokki,viljely; u-bakteeri,jatkoviljely; ps-streptokokki,viljelynielusta; fl-streptococcusagalactiae(b),viljely	1086	782	NA
+Tutkimuksen tulos: negatiivinen	0	1	ps-strvi; -cv19nho; ps-straag; f-hhb-o; -strag	1074	816	NA
+Negat. Serokonversio HCV-infektiossa tapahtuu useimmiten vasta 3 - 4 kuukautta tartunnasta. Vasta-aineiden tutkiminen on näin ollen akuutin C-hepatiitin diagnostiikassa vain rajallisesti sovelias.	NA	1	s-hcvab	1065	816	NA
+Vastaus: neg	0	1	u-baktvi; trik-od; trich.nat.; cand.nativ; clue-celle	1061	280	NA
++07:01	NA	1	ras.aika	1053	903	time offset
+Tehty Negatiivinen	0	1	u-baktvi; ps-strvi; f-para-o; f-cldivit; f-salmvi	1041	941	NA
+NEGAT U/ml	0	1	s-ana-ty	1039	948	NA
+(+)	1	1	e-coomigg; u-keto-o; u-eryt-o; p-keto-o; b-digoks	1028	811	NA
+posit pmy/ml	1	1	u-baktvi	1020	626	NA
+O Rh NEG	NA	1	e-abo-rh; veriryhmäjarh; e-aborh; e-abo/xko; e-veriryhmäjarh	1019	870	NA
+NEGAT HPV 16 - NegatiivinenHPV 18 - NegatiivinenMuut korkean riskin HPV-tyypit(31,33,35,39,45,51,52,56,58,59,66,68) -Negatiivinen	NA	1	-hpvnho	1008	1004	Package, so information needs to be unpacked
+NEG E6/L	0	1	u-bakt; u-bakteerit,lausunt	984	807	NA
+Provresultat: NEG	0	1	u-baktvi; -cv19nho; u-odling; f-hhb-o; u-bakt	983	473	NA
+Resultat: NEGAT Lomake	0	1	p-vrab-o; -cv19nho; f-hhb-o; ps-straag; s-borrabm	957	479	NA
+SARS-CoV-2-nukleiinihappo-osoitus negatiivinen.	0	1	covid-19-koronavirustauti,nukleiinihappo	941	695	NA
+NEG IU/ml	0	1	p-cmvnh; s-hcvnh	932	520	NA
+NEGAT Titteri	0	1	s-hepyabg; s-emaba; s-c-anca; s-lkmab; s-siliab	917	650	NA
+Provresultat: NEGAT	0	1	u-baktseu; u-bakts; u-keto-o; u-gluk-o; u-nitr-o	917	405	NA
+Neg E6/L	0	1	u-bakt; u-bakteerit,lausunt	913	752	NA
+Tutkimuksen tulos: negatNäytelaatu:Nenänieluerite	0	1	-cv19nho	906	809	NA
+seulpos	1	1	u-bendi-o; u-bupre-o; u-canna-o; u-amfet-o; u-opiaa-o	884	310	NA
+O Rh(D)neg	NA	1	e-aborh; e-abovarm; e-abotark; e-vrtark; e-aborh-t	846	562	NA
+Resultat: NEG Lomake	0	1	-cv19nho	767	564	NA
+POS NNNNN	1	1	sy-kide-o; u-bendi-o; e-coomb-o; u-canna-o; u-metad-o	755	507	NA
+Tehty Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:1. LÖYDÖS: Negatiivinen	0	1	ps-strvi	738	719	NA
+Negat HPV 16 - NegatHPV 18/45 - NegatMuut korkean riskin HPV-tyypit (31,33,35,39,45,51,52,56,58,59,66,68) - Negat	0	1	-hpvnho; -hhpvnho	733	729	NA
+Näytteenottotapa: KeskisuihkuRakkoaika: Alle 4hBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	722	572	NA
+Resultat: neg Lomake	0	1	u-baktvi; f-hhb-1; f-hhb-2; p-vrab-o; u-prot-o	721	403	NA
+POS/NEG	NA	1	s-borrabm; s-ebvabm; s-enaab; s-cmvabm; s-mypnabm	708	592	WTF
+tehty; NEGATIIVINEN	0	1	u-baktjvi; ps-strvi; mikrobit,nukleiinihappo(kval),uloste; moniresistentitgramnegatiivisetsauvat,viljely; -mrsavi	704	574	NA
+POSIT U/ml	1	1	s-ana-ty; s-enaab	687	483	NA
+Negat. U/l	0	1	suolis-is; afossuoli; s-suolistoisoentsyymi(afos); s-afsuoli; suolistoisoentsyymi	673	604	NA
+Tutkimuksen tulos: 1+	1	1	u-eryt-o; u-leuk-o; u-prot-o; u-alb-o; u-keto-o	662	426	NA
+Resultat: Neg	0	1	u-keto-o; u-gluk-0; u-prot-o; u-nitr-o; u-leuk-o	661	174	NA
+Tutkimuksen tulos: NEGATNäytelaatu:NENÄNIELUERITE	0	1	-cv19nho	647	597	NA
+Tutkimuksen tulos: POSIT	1	1	-cv19nho; f-hepyag; s-morbabg; ly-hlab27; ps-straag	637	551	NA
+Tutkimuksen tulos: negat.	0	1	ps-strvi; ps-straag; s-hcg-o; u-keto-o; s-hepatiittib-virus,pinta-antigeeni(kval)	632	491	NA
+POSITIIVINEN	1	1	-cv19ag4; -cv19ag5; -cv19ag; ps-straag; -cv19nho	630	608	NA
+? RhD pos	NA	1	e-vrtark; e-aborh; e-veriryhmä,tarkistus	622	118	NA
+Ei tehty, koska seulonta negatiivinen	NA	1	s-kardab; s-tpha; kardiolipiini,vasta-aineet,seerumista; treponemapallidum,hemagglutinaatio,seerumista	622	261	NA
+Provresultat: neg Lomake	0	1	u-nitr-o; u-keto-o; u-eryt-o; u-gluk-o; u-leuk-o	621	177	NA
+Tehty Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Huomautukset:_Kliiniset tiedot: Lisätietoja:_1. LÖYDÖS: Negatiivinen	0	1	ps-strvi	607	575	NA
+neg NNNNN	0	1	sy-kide-o; u-gluk-o; u-leuk-o; u-nitr-o; u-eryt-o	590	334	NA
+Tutkimuksen tulos: Negatiivinen streptokokkiviljely.	0	1	ps-strvi	588	500	NA
+Tutkimuksen tulos: Lausunto1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	f-salmvi; f-shigvi; f-yersvi; f-campvi; -strjvi	582	174	NA
+Vastaus: NEGAT	0	1	u-keto-o; u-gluk-o; u-nitr-o; u-prot-o; u-eryt-o	581	88	NA
+Resultat: 4+	1	1	u-leuk-o; u-gluk-0; u-gluk-o; u-leuk-0	577	326	NA
++(pos eiA)	1	1	ps-strcult	576	476	NA
+<0.10 Negatiivinen. Herkistyminen onepätodennäköinen, NNNNN ei poissuljettu.	0	1	s-allige,kissa(hilse)/katt(mjäll); s-allige,koira(hilse)/hund(mjäl); s-koirhie; s-kisshie; s-allige	569	292	NA
+Tutkimuksen tulos: Pos	1	1	u-baktvi; ps-strvi	563	445	NA
+Tutkimuksen tulos: NEG NNNNN	0	1	bakteerit; f-hhb-o; e-coomb-o; hemoglobiini(kval)ulosteesta(f-hhb-o)	535	432	NA
+Tutkimuksen tulos: NEGAT Titteri	0	1	s-emaba; s-ana; s-hepyabg; s-mitoab; s-siliab	535	503	NA
+++++*	1	1	u-leuk-o; u-gluk-o; u-eryt-o; u-alb-o	529	334	NA
+B Rh(D)neg	NA	1	e-aborh; e-abovarm; e-aborh-t; e-abotark; e-vrtark	518	308	NA
+Tulos negatiivinen. Ei aktiiviin tai latenttiin tuberkuloosiin viittaavaa.	0	1	tb1(b-tbifngosatutkimus); tb2(b-tbifngosatutkimus); mycobacteriumtuberculosis-herkistyn.solut,tb1antigeeni; mycobacteriumtuberculosis-herkistyn.solut,tb2antigeeni	518	249	NA
+Provresultat: Negat l	0	1	u-keto-o	511	283	NA
+Resultat: NEG	0	1	-cv19nho; covid-19; u-baktvi	498	424	NA
+Tutkimuksen tulos: 3+	1	1	u-leuk-o; u-eryt-o; u-gluk-o; u-gluk-0; u-leuk-0	495	275	NA
+Näytteenottotapa: KeskisuihkuBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	491	427	NA
+1+ *	1	1	u-eryt-o; u-leuk-o; u-prot-o; u-keto-o; u-gluk-o	489	396	NA
+B Rh NEG	0	1	e-abo-rh; veriryhmäjarh; e-aborh; e-abo/xko; e-veriryhmäjarh	486	434	NA
+Tutkimuksen tulos: 2+	1	1	u-leuk-o; u-eryt-o; u-prot-o; u-alb-o; u-keto-o	486	312	NA
+Näytteenottotapa: KeskisuihkuRakkoaika: Yli 4hBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	477	411	NA
+Tutkimuksen tulos: Negat. Serokonversio HCV-infektiossa tapahtuu useimmiten vasta 3 - 4 kuukautta sairastumisesta. Vasta-aineiden tutkiminen on näin ollen akuutin C-hepatiitin diagnostiikassa vain rajallisesti sovelias.	0	1	s-hepatiittic-virus,vasta-aineet; s-hcvab	477	221	NA
+<0.1 Erittelytutkimuksia (NNNNN (g6), hevonen (e3), NNNNN (t3), pujo (w6), kotipölypunkki D.pteronyssinus (d1), kissa (e1), koira (e5), NNNNN Cladosporium herbarum (m2)) ei ole tehty, koska seulonta on negatiivinen.	0	1	s-pölyer; s-spho3ry	475	473	NA
+3+ *	1	1	u-leuk-o; u-eryt-o; u-prot-o	465	365	NA
+Resultat: +	1	1	u-nitr-o; u-bakt; u-leuk-0; u-nitr-0; u-blod-0	462	258	NA
+Tehty; 2 VRK:N VILJELY NEGATIIVINEN Mikäli kasvua ilmenee rikastusviljelyssä,  ilmoitamme siitä noin 6 vrk:n kuluessa.	NA	1	b-baktvi	462	297	Package, so information needs to be unpacked
+NNNNN-arvot:Negatiivinen &lt;50Raja-arvoinen 50-120Positiivinen &gt;120	NA	1	f-calpro	461	220	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.Virtsanäytetyyppi: PLV (Keskivirtsa)Rakkoaika: Ei tietoa	0	1	bakteeri,viljely(virtsasta)	459	419	NA
+Tutkimuksen tulos: posit	1	1	s-covid-19-koronavirustauti,igg-vasta-aineet; s-covid-19-koronavirustauti,iga-vasta-aineet; ly-hlab27; u-nitr-o; fl-candidanatiivi(kval)	444	317	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: kontr.	0	1	bakteeri,seulontajaviljely	437	137	Package, so information needs to be unpacked
+Resultat: +/-	NA	1	u-prot-o; u-eryt-o; u-veri-o; u-blod-0; u-leuk-0	433	229	NA
+Tutkimuksen tulos: ++	1	1	u-leuk-o; u-leukosyytit(kval); u-hb-o; u-eryt-o; u-hemoglobiini(kval)	432	329	NA
+NEGAT Lopullinen vastaus	0	1	-cv19nho; u-albumiini(kval); u-asetoniaineet(kval); u-glukoosi(kval); u-nitriitti(kval)	422	290	NA
+Tutkimuksen tulos: -(neg)	0	1	f-hhb-o; ps-straag; streptococcuspyogenes(a),osoituskoe; influenssab-virus,nukleiinihappo(kval); respiratorysyncytialvirus,nukleiinihaponosoitus	420	202	NA
+Tutkimuksen tulos: F -SalmVi Negatiivinen	0	1	f-salmvi; f-salmonella,viljely	420	209	NA
+pos.	1	1	u-nitr-o; u-nitur; u-nitr; ps-straag; u-niturstix	416	361	NA
++h	1	1	u-veri-o; u-eryt-o; u-prot-o; u-tutk-1,eryt-0	414	260	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.Virtsanäytetyyppi: PLV (Keskivirtsa)Rakkoaika: Yli 4 tuntia	0	1	bakteeri,viljely(virtsasta)	405	375	NA
+NEGATNäytteen laatu:Nenänielu	0	1	-covid-19-koronavirustauti,nho(kval)	400	340	NA
+Negat. Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:Kliiniset tiedot: Oireet:Kliiniset tiedot: Muuta huomioitavaa:Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	0	1	u-baktvi	399	389	NA
+Provresultat: NEG Lomake	0	1	s-vrab-o; f-hhb-o; u-gcnho; p-vrab-o; u-chtrnho	399	211	NA
+<0.10 Negatiivinen. Herkistyminen on epätodennäköinen, NNNNN ei poissuljettu.	0	1	s-allige,cladosporiumherbarum,home/mögel; s-allige,pujo/grabo; s-clahere; s-allige,hevonen(hilse)/häst(mjäll); s-allige,dermatophagoidespteronyssinus,pölypun	394	102	NA
+Provresultat: pos	1	1	u-nitr-o; f-hhb-o; u-nitr-0; u-veri-o	392	234	NA
+Tutkimuksen tulos: Neg.	0	1	u-nitr-o; u-keto-o; u-gluk-o; u-leuk-o; u-asetoniaineet(kval)	390	102	NA
+EI TEHTYS-HCVAb-O negatiivinen.P-HCVNhJt-tutkimusta ei tehdä.	NA	1	hepatiittic-virus,nh,jatkotutkimus,plasmasta	385	311	NA
+Provresultat: +	1	1	u-nitr-o; u-bakt; u-nitr-0; u-leuk-o; u-prot-o	383	248	NA
+Negat. Ei vasta-aineita. Ei viitettä H. pylori-infektiosta.	0	1	s-helicobakt.vasta-ainee; s-hepyab	382	382	NA
+Neisseria gonorrhoeae negatiivinen	0	1	u-neisseriagonorrhoeae,nukleiinihappo(kval); -neisseriagonorrhoeae,nukleiinihaponosoittaminen	382	243	NA
+Tehty NEGATAkkreditoitu tutkimus.	0	1	ps-strvi; f-salmvi	379	372	NA
+heikko+	1	1	u-eryt-o; u-leuk-o	379	252	NA
+negat Titteri	0	1	s-p-anca; s-c-anca; s-tbetot; s-kardab; s-mitoab	376	226	NA
+Chlamydia trachomatis negatiivinen	0	1	u-chlamydiatrachomatis,nukleiinihappo; -chlamydiatrachomatis,nukleiinihappo(kval)	374	243	NA
++1	1	1	oma-u-tutk,u-alb-o; u-tutk-1; oma-u-tutk,u-eryt-o; oma-u-tutk,u-leuk-o; u-eryt-o	369	279	NA
+Tehty NegatiivinenTutkimus sisältää osatutkimukset F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.Analysen innehåller delanalyserna F -CampVi, F -SalmVi, F -ShigVi ja F -YersVi.	0	1	f-baktvi1	365	358	NA
+Tutkimuksen tulos: POS	1	1	-cv19nho; ly-hlab27; ps-straag; f-hepyag; s-enaab	365	316	NA
+Tehty 1. LÖYDÖS: (Viljely) Negatiivinen	0	1	ps-strvi; -candvi	362	354	NA
+Näytteenottotapa: KeskisuihkuRakkoaika: 4hBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	361	328	NA
+Tutkimuksen tulos: NEGATNäytelaatu:ERITE, NENÄNIELU-	0	1	-cv19nho	358	336	NA
+Tehty Näytteen laatu:VirtsaNEGAT	0	1	u-baktvi	353	337	NA
+Tutkimuksen tulos: neg NNNNN	0	1	f-hhb-o; hemoglobiini(kval)ulosteesta(f-hhb-o); sy-kide-o; hemoglobiini(kval),uloste; u-keto-o	353	201	NA
+Provresultat: Neg.	0	1	u-keto-o; u-gluk-0; u-nitr-o; u-leuk-o; u-prot-o	342	74	NA
+Tutkimuksen tulos: +++	1	1	u-leuk-o; u-leukosyytit(kval); u-eryt-o; u-glukoosi(kval); u-hemoglobiini(kval)	342	247	NA
+<0.1 Erittelytutkimuksia (munanvalkuainen (f1), maito (f2), turska (f3), vehnä (f4), maapähkinä (f13), soijapapu (f14)) ei ole tehty, koska seulonta on negatiivinen.	NA	1	s-ruok5er; s-ruo20ry	339	337	NA
+Tutkimuksen tulos: +/-	NA	1	u-eryt-o; u-alb-o; u-blod-0; s-borrabg; ns-neut	339	293	NA
++00:30	NA	1	ras.aika	337	202	time offset
+<3 Viitearvot S -hCG: Fertiili-ikäiset                 alle  5 IU/l Postmenopaussi                   alle 14 IU/l Raskaus tai raskauden jälkitila  yli  24 IU/l Referensvärdena S -hCG: Fertil ålder mindre än 5 IU/l Postmenopaus mindre än 14 IU/l Under graviditeten mer än 24 IU/l	NA	1	s-hcg	334	216	False "positive" (pun intended) from Post string
+2+ *	1	1	u-leuk-o; u-eryt-o; u-prot-o; u-keto-o; u-gluk-o	333	301	NA
+Provresultat: 4+	1	1	u-gluk-o; u-gluk-0; u-leuk-o; u-leuk-0	331	202	NA
+4+ *	1	1	u-eryt-o; u-gluk-o; u-prot-o	329	286	NA
+Provresultat: Posit	1	1	u-nitr-o	329	212	NA
+Tehty; NEGATIIVINEN; NEGATIIVINEN	0	1	-tbvi; li-baktvi	328	167	NA
+NEGAT Vastaus perustuu bakteeri- ja leukosyyttilaskentaan.Akkreditoitu tutkimus.	0	1	u-baktvi	325	312	NA
+Resultat: POSITIVE	1	1	u-nitr-o	323	123	NA
+Tehty F -BaktVi1 NEGATTutkimus sisältääosatutkimuksetF -CampVi, F -SalmVi,F -ShigVi ja F -YersViF-BaktVi1 innehåller följandedelundersökningar:F-CampVi, F-SalmVi, F-Shig-Vi, F-YersVi	0	1	f-baktvi1	322	318	NA
+Negat Akkreditoitu tutkimus.	0	1	u-gcnho; -gcnho; u-chtrnho; -chtrnho	316	148	NA
+Negat. NNNNN	0	1	buprenorfiini(kval); kokaiini(kval); metadoni(kval); u-barb-o; u-bendi-o	314	36	NA
+Negat. < 10 µg/g; Negatiivinen eli normaalitulos. Ulosteessa ei NNNNN.10 - 25 µg/g; NNNNN-arvoinen tulos; oireisella potilaalla suoliston verenvuoto on mahdollinen.> 25 µg/g; Positiivinen. Ulosteessa NNNNN.	0	1	f-hhb	313	245	NA
+Resultat: neg.	0	1	u-baktvi; f-hhb-o; ps-straag; u-gluk-0; u-keto-o	310	236	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: kontrolli	0	1	bakteeri,seulontajaviljely	307	152	NA
+Ottotapa: KeskisuihkuRakkoaika: 4Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	306	276	NA
+Tutkimuksen tulos: Negat. titteri	0	1	s-endomysium,igavasta-aineet; s-emaba	304	299	NA
+Näytteestä ei ole osoitettavissa Cl. difficile -bakteerin B-toksiinigeeniä.Nukleiinihaponosoitukset negatiiviset.	0	1	clostridiumdifficile,toksiinigeeni,nukleiinihappo	299	239	NA
+-(Neg)	0	1	ps-straag	295	274	NA
+-neg	0	1	u-gluk; u-keto; u-nitur; strep-a; u-leuk	292	114	NA
+Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinennäytteenlaatu Limakalvoanatomia Nieluottotapa Pumpulitikku	0	1	chlamydiatrachomatisjaneisseriagonorrhoeae,nukleiinihappo(kval)	289	192	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV	0	1	bakteeri,seulontajaviljely	288	271	NA
+POSIT EIU	1	1	s-morbabg; s-paroabg	287	272	NA
+Tehty.NEGAT	0	1	ps-strvi; f-salmvi; f-shigvi; f-yersvi; f-campvi	286	157	NA
+Tehty1. LÖYDÖS: (Viljely) NEGATIIVINEN	0	1	f-salmvi; f-shigvi; f-yersvi; f-campvi; -strjvi	286	144	NA
+negat g/l	0	1	s-kryog	286	278	NA
+Provresultat: NEGAT Lomake	0	1	f-hhb-o; p-vrab-o; u-baktvi; ly-hlab27; s-hivagab	284	146	NA
+Tutkimuksen tulos: Positiivinen	1	1	ps-strvi; s-ana; -gardnerellavaginalis,nukleiinihappo; ps-straag; u-chlamydiatrachomatis,nukleiinihappo(kval)	281	260	NA
+Ottotapa: KS^KeskisuihkuRakkoaika: 4Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	278	253	NA
+POS*	1	1	p-vrab-o; -cv19nho; -infanho; e-coomb-o; f-noronho	276	219	NA
+SEULONTA:: ; VÄRJÄYS:: ; NHO:: ; AER.PULLO:: NEGATIIVINEN; ANAER.PULLO:: NEGATIIVINEN	NA	1	b-baktvi	276	173	package test result
+Tehty; SIENINATIIVI NEGATIIVINEN; EI SIENIKASVUA	0	1	sk-sienvi; pu-sienvi	276	246	NA
+AB Rh NEG	NA	1	e-abo-rh; veriryhmäjarh; veriryhmätarkistus/sopivuuskoe; e-abo/xko; e-aborh	273	222	NA
+Tutkimuksen tulos: Ps-StrVi Negatiivinen	1	1	ps-strvi; ps-streptococcus,viljely(hemolyytt.streptokokit)	268	250	NA
+Tutkimuksen tulos: Ei tehty, koska S -ENA negat. U ml	NA	1	ribonukleoproteiini,nukleaarinen,vasta-aineet(s-rnpab); sjögreninsyndroomaa(ro),vasta-aineet(s-ssaab); sjögreninsyndroomab(la),vasta-aineet(s-ssbab)	264	84	NA
+Tutkimuksen tulos: NEGAT AU/ml	0	1	s-borrabg; s-borrabm; s-borreliaburgdorferi,iggvasta-aineet; s-borreliaburgdorferi,igmvasta-aineet	261	134	NA
+NEG<25	0	1	u-hcg-o; u-koriongonadotropiini,ihmisen(kval)(raskaustesti); u-koriongonadotropiini(kval)(raskaustesti); u-koriongonadotropiini,ihmisen(kval)	259	196	NA
+Provresultat: Neg	0	1	u-baktjvi; ps-strvi; u-gluk-0; u-keto-o; u-nitr-o	258	140	NA
+Resultat: negat Lomake	0	1	s-hivagab; s-hbsag; s-trpaab; -chtrnho; -gcnho	256	100	NA
+1. LÖYDÖS: (Viljely) 2 VRK NEG   Mikäli kasvua ilmenee rikastusviljelyssä,   ilmoitamme siitä noin 6 vrk:n kuluessa.Ottokohta2: veri	NA	1	b-bakteeri,viljely	255	180	NA
+Vastaus: NEGAT Lomake	0	1	-cv19nho; s-borrabg; s-borrabm; p-vrab-o; sy-kide-o	255	141	NA
++(pos A)	1	1	ps-strcult	249	226	NA
+negat kopio/ml	0	1	jc-virus,nukleiinihappo; bk-virus,nukleiinihappo	248	61	NA
+-/neg	0	1	u-baktvi; -strvi; f-hhb-o	247	148	NA
+Tutkimuksen tulos: Posit.	1	1	u-bakteerit; f-hepyag; fl-clue-o; -cv19nho; ly-hlab27	246	213	NA
+Vastaus: neg Lomake	0	1	u-baktvi; f-hhb-2; f-hhb-1; p-vrab-o; u-prot-o	242	149	NA
+Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinenNäytteen laatu:VAGINAN ERITE	0	1	-chlamydiatrachomatisjaneisseriagonorrhoeae,nukleiinihappo(kval)	241	237	NA
+Tehty NEGAT NhO tulosNäytteestä ei ole tehty viljelyä. Tutkimukseen sisältyvät Campylobacter spp,Salmonella spp., Shigella spp., Yersinia enterocolitica ja vain NhO-tutkimuksellatodettavissa olevat ripulia aiheuttavat E.colit (ETEC, EPEC, EIEC, EAEC, EHEC),Vibrio spp., Aeromonas spp., Clostridium difficile toxin B ja hypervirulentti Clostridium difficile.	0	1	bakteeriulosteviljelyjanho	240	239	NA
+Vastaus: 1+	1	1	u-leuk-o; u-prot-o; u-eryt-o; u-veri-o; u-keto-o	240	104	NA
+Tutkimuksen tulos: neg.	0	1	ps-straag; u-baktvi; u-keto-o; ps-strvi; s-hcg-o	239	142	NA
+Pos*	1	1	u-nitr-o; ps-straag; f-hhb-o; s-hcg-o; u-bendi-o	237	161	NA
+Vastaus: 2+	1	1	u-leuk-o; u-prot-o; u-eryt-o; u-leuk-0; u-blod-0	237	103	NA
+Tutkimuksen tulos: SEULPOS	1	1	u-baktvi; u-bakteeri,viljely,virtsa; u-bakteeri,viljely	235	175	NA
+VILJELY: NEGATIIVINEN; HERKKYYS::	0	1	ps-strvi	234	204	NA
++3	1	1	oma-u-tutk,u-leuk-o; u-leuk-o; u-leukosyytitstix; oma-u-tutk,u-eryt-o; u-leuk	227	172	NA
+Resultat: Pos.	1	1	u-nitr-o; f-hhb-o; -cand; ps-straag	227	155	NA
+Tutkimuksen tulos: Negat. Viitearvot: Negat.	0	1	s-kryoglobuliini(kval.); s-borrelia,igm-vasta-aineet; ly-hlab27; s-borrabm; s-monab-o	219	187	NA
+Tutkimuksen tulos: pos	1	1	u-nitr-o; ly-hlab27; fl-candidanatiivi(kval); f-hhb-o; ps-strvi	219	178	NA
+Vastaus: pos	1	1	u-nitr-o; clue-celle; u-nitr-0	212	106	NA
+Tutkimuksen tulos: Negat. Ei kasvua	0	1	u-baktvi	210	188	NA
+ABRh(D)neg	NA	1	e-aborh; e-abovarm; e-abotark; e-aborh-t	209	142	NA
+ChtrNhO:: NEGATIIVINEN; GcNhO:: NEGATIIVINEN; .:	0	1	-ctgcnho	209	148	NA
+Positive	1	1	u-nitr-o; u-tutk-1-oma,nit; u-hb-o; u-nitr; u-nitriitti(kval)	205	162	NA
+NEGAT bakt/ml	0	1	u-baktvi	200	98	NA
+Tehty Viljely: NEGAT	0	1	ps-strvi; f-salmvi; f-cldivit	199	195	NA
+Resultat: negat	0	1	u-baktvi; s-hbsag; s-hivagab; s-trpaab; cand-odl.	197	86	NA
+NEGAT AU/ml	0	1	s-toxoabm; s-borrabg; s-borrabm; s-golimab	196	133	NA
+Tutkimuksen tulos: Lausunto1. LÖYDÖS: NEGATIIVINEN	0	1	f-madonmunatjatoukat/f-parasiitit; f-kystat/f-parasiitit	196	64	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.Virtsanäytetyyppi: PLV (Keskivirtsa)Rakkoaika: Alle 4 tuntia	0	1	bakteeri,viljely(virtsasta)	195	186	NA
+ChtrNhO:: NEGATIIVINEN; GcNhO:: NEGATIIVINEN	0	1	-ctgcnho	193	150	NA
+Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.020 veri neg ph 5 prot neg nitr neg leuk neg	0	1	u-kemseul	193	183	NA
++/-INTACT	NA	1	u-veri-o; u-eryt-o	191	131	NA
+Tehty Negatiivinen.	0	1	f-para-o	190	165	NA
+mahd A+++	1	1	ps-strvi	190	180	NA
+negat Indeksi	0	1	s-hepyabg	190	185	NA
++-	NA	1	u-eryt-o; u-prot-o; u-punasolutstix; u-proteiinitstix; u-ery	187	135	NA
++2	1	1	oma-u-tutk,u-leuk-o; oma-u-tutk,u-eryt-o; u-leuk-o; u-leuk; oma-u-tutk,u-alb-o	186	159	NA
+Negat. Näytteessä ei todeta M.pneumoniae -bakteerin DNA:ta. Ei viitettä infektiosta.	0	1	-mypnnho	186	185	NA
+NhO:: NEGATIIVINEN	0	1	f-bakteeri,viljelyjanukleiinihappoulosteesta; f-bakteeri,ulosteenpatogeenienosoitus; pneumoniamultiplexnho	183	151	NA
+Vasta-aineet natiivia DNA:ta kohtaan negatiiviset.	0	1	dna,natiivi,vasta-aineet; s-dnanab	183	154	NA
++(>25 U/l)	1	1	s-hcg-o; u-hcg-o	180	158	NA
++/- hieman	NA	1	u-veri-o; u-prot-o; u-leuk-o	180	90	NA
+VILJELY:: NEGATIIVINEN; HERKKYYS::	0	1	u-baktjvi	178	148	NA
+nega	0	1	u-nitr-o; u-gluk-o; u-keto-o; -cv19ag5; -cv19ag4	178	74	NA
+Resultat: NEGAT Titteri	0	1	s-ana; s-emaba; s-emabg; s-siliab; s-mitoab	177	114	NA
+Pos *	1	1	u-nitr-o	176	160	NA
+Vastaus: 3+	1	1	u-leuk-o; u-veri-o; u-eryt-o; u-gluk-o; u-prot-o	176	82	NA
+Vastaus: NEG Lomake	0	1	-cv19nho	175	120	NA
++/- Intact	NA	1	u-kemseul,u-hb-o; u-seulonta,bld; u-eryt-o; u-erytstix; u-veri-o	174	130	same as: +/-INTACT
+Resultat: pos Lomake	1	1	u-nitr-o; f-hhb-1; f-hhb-2	174	116	NA
+Tehty; NEGATIIVINEN; EI AEROBISTA KASVUA; EI ANAEROBIKASVUA	0	1	pu-baktvi1	174	127	NA
+VÄRJÄYS:: NEGATIIVINEN; VILJELY:: NEGATIIVINEN	0	1	ex-mycobacteriumtuberculosis,viljelyjavärjäys; -mycobacteriumtuberculosis,viljely	173	89	NA
+Tehty NEGAT NhO tulosNäytteestä ei ole tehty viljelyä. Tutkimukseen sisältyvät Campylobacter spp,Salmonella spp., Shigella spp., Yersinia enterocolitica, EHEC, Aeromonas spp.,Vibrio spp., Clostridium difficile toxin B, hypervirulentti Clostridium difficile ja vain NhO-tutkimuksella todettavissa olevat ripulia aiheuttavat E.colit (ETEC, EPEC, EIEC, EAEC).Provet är inte odlat. I analysen ingår Campylobacter spp,Salmonella spp, Shigella spp, Yersinia entercolitica, EHEC, Aeromonas spp,Vibrio spp, Clostridium difficile toxin B, hypervirulenta Clostridium difficileoch endast med NhO-tekniken fastställbara E.NNNNN NNNNN orsakar diarre (ETEC, EPEC, EIEC, EAEC).	0	1	bakteeriulosteviljelyjanho	172	172	NA
+Tehty 1. LÖYDÖS: Strep.pyogenes (A) Määrä: +++Beetahemolyyttiset streptokokit ovat herkkiä penisilliinille ja kefalosporiineille sekä yleensä herkkiä klindamysiinille. Herkkyysmääritys voidaan tarvittaessa pyytää 3vrk:n kuluessa.	1	1	ps-strvi	169	160	NA
+negativ	0	1	b-tnt-o-pika; -cv19ag; -cv19ag4; ps-straag; strepa-pikatesti,tth	169	134	NA
+uraat+	1	1	sy-kide-o; sy-kiteet(kval)	167	141	NA
+Resultat: 1+ Lomake	1	1	u-prot-o; u-leuk-o; u-keto-o; u-eryt-o; u-gluk-o	166	130	NA
+Resultat: Negat	0	1	u-keto-o; u-gluk-o; u-nitr-o; u-eryt-o; u-prot-o	165	37	NA
+NEG.	0	1	oma-u-tutk; uristix(nla); ps-straag; -cv19ag5; u-nitr-o	164	74	NA
+Tutkimuksen tulos: F -SalmVi Negatiivinen  F -ShigVi Negatiivinen  F -YersVi Negatiivinen  F -CampVi Negatiivinen	0	1	f-baktvi1; f-bakteeri,viljely1(salmonella,shigella,yersinia,campylobacter)	164	161	NA
+Ottotapa: KS^KeskisuihkuRakkoaika: 3Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	163	140	NA
+posit***	1	1	f-hhb-o	163	94	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV: alle 4 h	0	1	bakteeri,seulontajaviljely	161	146	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.Virtsanäytetyyppi: PLV:aamu/&gt;4hMIKSI NÄYTE ON OTETTU?: kontr	0	1	bakteeri,seulontajaviljely	160	45	NA
+Resultat: negativ	0	1	u-baktvi; cand-odl.; ps-strvi	160	97	NA
+LÖYDÖS: (Värjäys) Värjäystulos negat1. LÖYDÖS: Negatiivinen	0	1	ex-tuberkuloosibakteeri,värjäysjaviljely; tuberkuloosibakteeri,värjäysjaviljely,ysköksestä	159	100	NA
+POS IU/ml	0	1	p-cmvnh; s-hcvnh	158	66	NA
+neg Lopullinen vastaus	0	1	u-albumiini(kval); u-asetoniaineet(kval); u-glukoosi(kval); u-erytrosyytit(kval); u-nitriitti(kval)	157	25	NA
+posit EIU	1	1	s-morbabg; s-tbeabg	157	154	NA
+POSIT:	1	1	u-trama-o; u-fenta-o	156	122	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, näytettäei viljellä.	0	1	bakteeri,seulontajaviljely	155	139	NA
+NEGAT kopiota/ml	0	1	jcvnh; p-cmvnh	153	29	NA
+Tutkimuksen tulos: + NNNNN	1	1	u-nitr-o; nitriitti(kval); u-nitriitti(kval)	153	125	NA
+Tutkimuksen tulos: Negat l	0	1	u-keto-o	153	85	NA
+Negat. Kliiniset tiedot: Infektion työdiagnoosi:Kliiniset tiedot: Näytteenottoaika:Kliiniset tiedot: Virtsa rakossa yli 4 tuntia:Kliiniset tiedot: Antimikrobilääkitys:Kliiniset tiedot: Lisätietoja:Kliiniset tiedot: Virtsanäytetyyppi:Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	0	1	u-baktvi	152	148	NA
+Viljely Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:Kliiniset tiedot: Oireet:Kliiniset tiedot: Muuta huomioitavaa:Seulontatulos positiivinen solulaskennan perusteella. Jatkoviljelyn tulos vastataan myöhemmin tutkimukselle U -BaktSJVi.	1	1	u-baktvi	151	142	NA
+Ottotapa: KeskisuihkuRakkoaika: 3Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	150	140	NA
+Tehty S -ENA: SeulontanegatiivisestaENAAb/ENAAbLa-näytteestäei analysoida spesifisiä vasta-aineita.(NNNNN NNNNN)	0	1	s-enaab	150	147	NA
+02+.05+	NA	1	b-hlakeli; b-hla-keli	149	148	HLA genotype
+ENA vasta-aineseulonta (RNP,Sm,SSA,SSB,Jo1,Scl70,Cent) negatiivinenSpesifisiä vasta-aineita ei määritetä.	0	1	tuma,liukoisetantigeenit,vasta-aineet	149	125	NA
++,ei varm.	NA	0	u-bendi-o; trisyklisetantidepressantit(kval),virtsasta; u-trisy-o; u-amfet-o; u-trama-o	147	50	NA
+-negatiivinen	0	1	-covid-19-koronavirustauti,antigeeni; sars-cov-2antigenrapidtest,roche(sdbiosensor); -cv19ag5	146	132	NA
+Provresultat: 1+ Lomake	1	1	u-leuk-o; u-eryt-o; u-alb-o; u-prot-o; u-keto-o	146	99	NA
+- negatiivinen	0	1	-covid-19-koronavirustauti,antigeeni; sars-cov-2antigenrapidtest,roche(sdbiosensor)	144	122	NA
+E-ABORh: O Rh(D) pos P-VRAb-O: Negat	NA	1	e-aborh	144	140	NA
+Negat.Tulkinta/viitearvot,Negat.	0	1	u-hb-o; u-keto-o; u-nitr-o; u-leuk-o; u-alb-o	144	24	NA
+Ottotapa: KeskisuihkuBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	144	130	NA
+Tutkimuksen tulos: Negat. U ml	0	1	s-borrelia,iggvasta-aineet; s-borrabg; s-campaba; s-campabg; epstein-barrvirus,igmvasta-aineet(s-ebvabm)	144	95	NA
+Tutkimuksen tulos: 4+	1	1	u-leuk-o; u-gluk-o; u-leuk-0; u-leuk; u-gluk-0	143	119	NA
+VÄRJ: Leuk:: ; VÄRJ: Bakt:: ; HERKKYYS:: ; .: ; AER.VILJ:: NEGATIIVINEN; ANAER.VI:: NEGATIIVINEN	0	1	pu-baktvi1	143	87	NA
+Neisseria gonorrhoeae negatiivinenChlamydia trachomatis negatiivinenNäytteen laatu:NIELUERITE	0	1	-chlamydiatrachomatisjaneisseriagonorrhoeae,nukleiinihappo(kval)	142	124	NA
+Resultat: positiv	1	1	u-nitr-o; cand-odl.; ps-strvi	138	77	NA
+Ottotapa: KS^KeskisuihkuBakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta; u-bakteeri,viljely	136	133	NA
+Resultat: ++	1	1	u-leuk-0; cand-odl.; u-blod-0; u-leuk-o; u-nitr-o	136	81	NA
+PCR:: NEGATIIVINEN	0	1	-tbnho; f-cldtnho	135	96	NA
+Vastaus: Neg.	0	1	u-keto-o; u-nitr-o; u-gluk-0; u-prot-o; u-leuk-o	135	21	NA
+Tutkimuksen tulos: Posit	1	1	u-nitr-o; f-hhb-o; s-hcg-o	134	101	NA
+Tutkimuksen tulos: NEG Lomake	0	1	u-gcnho; u-chtrnho; f-cldtnho; b-baktvi; f-hhb-o	133	57	NA
+Tutkimuksen tulos: Negat. Titteri	0	1	s-ana; s-tuma,vasta-aineet; s-endomysium,igavasta-aineet; tumavasta-aineet(s-anaab)	132	131	NA
+Tehty Streptococcus dysgalactiae ssp equisimilis / +++Beetahemolyyttinen streptokokki, C/G-ryhmä. Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	1	1	ps-strvi	131	129	NA
+Virtsanäytetyyppi: PLVBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	bakteeri,seulontajaviljely	130	127	NA
+StrB-Viljely: NEGATIIVINEN	0	1	fl-strbvi	129	123	NA
+Tehty Streptococcus pyogenes / +++Beta-hemolyyttiset streptokokit ovat luonnostaan herkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN NNNNN naturliga egenskaper penicillin- och kefalosporinkänsliga.	1	1	ps-strvi	129	124	NA
+Nukleiinihappo-osoitukset negatiiviset.	NA	1	sars-cov-2,influenssaa,bjarsv,nukleiinihappo(kval); mikrobit,nukleiinihappo(kval),likvori; respiratorisetmikrobit,nukleiinihappo(kval); sars-cov-2influenssaa,bjarsvnukleiinihappo(kval)	128	108	NA
+negat kopiota/ml	0	1	-jcvnh; -bkvnh; p-cmvnh	128	26	NA
+1 +	1	1	u-prot; u-leuk; u-alb-o; u-eryt; u-hb-o	127	103	same as: 1+
+Negativ	0	1	ps-strvi; ps-straag; strepa-pikatesti,tth; glukoosi; nitriitti	127	75	NA
+Resultat: 2+ Lomake	1	1	u-leuk-o; u-prot-o; u-eryt-o; u-keto-o	127	100	NA
+Värjäys: VÄRJÄYSTULOS NEGATNEGATIIVINEN	NA	1	tuberkuloosibakteeri,värjäysjaviljely,ysköksestä	127	65	NA
+Virtsanäytetyyppi: PLV:aamu/&gt;4hBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	bakteeri,seulontajaviljely	126	106	NA
+Ottotapa: KS^KeskisuihkuRakkoaika: 2Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	124	115	NA
+Resultat: +++	1	1	cand-odl.; u-blod-0; u-leuk-0; u-gluk-0	124	75	NA
+Tutkimuksen tulos: Negatiivinen.	0	1	ps-strvi; ps-straag; p-fidd; -strag	123	113	NA
+Bakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	bakteeri,seulontajaviljely	122	111	NA
+HPV 16 - NegatiivinenHPV 18 - NegatiivinenMuut korkean riskin HPV-tyypit(31,33,35,39,45,51,52,56,58,59,66,68) -NegatiivinenOttokohta: cervixOttokohta:cervix	NA	1	papilloomavirus(hpv),suurenriskin,mrna-osoitus	122	116	NA
+NEG mmol/l	0	1	s-ipro; s-meoh; s-etoh; etyleeniglykoli(kaasukromat); etanoli(kaasukromat)	122	51	NA
+Provresultat: negat	0	1	s-trpaab; s-hbsag; s-hivagab; campnho; etecnho	121	27	NA
+Tehty----- LOPULLINEN VASTAUS -----1. LÖYDÖS: (Viljely) NEGATIIVINEN----- LOPULLINEN VASTAUS -----	0	1	ps-strvi	121	112	NA
+Tutkimuksen tulos: F -Madonmunat Toukat: Negat.Alkuel.kystat: Negat.	0	1	f-para-o	121	49	NA
+-negat	0	1	u-baktvi; ps-straag; -inabnho	120	112	NA
+Negat. Kliiniset tiedot: Antimikrobihoito? Vaikuttava NNNNN ja ajankohta:  Oireet:  Muuta huomioitavaa:Vastaus annettu solulaskenta-analysaattorin tuloksen perusteella.	0	1	u-baktvi	120	117	NA
+E-ABORh: A Rh(D) pos P-VRAb-O: Negat	NA	1	e-aborh	118	114	NA
+Tehty STREPTOCOCCUS PYOGENES(A)  / +++Beta-hemolyyttiset streptokokit ovat luonnostaanherkkiä penisilliinille ja kefalosporiineille.Betahemolytiska streptokocker är NNNNN sinanaturliga egenskaper penicillin-och kefalosporinkänsliga.	1	1	ps-strvi	118	112	NA
+Ottotapa: KeskisuihkuRakkoaika: 2Bakteeri- ja leukosyyttilaskentaan perustuva seulontanegatiivinen, jatkoviljelyä ei tehdä.	0	1	bakteeri,viljelyvirtsasta	117	106	NA
+negat Lomake	0	1	u-glukoosi(kval); u-nitriitti(kval); u-proteiini(kval); u-asetoniaineet(kval); u-erytrosyytit(kval)	117	27	NA
+<0.10 Seulontatutkimuksen tulos on negatiivinen (alle 0.35 kU/l).Ei viitettä IgE välitteisestä herkistymisestä ryhmän allergeeneille.Yksittäisiä allergeeneja ei tehty, koska seulonta ei antanut aihettanäiden määrittämiseen.	0	1	s-pölyerittely(phadiatop),igevasta-aineet; s-ruok5er; s-pölyer	116	97	NA
+Provresultat: NEGATIV Lomake	0	1	u-nitr-o; u-prot-o; u-keto-o; u-gluk-o; u-leuk-o	116	19	NA
+Resultat: + Lomake	1	1	u-prot-o; u-nitr-o; u-leuk-o; -candvi; u-eryt-o	115	82	NA
++4	1	1	oma-u-tutk,u-eryt-o; oma-u-tutk,u-leuk-o; u-eryt-o; oma-u-tutk,u-keto-o; u-leuk-o	114	98	NA
+1. LÖYDÖS: NEGATIIVINEN	0	1	metisilliiniresistenttistaphylococcusaureus(mrsa),seulontaviljely; bakteeriviljelyjanukleiinihappo(kval),uloste; bakteeri,maljaviljely,virtsasta; streptokokki,viljely,nielueritteestä	114	83	NA
+Provresultat: +/-	NA	1	u-prot-o; u-blod-0; u-eryt-o; u-leuk-o; u-veri-o	114	89	NA
+Provresultat: neg g/l	NA	1	u-prot	112	63	NA
+negatiivin	0	1	pt-str-hy; -cv19ag4; -inaagvt; -inbagvt; -rsvagvt	112	85	NA
+Provresultat: Neg Lomake	0	1	sk-sienvi; u-baktjvi; ps-strvi; u-baktvi	111	97	NA
+pos NNNNN	1	1	sy-kide-o	111	93	NA
++(pos)*	1	1	infanho; infbnho; infaag; rsvnho	110	105	NA
+NEG Lopullinen vastaus SARS-CoV-2-nukleiinihappo-osoitus negatiivinen.	0	1	-cv19nho	110	101	NA
+Tutkimuksen tulos: gluk neg NNNNN neg suht.tiheys 1.025 veri neg ph 5 prot neg nitr neg leuk neg	0	1	u-kemseul	110	104	NA
++++(pos)	1	1	ps-straag	109	106	NA
+S-HCVAb-O negatiivinen. P-HCVNhJt-tutkimusta ei tehdä.	0	1	hepatiittic-virus,nh,jatkotutkimus,plasmasta	109	97	NA
+Tehty NEGAT NhO tulosNäytteestä ei ole tehty viljelyä.Tutkimukseen sisältyvät Campylobacter spp,Salmonella spp., Shigella spp., Yersiniaenterocolitica, EHEC, Aeromonas spp.,Vibrio spp., Clostridium difficile toxin B,hypervirulentti Clostridium difficile ja vain NhO-tutkimuksella todettavissa olevat ripuliaaiheuttavat E.colit (ETEC, EPEC, EIEC, EAEC).	0	1	bakteeriulosteviljelyjanho	109	109	NA
+Vastaus: +	1	1	u-leuk-0; u-nitr-0; u-nitr-o; u-blod-0; u-bakt	108	80	NA
+lopull.neg	0	1	ps-strvi	108	98	NA
+2 +	1	1	u-eryt; u-leuk; u-leuk-o; u-hb-o; u-prot	107	84	same as: 2+
+tehty; Staphylococcus aureus +++	1	1	pu-baktvi2	107	96	NA
+- (Neg)	0	1	ps-straag	106	100	NA
+1. LÖYDÖS: (Viljely) Negatiivinen	0	1	f-bakteeri,viljelyjanukleiinihappo(kval); f-ulosteenbakteeripatogeenit,nukleiinihaponosoitus; parasiitit,ulosteesta(alkueläintenkystat,madot,madonmunat,toukat); f-ulosteenparasiitit,nukleiinihappo(kval); fluorinhiivaviljely	106	79	NA
+Resultat: 3+ Lomake	1	1	u-leuk-o; u-eryt-o; u-prot-o	106	80	NA
+Resultat: POSIT Lomake	1	1	f-hhb-o; ly-hlab27; ps-straag; -cv19nho; sy-kide-o	106	65	NA
+02+,05+	NA	1	b-hlakeli	105	102	HLA genotype
+Tehty LÖYDÖS: (Värjäys) Negatiivinen	0	1	f-para-o	105	80	NA
+posit**	1	1	f-hhb-o; hemoglobiini,ihmisen(kval),ulosteesta	105	82	NA
+Tutkimuksen tulos: Negat. indeksi	0	1	s-varizella-zostervirus,igm-vasta-aineet; s-vzvabm	104	103	NA
+HIIVA+	1	1	fl-trhi-vi; u-muuta1	103	74	NA
+POSIT kopiota/ml	1	1	bkvnh	103	22	NA
+Tulos positiivinen, näytteestä osoitettu CMV-DNA:ta.	NA	1	cytomegalovirus,nukleiinihappo(kvant),plasmasta	103	25	NA
+Tehty 1. LÖYDÖS: Sekaflooraa Määrä: E4-5Grampositiivista kokkisekakasvua.	NA	1	u-jatkoviljely; u-baktvi; u-baktjvi	102	98	NA
+Virtsanäytetyyppi: PLV: alle 4 hMIKSI NÄYTE ON OTETTU?: kontrolliBakteeri- ja leukosyyttilaskentaan perustuva seulonta negatiivinen, näytettäei viljellä.	0	1	bakteeri,seulontajaviljely	102	86	NA
+<10 ug/g Negatiivinen eli normaalitulos. Ulosteessa ei NNNNN.	0	1	f-hemoglobiini,ihmisen(kvant)	100	41	NA
+U-Stixit kaikki Negat.	0	1	u-kemseul	100	79	NA
