@@ -12,7 +12,8 @@ write into `engine/data/` themselves: they propose a table or a tally, and a per
   nothing, and each trap is looked up by key (the scan sees counts, not the people behind a value). Then
   `pytest tests/test_learn_*.py tests/test_privacy_scan.py`, and report the trap results.
 - Every row of a learned table carries a people count (`tests/test_privacy_scan.py` checks it): a learner that writes
-  a new table adds one.
+  a new table adds one. One exception: `NA` in `pos_text_mapping.tsv`, on a text gone from the last tally that
+  `/update-posneg` keeps until its changed form is decided.
 - A proposed table is committed only after: the privacy scan of the table finds nothing (a finding is fixed in the
   learner, never by masking cells by hand), `pytest tests` passes, the engine on synthetic data changes only what the
   table drives, and the commit holds the table alone (`data: <table> from <run>`).

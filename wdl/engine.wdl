@@ -173,7 +173,7 @@ task learn {
     # Abnormality limits per OMOP_ID (engine table): one walk process per CPU; their memory is bounded by the batch
     # size (at most two 10M-row batches in the workers at once), not by their number.
     python3 -m kanta.learn.abnormality --parquet_file ~{release_parquet} --workers ~{cpus}
-    # Tally for /update-posneg.
+    # Tally for /update-posneg: per free text, no OMOP concept.
     python3 -m kanta.learn.posneg ~{engine_parquet}
     # Tally for /update-ref (row-level cache in ./tmp, not an output).
     python3 -m kanta.learn.ref_text_limits --input ~{engine_parquet} --out . --tmp tmp

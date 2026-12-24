@@ -14,12 +14,10 @@ column). Missing values are written as '' in every table.
   [out] summaryOutcomes      TEST_NAME, MEASUREMENT_UNIT, TEST_OUTCOME, n_TEST_OUTCOME, n_subjects
   [out] summaryPosNeg        TEST_NAME, MEASUREMENT_UNIT, POS_NEG, n_POS_NEG, n_subjects: results given as a reading, not
                              a number, the same way on every test (so the OMOP mapping doesn't change it). POS / NEG: the
-                             free text is a positive / negative text of the reviewed pos/neg table, an any-test one or a
-                             test-specific one decided the same on every OMOP_ID (summaries_check.posneg_lookup(); also
-                             next to a number, e.g. "1+" on a urine strip); else, with no number, BELOW / ABOVE: the
+                             free text is a positive / negative text of the reviewed pos/neg table (also next to a
+                             number, e.g. "1+" on a urine strip); else, with no number, BELOW / ABOVE: the
                              engine parsed a "<x" / ">x" from it ("alle" / "yli" included; extracted::TEST_OUTCOME_TEXT).
-                             Other rows are not counted. upstreamSettings.yaml has the table's sha256 and whether the
-                             engine run read the same one.
+                             Other rows are not counted. upstreamSettings.yaml has the table's sha256.
   [out] summaryReference     TEST_NAME, MEASUREMENT_UNIT, DEMOGRAPHICS_BIN (Adult-Male, Adult-Female, Minor-Male,
                              Minor-Female; minor = age < --adult-age), then per side (low, high): REFERENCE_RANGE_<SIDE>_MEDIAN
                              (median over the side's records: the smallest limit with >= half of them at or below it;
@@ -169,11 +167,10 @@ unit_source = f"""case when {unit} is null then null
 value_source = f"""case when {v} is null then null when try_cast({s('qc_pass')} as tinyint) = 0 then 'QCOut'
                         when {flag('v_extracted')} then 'Extracted' else 'Source' end"""
 # a reading instead of a number: pos/neg from the free text first (also next to a number), then "<x" / ">x". The pos/neg
-# lookup is the same on every test (summaries_check.posneg_lookup), joined on the free text for summaryPosNeg only
-pn_lookup, pn_counts = summaries_check.posneg_lookup()
-con.register('pn_df', pn_lookup)
-con.sql("create temp table pn_lookup as select * from pn_df")
-log("pos/neg lookup texts: " + ", ".join(f"{k} {n:,}" for k, n in pn_counts.items()))
+# table is the same on every test (summaries_check.POSNEG_LOOKUP), joined on the free text for summaryPosNeg only
+con.sql(f"create temp table pn_lookup as {summaries_check.POSNEG_LOOKUP}")
+pn_texts = con.sql("select count(*) from pn_lookup").fetchone()[0]
+log(f"pos/neg texts with a value: {pn_texts:,}")
 src_pn = f"(select * from {src} r left join pn_lookup on cast(r.{col('free_text')} as varchar) = pn_text)"
 pos_neg = f"""case pn_val when '1' then 'POS' when '0' then 'NEG' else
                   case when {v} is null and starts_with({s('outcome_text')}, '<') then 'BELOW'
@@ -360,7 +357,12 @@ def yaml_value(v):
 # The summaries are frozen for the OMOP mapping, so they need not match a later engine run's tables: the yaml records
 # which pos/neg table and injection results these were built with.
 pn_sha = refs_lock.sha256(config.POS_TEXT_MAP_FILE)
-inj = refs_lock.read_lock().get('injection', {})
+ref_lock = refs_lock.read_lock()
+inj = ref_lock.get('injection', {})
+loose = [n for n in refs_lock.BEFORE_SUMMARIES if n not in ref_lock or not refs_lock.is_frozen(ref_lock[n])]
+if loose:
+    log(f"WARNING: not frozen: {', '.join(loose)}. Fine for a dry run; freeze them (python -m kanta.refs freeze) before "
+        "the run whose summaries go to the OMOP mapping")
 inj_settings = refs_lock.parse_settings(inj.get('settings', ''))
 m = MIN_N
 lines = [
@@ -377,7 +379,10 @@ lines = [
     "from summaryTest (summaryReference: each side on its own)",
     "pos_neg_table:  # summaryPosNeg: the reviewed pos/neg texts it read (engine/data/pos_text_mapping.tsv)",
     f"  sha256: {yaml_value(pn_sha)}",
-    *(f"  {k}: {n}" for k, n in pn_counts.items()),
+    f"  texts_with_a_value: {pn_texts}",
+    "frozen_from:  # the tables these summaries depend on, frozen before the run whose summaries go to the OMOP mapping "
+    "(refs lock; null: not frozen)",
+    *(f"  {n}: {yaml_value(ref_lock.get(n, {}).get('frozen_from'))}" for n in refs_lock.BEFORE_SUMMARIES),
     f"n_records_unit_injection_threshold: {yaml_value(inj_settings.get('min_count'))}  # unit injection: no-unit records "
     "a TEST_NAME needs to enter it (kanta_lab_injection --min-count)",
     "injection:  # the unit-injection results the engine used (refs lock, src/kanta/refs/refs.lock.tsv)",

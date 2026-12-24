@@ -50,7 +50,9 @@ source tables are not masked: their leftover only tells how records were process
 people threshold of every table (`n_subjects_summary_threshold`: rows with more than this many people;
 `n_subjects_values_threshold`: summaryValues' 60), `--min-limit-share`, `--adult-age`, the masked tables, and the
 unit injection the engine used: commit, sha256 and settings of the injection results in the refs lock
-(`n_records_unit_injection_threshold` is its `min_count`), and the sha256 of the pos/neg table summaryPosNeg read. The
+(`n_records_unit_injection_threshold` is its `min_count`), the sha256 of the pos/neg table summaryPosNeg
+read with its number of texts with a value, and the freeze dates of the tables the summaries depend on (`frozen_from`; a
+run with one of them not frozen logs a warning). The
 summaries are frozen for the OMOP mapping, so they record what they were built with rather than compare it with an
 engine run's tables.
 

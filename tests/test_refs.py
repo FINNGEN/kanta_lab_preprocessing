@@ -237,9 +237,11 @@ def chain(L):
     return [got.get(n, "") for n in sources.CHAIN_NAMES]  # thl, unit_mapping, injection, harmonisation
 
 
-def test_every_source_is_in_the_chain_or_the_coding_tables():
-    assert set(sources.CHAIN_NAMES) | set(sources.CODING) == set(sources.SOURCES)
-    assert not set(sources.CHAIN_NAMES) & set(sources.CODING)
+def test_every_source_freezes_in_one_unit():
+    names = [*sources.CHAIN_NAMES, *sources.CODING, *sources.ALONE]
+    assert sorted(names) == sorted(sources.SOURCES)
+    first = {*sources.CHAIN[0], *sources.CODING, *sources.ALONE}  # step 1 of a release: all but the injection and mapping
+    assert set(lock_mod().BEFORE_SUMMARIES) == first
 
 
 def test_freezing_a_step_freezes_the_steps_before_it(monkeypatch, tmp_path):
@@ -342,6 +344,39 @@ def test_unit_mapping_scheduled_freeze_is_recorded_on_its_day(monkeypatch, tmp_p
     table.write_text(table.read_text() + "x\tNA\tmanual\t\n")
     (msg,) = L.problems(["unit_mapping"])
     assert "changed during its freeze" in msg and "--hotfix" in msg
+
+
+def test_posneg_freezes_alone_and_only_without_leftovers(monkeypatch, tmp_path, capsys):
+    """Its own freeze unit, pinned like unit_mapping; refused while a gone text (NA counts) waits for an answer."""
+    L = freeze_lock(monkeypatch, tmp_path)
+    table = tmp_path / "pos_text_mapping.tsv"
+    head = "MEASUREMENT_FREE_TEXT\textracted::IS_POS\tDECIDED\tTESTS\tCOUNT\tNpeople\tNOTES\n"
+    done = head + "NEGAT\t0\t1\tu-prot\t90\t80\tNA\n+-\tNA\t0\tu-prot\t9\t8\tNA\n"  # an undecided text is fine
+    table.write_text(done + "Lausunto: NEGAT Turku\t0\t1\tNA\tNA\tNA\tNA\n")
+    monkeypatch.setattr(config, "POS_TEXT_MAP_FILE", table)
+    monkeypatch.setattr(L, "PACKAGE_DIR", tmp_path)
+    rows = L.read_lock()
+    del rows["posneg"]  # the first freeze adds its row
+    L.write_lock(rows, config.REFS_LOCK_FILE)
+    monkeypatch.setattr(sources.SOURCES["posneg"], "file", table)
+    before = config.REFS_LOCK_FILE.read_bytes()
+    with pytest.raises(SystemExit, match="(?s)1 gone text.*Lausunto: NEGAT Turku.*Nothing frozen"):
+        refs_cli.main(["freeze", "posneg", "2026-01-01"])
+    assert config.REFS_LOCK_FILE.read_bytes() == before
+    table.write_text(done)
+    assert refs_cli.main(["freeze", "posneg", "2026-01-01"]) == 0
+    row = L.read_lock()["posneg"]
+    assert (row["source"], row["sha256"], row["frozen_from"]) == (L.INTERNAL_SOURCE, L.sha256(table), "2026-01-01")
+    assert {n for n, d in freezes(L).items() if d} == {"posneg"}
+    table.write_text(done.replace("NEGAT\t0", "NEGAT\t1"))
+    assert "changed during its freeze" in L.problems(["posneg"])[0]
+    with pytest.raises(SystemExit, match="(?s)1 gone text.*Nothing recorded"):  # nor does a hotfix record one
+        table.write_text(done + "Lausunto: NEGAT Turku\t0\t1\tNA\tNA\tNA\tNA\n")
+        refs_cli.main(["fetch", "posneg", "--hotfix", "a fix"])
+    refs_cli.main(["verify", "--brief"])
+    assert "  posneg  2026-01-01 (frozen)" in capsys.readouterr().out
+    assert refs_cli.main(["freeze", "posneg", "2099-01-01"]) == 0  # lifted: edits are free
+    assert L.problems(["posneg"]) == []
 
 
 def test_freeze_refuses_a_bad_date(monkeypatch, tmp_path):

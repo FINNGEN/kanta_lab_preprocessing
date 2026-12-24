@@ -128,12 +128,12 @@ def test_reference_medians(tmp_path):
 
 
 POSNEG = [  # test, people, MEASUREMENT_VALUE, MEASUREMENT_FREE_TEXT, extracted::TEST_OUTCOME_TEXT
-    ("p-kinds", 20, "NA", "NEGAT", "NA"),     # any-test negative
-    ("p-kinds", 10, "NA", "+", "NA"),         # test-specific, decided positive on every OMOP_ID
+    ("p-kinds", 20, "NA", "NEGAT", "NA"),
+    ("p-kinds", 10, "NA", "+", "NA"),
     ("p-kinds", 8, "2", "2+*", "NA"),         # the same, next to a number: still POS
     ("p-kinds", 9, "NA", "<3", "<3"),         # no number, "<x": BELOW
     ("p-kinds", 7, "NA", "ALLE 2000", ">2000"),   # ABOVE (whatever the text: the engine's parse decides)
-    ("p-kinds", 12, "NA", "+/-", "NA"),       # decided NA everywhere: not counted
+    ("p-kinds", 12, "NA", "+/-", "NA"),       # decided NA: not counted
     ("p-kinds", 15, "5", "NA", "NA"),         # a plain number: not counted
     ("q-number", 10, "4", "<5", "<5"),        # "<x" next to a number: not counted
     ("q-number", 10, "NA", "negat", "NA"),
@@ -142,7 +142,7 @@ POSNEG = [  # test, people, MEASUREMENT_VALUE, MEASUREMENT_FREE_TEXT, extracted:
     ("s-trap", 20, "NA", "NEGAT", "NA"),      # ABOVE of 2 hidden: the smaller of NEG / BELOW (NEG) goes too
     ("s-trap", 25, "NA", "<3", "<3"),
     ("s-trap", 2, "NA", ">9", ">9"),
-    ("t-undecided", 10, "NA", "+1", "NA"),    # only undecided test-specific entries: not counted
+    ("t-undecided", 10, "NA", "+ kesken", "NA"),  # not in the table: not counted
     ("t-undecided", 10, "NA", "NEGAT", "NA"),
 ]
 # (test, POS_NEG): (n_POS_NEG, n_subjects)
@@ -166,7 +166,8 @@ def test_posneg(tmp_path):
     assert {(t, c): (n, p) for t, _, c, n, p in out.itertuples(index=False)} == EXPECTED_POSNEG
 
     settings = (tmp_path / "out" / "upstreamSettings.yaml").read_text()
-    for line in (f"  sha256: \"{lock.sha256(config.POS_TEXT_MAP_FILE)}\"", "summaryPosNeg, summaryReference]"):
+    for line in (f"  sha256: \"{lock.sha256(config.POS_TEXT_MAP_FILE)}\"", "summaryPosNeg, summaryReference]",
+                 f"  thl: \"{lock.read_lock()['thl']['frozen_from']}\""):
         assert line in settings, (line, settings)
     assert "matches_engine_run_log" not in settings  # frozen summaries: no comparison with an engine run
 

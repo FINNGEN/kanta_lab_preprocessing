@@ -116,9 +116,9 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `harmonization_omop::GROUP_CONCEPT_NAME` | `GROUP_CONCEPT_NAME` | Name(s) of those LOINC groups | `;`-joined in the same order as `GROUP_CONCEPT_ID`. |
 | `harmonization_omop::VOCABULARY_ID` | NA | Vocabulary of the OMOP concept | `LOINC` or `SNOMED` (rarely `CPT4`, `Cancer Modifier` or `OMOP Extension`); MAPPED rows only. |
 | `TEST_OUTCOME` | `TEST_OUTCOME` | Outcome sent by the lab (H high, L low, N normal, A abnormal, ...) | AR/LABRA exception codes ([AR/LABRA - Poikkeustilanneviestit](https://91.202.112.142/codeserver/pages/publication-view-page.xhtml?distributionKey=10329&versionKey=324&returnLink=fromVersionPublicationList), following HL7 v2 table 0078); `<` and `>` are rewritten to `L` and `H`. N.B. clinicians report it is generated automatically and not always reliable, e.g. on panels it can apply to the whole panel while the free text differs per test. Conflicts with `OUTCOME_POS_EXTRACTED` are flagged in `QC_NOTES`; in general prefer the extracted columns. |
-| `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if it is a known unit (as for `IS_UNIT_EXTRACTED`). For `+`-style results (`+`, `++`, `3+`, mostly urine strips) the whitelisted text itself. |
+| `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if it is a known unit (as for `IS_UNIT_EXTRACTED`). Where that finds nothing, a text with `+` that has a value in `pos_text_mapping.tsv` (`+`, `++`, `3+`, mostly urine strips): the text itself. |
 | `imputed::TEST_OUTCOME` | `TEST_OUTCOME_IMPUTED` | Outcome imputed from the harmonized value | `L` / `H` / `N` from per-OMOP limits in [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv), learned from rows that have both a value and a lab outcome (WDL `learn`), in the harmonized units of the run they were learned from: rebuild them when the target units change. `*` (`L*`, `H*`): the limit was hard to estimate, use with caution. See the [handbook](https://docs.finngen.fi/finngen-data-specifics/red-library-data-individual-level-data/what-phenotype-files-are-available-in-sandbox-1/kanta-lab-values/data). |
-| `extracted::IS_POS` | `OUTCOME_POS_EXTRACTED` | Positive (`1`) or negative (`0`) result from the free text | Free texts checked by hand, in [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv): texts containing `pos`/`neg` on any test (OMOP `*`; RH pos/neg skipped), `+`-style results per OMOP concept. |
+| `extracted::IS_POS` | `OUTCOME_POS_EXTRACTED` | Positive (`1`) or negative (`0`) result from the free text | Free texts checked by hand, in [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv): texts containing `pos`, `neg` or `+` (`NEGAT`, `++`), the same value on every test; no value for blood groups, genotypes and packages of results. |
 | `QC_PASS` | `QC_PASS` | Numeric QC status | `2`: unchecked; `1`: the concept has QC rules and the row passed; `0`: failed a rule in [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv) (impossible/implausible values, unresolvable units; each threshold is written in a unit and converted into the concept's harmonized unit through the harmonisation table when loaded, and a rule with no conversion is skipped with a warning) or has an outcome conflict. These are the filters used for GWAS and downstream analyses; check them against your own needs. |
 | `QC_NOTES` | `QC_NOTES` | Why a row was flagged | `;`-separated: the failed rule's note (e.g. `IMPLAUSIBLE_VALUE`), `OUTCOME_EXTRACT_CONFLICT` (`TEST_OUTCOME` N with a positive extraction, or A with a negative one), `bimodal_split (...)` (unit injected where the units' value ranges overlap). |
 | `CODING_SYSTEM` | `CODING_SYSTEM_OID` | Coding system (OID) of the test, kept as sent | Embeds the business ID (Y-tunnus) of the organization that owns it. |
@@ -302,11 +302,11 @@ The table has one row per test name × text: the limits parsed from the text (pl
 
 ### [Outcome](/src/kanta/engine/filters/outcome.py)
 - `OUTCOME_POS_EXTRACTED`: free texts mapped by hand to 1/0 ([table](/src/kanta/engine/data/pos_text_mapping.tsv)): texts
-  containing `pos`/`neg` on any test (OMOP `*`), `+`-style results per OMOP concept (a test-specific entry wins)
+  containing `pos`, `neg` or `+`, the same value on every test
 - `TEST_OUTCOME_TEXT_EXTRACTED`: out-of-range results from the free text (`<`, `>`, `yli`, `alle`), standardised to
   `<comparator><value><unit>`
-- `+`-style results (`+`, `++`, `3+`, mostly urine strips), matched on a test-specific entry of the same table: the
-  free text also becomes `TEST_OUTCOME_TEXT_EXTRACTED`
+- texts with `+` that have a value in the pos/neg table (`+`, `++`, `3+`, mostly urine strips): the free text also
+  becomes `TEST_OUTCOME_TEXT_EXTRACTED`, where the line above found nothing
 - `TEST_OUTCOME_IMPUTED`: the harmonized value against the concept's limits
   ([table](/src/kanta/engine/data/abnormality_estimation.table.tsv)), learned from rows with both a value and a
   lab outcome
@@ -338,11 +338,15 @@ below all start from its tidied parquet.
    the injection learns from the cleaned units and the extracted values, under the final test names, so a rule change
    means a new dry run first. From the same run, plug back in the reference limits: review `ref_text_tally.tsv`
    (from the `learn` task) with `/update-ref` (new, changed and undecided pairs, one at a time), which writes
-   [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv). The coding systems need nothing: their
+   [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv); and the pos/neg texts: review
+   `pos_text_tally.tsv` with `/update-posneg` into [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)
+   (keyed on the free text alone, so neither the injection nor the OMOP mapping changes it). The coding systems need nothing: their
    organisations come from THL's register ([`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz)), which
-   changes only with `python -m kanta.refs fetch sote`. **Step 1 ends by freezing THL's lab list with the unit mapping, and the
-   coding tables** (`python -m kanta.refs freeze thl <date>`, which freezes `unit_mapping.txt` too, and `freeze coding
-   <date>`): the injection learns under this run's test names from its cleaned units. The unit regexes and the other
+   changes only with `python -m kanta.refs fetch sote`. **Step 1 ends by freezing THL's lab list with the unit mapping, the
+   coding tables and the pos/neg table** (`python -m kanta.refs freeze thl <date>`, which freezes `unit_mapping.txt` too, `freeze coding
+   <date>` and `freeze posneg <date>`): the injection learns under this run's test names from its cleaned units, and the
+   summaries of step 2 read the pos/neg table (they warn when one of these isn't frozen, and `upstreamSettings.yaml`
+   records the freeze dates). The unit regexes and the other
    text rules in `config.py` (`UNIT_REPLACEMENTS`, the test-name and free-text rules) are code, not frozen: leave them
    alone after step 1 too.
 2. **Dry run with the new injection** (`refs fetch injection`) and the reference limits of step 1. Its `summaries`
@@ -353,9 +357,8 @@ below all start from its tidied parquet.
 3. **OMOP feedback loop.** With the updated mapping (`refs fetch harmonisation`), rerun and check the results with
    the phenotype team; repeat until the OMOP mapping is set. **Step 3 ends by fetching the final mapping and freezing
    it** (`refs fetch harmonisation`, then `freeze harmonisation <date>`): step 4 learns from it.
-4. **Run on the final OMOP mapping** to build the OMOP-dependent tables in the `learn` task: `pos_text_tally.tsv`
-   (reviewed with `/update-posneg` into [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)) and
-   the abnormality limits (for
+4. **Run on the final OMOP mapping** to build the OMOP-dependent table in the `learn` task: the
+   abnormality limits (for
    [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv)). Review them and plug
    them back in. Also refine the QC limits, rerunning as needed: [`omop_qc.tsv`](/src/kanta/engine/data/omop_qc.tsv)
    is for now a standalone table edited by hand, with no WDL task producing it.
@@ -365,16 +368,16 @@ below all start from its tidied parquet.
 flowchart TD
   run1["1. Dry run"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
   uval -->|rules changed:<br/>rerun| run1
-  uval -->|cleaned units;<br/>freeze thl + unit mapping,<br/>coding| inj["Unit injection<br/>kanta_lab_injection"]
-  run1 -->|reference limits| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
-  data -->|reference limits<br/>plugged in| run2
+  uval -->|cleaned units;<br/>freeze thl + unit mapping,<br/>coding, posneg| inj["Unit injection<br/>kanta_lab_injection"]
+  run1 -->|reference limits,<br/>pos/neg texts,<br/>manual review| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
+  data -->|reference limits,<br/>pos/neg texts<br/>plugged in| run2
   inj -->|refs fetch injection| run2["2. Dry run"]
   run2 -->|summaries, incl.<br/>reference limits;<br/>freeze injection| omop["OMOP mapping<br/>kanta_lab_harmonisation"]
   omop -->|refs fetch harmonisation| run3["3. Rerun, review with<br/>the phenotype team"]
   run3 -->|update the mapping,<br/>rerun until set| run3
   run3 -->|mapping set:<br/>freeze harmonisation| run4["4. Run on the final<br/>OMOP mapping"]
   run4 -->|update QC limits| run4
-  run4 -->|pos/neg and<br/>abnormality tables,<br/> manual review| data
+  run4 -->|abnormality table,<br/> manual review| data
   data --> run5["5. Final run"]
 ```
 
@@ -396,8 +399,8 @@ The external files are pinned in [`src/kanta/refs/refs.lock.tsv`](/src/kanta/ref
 (for the GitHub files also the commit, and for the injection results the settings they were made with), sha256, fetch
 date, freeze date and a note. The engine never downloads: a run stops when a file doesn't match the lock, and
 `python -m kanta.refs` is the only way to change one ([how to update one](/src/kanta/refs/AGENTS.md)). Every fetch or freeze is a
-data commit of its own: the file (if any) and the lock. One table edited here is in the lock too, so it can be
-frozen: `unit_mapping.txt` (source `internal`), pinned only while frozen. Only the files in the lock can be frozen:
+data commit of its own: the file (if any) and the lock. Two tables edited here are in the lock too, so they can
+be frozen: `unit_mapping.txt` and `pos_text_mapping.tsv` (source `internal`), pinned only while frozen. Only the files in the lock can be frozen:
 the other tables in `engine/data/` (learned or edited here) change only through their own data commits.
 
 | Command | What it does |
@@ -405,10 +408,10 @@ the other tables in `engine/data/` (learned or edited here) change only through 
 | `python -m kanta.refs verify [--brief]` | each file against the lock, the freezes, the steps that may be stale; exit 1 on a mismatch or freeze dates out of order (CI). `--brief` leaves out the file listing |
 | `python -m kanta.refs check [NAME ...]` | downloads and shows what changed upstream, per file same / CHANGED / not compared; never writes. Skips files frozen today (`--include-frozen`, or naming one, compares it). Ends with a table (frozen, upstream) and the ACT / INFO lines. Only upstream: `verify` checks the files against the lock |
 | `python -m kanta.refs fetch NAME [--branch B]` | writes the new file and its lock row (`sote` and `municipality_history` also rebuild `org_codes.tsv.gz`). `--branch` applies only to the GitHub files, `injection` and `harmonisation`: the branch is the one in the lock's source URL, and `--branch` (or `--url`) moves it. `harmonisation` is in a private repository: check and fetch it with a GitHub login that can read it (`gh auth login`, or `GITHUB_TOKEN`). `thl` and `sote` come from koodistopalvelu.kanta.fi, reachable only from Finland and allowed countries: check and fetch them from a machine that can reach it |
-| `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, or of `coding` |
+| `python -m kanta.refs freeze NAME DATE [--next-release]` | sets the freeze date of NAME's step of the chain, of `coding` or of `posneg` |
 
 **Freezes.** A freeze date is the first day `fetch` refuses to change a file (a freeze dated today holds at once), so a
-release can't pick up an upstream change by accident. The files freeze in two units:
+release can't pick up an upstream change by accident. The files freeze in three units:
 - **The chain** (`thl`, `unit_mapping`) → `injection` → `harmonisation`, frozen in that order: the injection learns
   under THL's test names from the units `unit_mapping.txt` cleans, its results are keyed by test name, and the
   harmonisation table is built on the injected units. The files of a step freeze together (`freeze thl` also freezes
@@ -418,12 +421,14 @@ release can't pick up an upstream change by accident. The files freeze in two un
 - **The coding tables** (`sote`, `municipality_history`, `org_codes`) only name organisations and maakunnat
   (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`), so they aren't tied to the chain: `freeze coding D` freezes all
   three together (it also keeps the QC portal stable).
+- **The pos/neg table** (`posneg`) depends on none of the others: `freeze posneg D` freezes it alone. It refuses while
+  a text gone from the data still waits for an answer (`/update-posneg`).
 
 The release steps above say when each is frozen.
 
-**After a freeze** `fetch` refuses, and `verify` (CI) fails on an edit of a frozen `unit_mapping.txt`. A fix this
+**After a freeze** `fetch` refuses, and `verify` (CI) fails on an edit of a frozen `unit_mapping.txt` or `pos_text_mapping.tsv`. A fix this
 release can't do without: `fetch NAME --hotfix "REASON"`, which keeps the freeze date and records the reason in the
-lock's `note` (for `unit_mapping`, it records the edited file). A postponed release: a later date lifts a freeze
+lock's `note` (for `unit_mapping` and `posneg`, it records the edited file). A postponed release: a later date lifts a freeze
 (`freeze STEP LATER_DATE`, the later steps first); nothing clears one. The next release: `freeze STEP DATE
 --next-release`, then fetch. `verify` warns when a step was fetched before the step before it (e.g. `thl` hotfixed
 after `injection` was made): the later step may need redoing.
@@ -439,7 +444,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 | `org_codes.tsv.gz`, built from `refs/data/`: `sote.txt.gz`, `municipality_history.tsv` | external: THL's sote organisation register and Statistics Finland's municipality classifications (coding) | `kanta.refs fetch sote` / `municipality_history`. Either fetch rebuilds `org_codes` (`kanta.refs.orgs`; `fetch org_codes` after a change to its rules) | organisation code → name and maakunta (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`); the engine reads only `org_codes`, the other two are its inputs |
 | `unit_mapping.txt` | internal (chain, step 1) | by hand, reviewed on a dry run with `kanta.report.unit_review`; frozen with `freeze thl` / `unit_mapping` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
 | `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |
-| `pos_text_mapping.tsv` | internal | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg` | (OMOP concept, or `*` for any test; free text) → positive or negative (`extracted::IS_POS`) |
+| `pos_text_mapping.tsv` | internal (frozen alone, step 1) | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg`; `freeze posneg` | free text → positive or negative (`extracted::IS_POS`), the same on every test; with the counts of the last run; only texts of ≥ 100 records |
 | `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → [rules](/src/kanta/learn/AGENTS.md) | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
 | `omop_qc.tsv` | internal | by hand, then `python -m kanta.engine.data_format` to sort it (a test checks the order) | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
 

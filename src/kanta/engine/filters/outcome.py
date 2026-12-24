@@ -65,22 +65,16 @@ def extract_outcome(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def extract_pos(df: pd.DataFrame) -> pd.DataFrame:
-    """Assign extracted::IS_POS ("0"/"1", else "NA") from the hand-reviewed (free text, OMOP_ID) table.
+    """Assign extracted::IS_POS ("0"/"1", else "NA") from the hand-reviewed free-text table, the same on every test.
 
-    A test-specific entry (text, OMOP_ID) wins; otherwise the text's any-test entry (text, "*") applies. Rows matched
-    on a test-specific entry ("+"-style results, e.g. "++" on a urine test strip) also get the free text itself as
-    extracted::TEST_OUTCOME_TEXT, overriding extract_outcome; any-test matches don't. Must run after extract_outcome
-    and after harmonization (it needs OMOP_ID).
+    A text with a value that contains "+" ("++" on a urine test strip) also becomes extracted::TEST_OUTCOME_TEXT, where
+    extract_outcome found nothing (so this runs after it).
     """
-    table = reference_data.get_pos_text_table()
     text = df["MEASUREMENT_FREE_TEXT"]
-    keys = pd.MultiIndex.from_arrays([text, df["harmonization_omop::OMOP_ID"]])
-    on_test = pd.Series(table.reindex(keys).to_numpy(), index=df.index)
-    any_test = text.map(table.xs(config.POS_TEXT_ANY_TEST, level=1))
-
-    df["extracted::IS_POS"] = on_test.fillna(any_test).fillna("NA")
-    is_on_test = on_test.notna()
-    df.loc[is_on_test, "extracted::TEST_OUTCOME_TEXT"] = text.loc[is_on_test]
+    is_pos = text.map(reference_data.get_pos_text_table())
+    df["extracted::IS_POS"] = is_pos.fillna("NA")
+    copy = is_pos.notna() & text.str.contains("+", regex=False, na=False) & (df["extracted::TEST_OUTCOME_TEXT"] == "NA")
+    df.loc[copy, "extracted::TEST_OUTCOME_TEXT"] = text.loc[copy]
     return df
 
 

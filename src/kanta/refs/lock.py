@@ -8,7 +8,7 @@ settings they were made with (from the injection repo's data/injection_metadata.
 
 `path` is relative to the kanta package. The engine and the learners only read the committed files: verify() checks
 them against the lock, so a run can't use a file nobody fetched on purpose. A table edited in this repo (source
-"internal": unit_mapping) has no outside source to pin: git keeps its versions. Its row is there to freeze it: it is
+"internal": unit_mapping, posneg) has no outside source to pin: git keeps its versions. Its row is there to freeze it: it is
 checked against the lock only from its freeze date on; its sha256 is recorded by `freeze` on or after that date (a later
 date records nothing: the file can still change until then).
 """
@@ -25,6 +25,9 @@ from kanta import config
 FIELDS = ["name", "path", "source", "sha256", "fetched", "frozen_from", "commit", "settings", "note"]
 PACKAGE_DIR = Path(config.__file__).parent
 INTERNAL_SOURCE = "internal"  # the source of a table edited in this repo
+# What must be frozen before the run whose summaries go to the OMOP mapping (README, "Running a release", step 1); the
+# injection freezes after it.
+BEFORE_SUMMARIES = ("thl", "unit_mapping", "sote", "municipality_history", "org_codes", "posneg")
 
 
 def is_frozen(entry: dict, today: str | None = None) -> bool:

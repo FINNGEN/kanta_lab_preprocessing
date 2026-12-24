@@ -1,7 +1,7 @@
 ---
 name: update-posneg
-description: Review the free-text pos/neg table (src/kanta/engine/data/pos_text_mapping.tsv) with a tally from an engine run (kanta.learn.posneg) as input. Decisions of concepts the mapping moved are carried over first, one question per concept; then goes through new keys and undecided rows one at a time (any-test pos/neg texts first, then test-specific "+" texts), suggests a value from earlier decisions on similar texts (regex) and then common sense, records the answers, and writes the table back with refreshed counts. Then privacy scan, pytest, synthetic check and a data commit.
-argument-hint: <path to pos_text_tally.tsv (required)> [prune soft|hard]
+description: Review the free-text pos/neg table (src/kanta/engine/data/pos_text_mapping.tsv, which free texts mean a positive or negative result) with a tally from an engine run (kanta.learn.posneg, pos_text_tally.tsv). Use it whenever there is a new pos/neg tally, or the user wants to review, update, refresh or correct the pos/neg texts. Checks the tally for personal data and partial runs, asks the clear texts together and the unclear ones one at a time, each with a proposal from earlier decisions, then writes, checks and commits the table.
+argument-hint: <path to pos_text_tally.tsv (required)>
 ---
 
 # pos/neg table review: $ARGUMENTS
@@ -9,170 +9,191 @@ argument-hint: <path to pos_text_tally.tsv (required)> [prune soft|hard]
 ## The table
 `src/kanta/engine/data/pos_text_mapping.tsv`, read by `reference_data.get_pos_text_table` / `outcome.extract_pos`:
 ```
-harmonization_omop::OMOP_ID  MEASUREMENT_FREE_TEXT  extracted::IS_POS  DECIDED  DESC  COUNT  Npeople  NOTES
+MEASUREMENT_FREE_TEXT  extracted::IS_POS  DECIDED  TESTS  COUNT  Npeople  NOTES
 ```
-- OMOP `*`: the text means the same on every test (texts with pos/neg). A concept id: the meaning depends on the
-  test (`+` texts: `+` on a urine strip is positive, `02+,05+` on an HLA test is a genotype).
-- `IS_POS`: 1 positive, 0 negative, NA no value. The engine uses only 0/1 rows: a test-specific entry first, else
-  the `*` entry.
-- `DECIDED`: 1 = a person reviewed the row (every 0/1 row; an NA row with DECIDED 1 is a decision: ambiguous, a
-  package of results, a reference text...). 0 = NA because nobody looked yet. A review sets DECIDED 1.
-- **The `*` row decides.** A test row with exactly the same text as a `*` row carries the `*` value and DECIDED; it
-  stays in the table because only a test-specific match copies the text into `TEST_OUTCOME_TEXT`. The write step
-  keeps them in sync; `tests/test_pos_text_mapping.py` fails if they disagree.
-- `NOTES`: curator notes only, `NA` by default. Only DECIDED rows are evidence for suggestions.
+One row per free text, the same on every test, for texts of at least 100 rows (`POS_TEXT_MIN_RECORDS` in the config). The
+review drops rarer ones, decided or not, as it reads the tally and the table: they are never listed, asked or written.
+- `IS_POS`: 1 positive, 0 negative, NA no value. A text that means different things on different tests is NA.
+- `DECIDED`: 1 = it has a decision (0, 1, or NA: ambiguous, a package of results, a genotype...). 0 = nobody looked: NA,
+  and the engine ignores it.
+- `TESTS`: some of the tests that carry the text. Context for a decision; nothing reads it.
+- `COUNT`, `Npeople`: of the last tally, never added up. NA on a decided text gone from the data that is kept because a
+  changed text looks like it and that question isn't answered yet.
+- `NOTES`: curator notes, `NA` by default; `same as: <text>` on a value copied from the same text.
 
 ## Setup
-Everything runs on this machine, on aggregates (every key >= 5 people), from the repository root:
+Everything runs on this machine, on aggregates, from the repository root (`python` below is the project's, `$KANTA_PYTHON`):
 ```bash
 TALLY=<the tally's path, the skill's argument>
 q() { PYTHONDONTWRITEBYTECODE=1 "${KANTA_PYTHON:-python}" .claude/skills/_shared/review.py --spec .claude/skills/update-posneg/spec.py --tally "$TALLY" "$@"; }
 ```
-`q --help` lists the commands. The review's queries are in `spec.py` (views, macros, `TODO`, `NEXT`, `WRITE`,
-`REPORT`, the card); `q` also takes any SQL on stdin, over the views `m` (the table), `h` (the table at HEAD), `t`
-(the tally), `d` (the answers), `p` (the passes), `dec` (the evidence: decided rows plus answers) and `cand` (what is
-left), short columns as in the table (`OMOP, TEXT, IS_POS, DECIDED, "DESC", COUNT, Npeople, NOTES`; `dec` and
-`cand` carry fewer: `SELECT * ... LIMIT 1` shows them; all strings), and the macros
-`norm`, `words`, `template`, `start`, `plus` (see `spec.py`). Use it to look further when the evidence is thin, never
-to write the table.
+`q --help` lists the commands. `q` also takes any SQL on stdin over the views and macros of `spec.py` (its first lines
+explain them), to look further when the evidence is thin, never to write the table.
 
-Answers live in the work folder (`decisions.tsv`, written only by `q --decide`), so a review can stop and resume.
-Start with `q --status`: answers kept and the table as at HEAD: a review stopped before writing; ask whether to
-continue or start over (then move `decisions.tsv` aside). Answers kept and the table changed: the last review was
-written but not committed; finish that first (step 6), then start the new one. A pass (`q --decide "1=pass"`) skips
-an entry for now: no decision, no evidence, not written, and it doesn't come up again until `q --clear-passes` (ask
-at the start whether to revisit the passes).
+Answers live in the work folder (`decisions.tsv`, written only by `q --decide`), so a review can stop and resume. Start
+with `q --status`: answers kept and the table as at HEAD: a review stopped before writing; ask whether to continue or
+start over (then move `decisions.tsv` aside). Answers kept and the table changed: the last review was written but not
+committed; finish that first (step 6). No answers and the table changed: it was edited outside a review; say so and go on. A pass (`q --decide "1=pass"`) skips an entry until `q --clear-passes` (ask at the
+start whether to revisit the passes).
 
-With `prune soft` or `prune hard` after the tally's path, do no review: `q --status`, `q --run-info`, then step 7.
+`python -m kanta.refs verify --brief` says whether the table is frozen (`posneg`). If it is, stop: the review waits for
+the freeze to be lifted (`freeze posneg <later date>`), or is a fix for this release (`fetch posneg --hotfix "REASON"`
+after the write). Either is the user's decision.
 
 ## 1. The tally
-The input is the path of a `pos_text_tally.tsv` (the skill's argument). Without one, stop and ask for it. It comes
-from the WDL's `learn` task (release folder `tallies/`) or from `kanta.learn.posneg --out <folder>` run by hand on
-the data VM. The user copies it to any gitignored folder that syncs here, with the run's engine log
-(`<release>.log`) in the same folder or the one above. The tally is never committed: its counts go into the table.
+The input is the path of a `pos_text_tally.tsv` (the skill's argument). Without one, stop and ask for it. It comes from
+the WDL's `learn` task (release folder `tallies/`) or from `kanta.learn.posneg --out <folder>` run by hand on the data
+VM. The user copies it to any gitignored folder that syncs here, with the run's engine log (`<release>.log`) in the same
+folder or the one above.
+
+The tally itself has every text of at least 5 people; it is never committed.
+
+### First of all: nothing personal in it
+The table is public. Before any count or question:
+```bash
+python -m kanta.privacy scan "$TALLY"
+q <<'EOF'
+COPY (SELECT TEXT FROM asked UNION SELECT TEXT FROM changed UNION SELECT TEXT FROM auto ORDER BY 1) TO '/dev/stdout' (HEADER false, QUOTE '');
+SELECT 'end of the list' AS that_was
+EOF
+```
+The scan finds what has a pattern: dates, phone numbers, half-masked names, emails, personal IDs (`PERSONAL` in
+`kanta.privacy`; the learner leaves those texts out, and every `q` command that reads the tally checks again). The list
+has the texts that can get into the table: read every one for what no pattern sees, such as a name in plain words.
+
+Tell the user the result either way. When something is found, the review ends here: warn them with the kind, how many
+texts, and the text with the personal part as `NNNNN` (in your own words, not a card, which prints it whole). A pass doesn't
+keep a text out: `--write` gives it a row as undecided. Then propose what keeps it out for good, never an edit of the tally:
+- The current learner would leave it out: the tally is an old one, ask for a new one.
+- Else a new or wider pattern in `PERSONAL` (or a rule in `kanta.learn.posneg`). Show the diff, which texts of this tally it
+  would leave out (decided ones lose their row), and a made-up line per case for `tests/test_privacy_scan.py`. No list of
+  real names: it would be public. Once the user agrees and the tests pass, have the tally made again.
+
+### Then: is it a full run's?
 ```bash
 q --run-info
+q --todo
 ```
-Every `q` that reads the tally first scans it for counts under the people threshold (`kanta.privacy`) and stops on a
-finding: report the file, column and rows (never the values); nothing gets reviewed or written, and the learner
-needs a fix.
-`--run-info` gives the run name (it goes in the commit message), when and with which code the engine ran, and whether
-the table changed since that run. A changed table is fine (the review compares the tally with the table as it is
-now), but say so. No log, or one without a META header: ask which run the tally is from.
+`--run-info` gives the run name (for the commit message), when and with which code the engine ran, and whether the table
+changed since (fine, but say so). No log, or no META header: ask which run it is from, and whether it was a full one
+(the table can't be compared then: say so).
 
-## 2. What is to review
-`q --todo`: concepts that look moved, entries per pass and status, test rows out of sync with their `*` row (the write step fixes them: say
-so), and the new test keys of decided `*` texts (they take the `*` value without a question). Report the numbers.
+A command that prints `STOP` wrote nothing:
+- personal texts or counts under the people threshold: as above; a `--test` run: ask for a full run's tally;
+- **a partial run's?** Rows down more than 5%, or more than 5% of the decided texts gone with nothing like them. Its counts
+  would replace the table's. Show the message's numbers and ask (header "Tally"): "Stop: get a full run's tally
+  (Recommended)", "It is a full run: continue". Only on the second, `q --accept-tally` (for this file only).
 
-## 3. Suggestions: earlier decisions first, then common sense
-Each suggestion names where it comes from. Two rules come before the levels, in both passes; otherwise the first level
-with evidence decides:
-- **Inconclusive**: `+/-`, `-/+`, `+/-*`, `Resultat: +/-` and the like → NA. A grade with it doesn't change that; a
-  plain weak positive (`heikko pos`, `heikko+`) is not this and stays 1.
-- **Several pos/neg in one text**: NA, also when they all agree, if they are results of different tests or targets (a
-  package: `gluk neg ... prot neg nitr neg`, chlamydia and gonorrhoea, blood group and antibody screen). Only when
-  every one of them is about the same result do they count as one → its value: the result said twice (`Tehty;
-  NEGATIIVINEN; NEGATIIVINEN`), or next to its reference (`Tutkimuksen tulos: Negat. Viitearvot: Negat.`). Can't tell
-  → NA.
+Report the numbers of `--todo`.
 
-Some earlier decisions go against the second rule (all-negative packages decided 0): don't follow them as evidence,
-name them on the card.
+## 2. Changed texts first
+A text can change without changing its meaning: other masking, other processing. The old text is then gone and a new one
+turns up without a decision. `q --next changed` pairs them (same pos/neg words and `+` grades in the same order, most
+characters the same) and saves the pairs with the same change of characters as one batch, each with the gone text's
+value (`carry`). It is an inference: read both texts of every pair
+(`batch.tsv` in the work folder; the card shows a few), one character can reverse a meaning.
 
-**Any-test (`*`) entries**
-1. `same_norm`: decided `*` texts equal once case, spaces and punctuation are ignored → their value.
-2. `same_template`: decided `*` texts with the same text around the pos/neg word. Same kind of word (both neg, or
-   both pos) → their value; the opposite kind → the opposite value (0↔1; NA stays NA). This tells a plain result
-   (`Tutkimuksen tulos: NEG`) from a package or a remark with the same word.
-3. `same_start`: decided `*` texts with the same first 40 letters/digits: lab reports with the same result sentence
-   and different appended fields → their value, once you've read that the shared start holds the result. The card
-   shows them as a table and writes all of them, full text, to `same_start.tsv` in the work folder: read the parts
-   after the shared start (the same sentence decided both ways is an earlier inconsistency: say so). Weaker: a shared
-   header (`Tutkimuksen tulos: …`) can be followed by different results; then say so and go on.
-4. `same_words`: counts of decided values among `*` texts with the same pos/neg words: a hint, quote it with its
-   counts, never decide on it alone when it's mixed.
-5. Common sense: neg/negat/negatiivinen/ei todettu → 0; pos/posit/positiivinen → 1; a package with
-   one pos/neg and other results (`gluk neg ... veri 1+`), a reference or method text, a question (`pos?`) → NA, say
-   why.
+Print the card with `q --card --propose "<value, or: carry all over>" --why "<reason>"` and ask with AskUserQuestion (the
+card as the question; header "Changed"). For one text: the old value "(Recommended)", the likelier other value, "Pass",
+"Stop". For a group: "Carry all over", "One by one", "Pass", "Stop", with "One by one" recommended when the card says MIXED
+or the change touches what the texts mean.
+- Carry over: `q --decide carry`. Another value: `q --decide "1=<value>"`.
+- One by one: `q --next one:<grp>` (the batch's `grp`) until it is empty, each asked as one text.
+- Pass: `q --decide "1-<n>=pass"`: the gone texts stay in the table and the question comes back in the next review.
 
-**Test-specific entries**
-1. `info`: why the entry is there. A concept that moved, with this text decided on the old one → that value.
-2. `same_analyte`, `same_text`: the same text decided on concepts with the same analyte, and counts per value over all
-   other tests → their value (they agree, or show the split).
-3. `same_grade`: decided texts with the same `+` grade on the same test → counts per value.
-4. `same_test`: other decided texts on the same test (most rows first).
-5. Common sense, from the test (`DESC`): a `+` grade on a presence test (urine strip, `[Presence]`) → 1; an HLA
-   genotype (`02+.05+`, `02-,0302+`), allele list or blood group (`A Rh+`) → NA: a genotype is no positive or negative
-   result (the HLA rows carry the note `HLA genotype`); 0 is rare (allowed).
+Again `q --next changed`, until nothing is left.
 
-Mixed evidence: show the counts and say it's mixed; don't take the majority silently. An earlier decision that goes
-against a common-sense rule (a `+` grade on a urine strip decided NA) is a likely earlier mistake: propose by the
-rule, and show the decision with its value on the card. When in doubt suggest NA and say what is unclear.
+## 3. The other undecided texts
+The script proposes a value from the first of these with similar decided texts (`LEVELS` in `spec.py`): the same text but
+for capitals and punctuation (they agree: no question at all), the same text around the pos/neg word, written alike
+(`Resultat: 2+` for `++`), the same first 40 letters with the same single result, the same text around the opposite word.
+`+/-` is NA; a time offset (`+02:00`) is NA. Your part is to read the texts and doubt the proposal.
 
-## 4. The passes
-### Moved concepts first, one question per concept
-A new harmonisation table can give the same tests another concept (`Protein [Presence] in Urine by Test strip` →
-`Protein [Presence] in Urine`): every `+` text then comes up as new although it was decided before. `q --next move`
-finds such a concept from the counts alone (view `moves` in `spec.py`: the new concept gained the texts and rows the
-old one lost) and saves its texts as the batch, each with the old concept's value (`carry`). It is an inference, so
-the user confirms it; compare the two names yourself, which the counts can't.
+### The clear ones, on one screen
+```bash
+q --next clear --card
+```
+Texts whose similar texts all agree, as many as fit in a question (2,000 characters). Read each first: a text that says more than its evidence (another test,
+a remark that turns the meaning) is not clear; say so under the card and recommend another value for it.
+Ask (the card as the question, exactly as printed; header "Clear texts"): "Accept all (Recommended)" (or "Accept, but
+3=NA" when you doubt some), "One by one", "Pass",
+"Stop". Exceptions are typed ("all but 3=NA").
+- Accept: `q --decide carry --next clear --card` (records and prints the next screen). With exceptions, `carry` first, then
+  `q --decide "3=NA"` before the next screen: the last answer counts.
+- One by one: go on below; its pass has these texts too.
 
-Print `q --card --propose "carry all <n> over" --why "<reason>"` and ask with AskUserQuestion (the card as the
-question; header the analyte), with four options: "Carry all over", "One by one", "Pass", "Stop". Mark the first
-"(Recommended)", or "One by one" when the names mean different things, or texts decided on both concepts disagree.
-- Carry all over: `q --decide carry`.
-- One by one: `q --next one:<new OMOP>` until it is empty, each entry asked as below with the old value proposed.
-- Pass: `q --decide "1-<n>=pass"`.
+### The unclear ones, one at a time
+```bash
+q --next text --card
+```
+Most rows first. The card has a proposal, or `?` with the reason (no similar text, or MIXED). For a `?`, decide by these
+and print it again with `q --card --propose <value> --why "<reason, a few words>"`:
+- `gone from the data: ...` in the reason: this may be that text with another word; if the meaning is the same → its value.
+- **Several results in one text** (a package: `gluk neg ... prot neg`; chlamydia and gonorrhoea) → NA, also when they all
+  agree. One result said twice, or next to its reference (`Tulos: Negat. Viitearvot: Negat.`) → its value. Some earlier
+  packages were decided 0: name them, don't follow them.
+- **Common sense**: neg/negatiivinen/ei todettu → 0; pos/positiivinen, a plain `+` grade, a weak positive (`heikko+`) → 1;
+  a blood group, HLA genotype or allele list, a reference or method text, a question (`pos?`), a voided or
+  swapped sample → NA. A positive that says it isn't confirmed (`+, ei varm.`): no rule yet, ask with 1 and NA side by side. The tests help to tell
+  them apart; positive on some of its tests only → NA.
+- `same start` on the card: a shared header can be followed by different results; `word` and `same grade` are counts,
+  hints only. MIXED: give the counts, never follow the majority silently. In doubt NA, and say what is unclear.
+- When a look at the data could change the answer, offer it as an option ("Check the data first") with one query for the
+  data VM: [data-queries.md](data-queries.md).
 
-Then `q --next move` again, until nothing is left. The old concepts' rows stay in the table, unused, until a prune
-(step 7).
+Ask with AskUserQuestion, one question per text: the card exactly as printed (shortened when it ends with a `NOTE` on its
+length); header the text cut to 12 characters; the
+proposed value "(Recommended)", the likelier other one, "Pass", "Stop". Anything else is typed. Then answer and get the next
+card in one call: `q --decide "1=<value>" --next text --card`, with `--note 1 "<text>"` for the user's note, `1=pass` to pass.
 
-### Then one entry at a time
-The any-test pass (`q --next any`), then the test pass (`q --next test`): each prints the next entry (most
-rows first) with its evidence columns and saves it as the batch. Decide the proposal (step 3), then print the card:
-`q --card --propose <value> --why "<level>: <reason, a few words>"`. It boxes TEXT and OMOP, puts the proposal under
-the box, then status, the evidence found, how many test rows the value is copied to, and how many entries are left.
+On "Stop" with answers recorded ask (header "Stop"): "Save and commit what's answered (Recommended)": step 4; "Keep the
+answers for later": end here, the next run resumes.
 
-Ask with AskUserQuestion, one question per entry: the question is the card exactly as printed (nothing added before
-it); header the text, cut to 12 characters and trimmed; four options (the tool's maximum; it adds a typed answer): the proposed
-value first, marked "(Recommended)"; the likelier of the other two (NA next to a proposed 0 or 1; next to a proposed
-NA, the value its pos/neg word points to); "Pass" (skip it for now); "Stop". The third value, a note or anything
-else is typed ("1", "NA, note: package of results").
+### Last: decisions that don't fit
+```bash
+q --next odd --card
+```
+Decided texts that most of their similar texts disagree with, with the value those have: an old slip, or the text is
+different for a reason. Same screen and options as the clear ones, "Change all" for "Accept all"; recommend it only for
+those where the texts say the same. To keep one as it is: `q --decide "2=<its value>" --note 2 "kept: <reason>"`; the note
+keeps it from coming up in every review.
 
-Record it: `q --decide "1=<value>"` (`1=pass` for a pass), with `--note 1 "<text>"` when the user gave a note. Then
-`q --next <pass>` again: its evidence includes this answer. Go on until the pass is empty or the user stops (the
-rest stays as it is: new keys stay out, undecided rows stay undecided). Every 10 entries or so, say how many are left
-and how many were passed (the card's last line). On "Stop" with answers recorded, ask once more ("Stop here: <n> answered. Write them now?", AskUserQuestion,
-header "Stop"): "Save and commit what's answered (Recommended)": go to step 5; "Keep the answers for later": end
-here, nothing is written, and the next run resumes. With no answers yet, just end.
+## 4. Look before writing
+```bash
+q --preview
+```
+Report it to the user before the write:
+- **dropped**: texts gone from the data, and why each can go. Show those marked `NOTHING LIKE IT` with their old counts.
+- **rare**: rows of the table that are now under 100 rows. Say how many, and how many had a 0 or 1.
+- **kept**: gone texts whose question isn't answered.
+- **unread**: new texts written without a decision. Personal data in one: stop, as in step 1.
+
+Ask (header "Write") "Write the table (Recommended)" or "Not yet".
 
 ## 5. Write and report
 ```bash
 q --write
 q --report
 ```
-`--write` writes the table back whole: counts refreshed from the tally (kept for keys not in it), answers applied
-(value, DECIDED 1, notes), answered new keys, new test keys of decided `*` texts, and every `*` value copied to the
-test rows of its text. It refuses, writing nothing, when a row would be lost, a key doubled or a new key isn't in
-the tally: report that and stop. `--report` compares it with HEAD (added per pass and value, IS_POS and DECIDED
-changes, counts refreshed, rows per DECIDED) and exits 1 when a row is lost: stop there too.
+`--write` writes the table back whole: the texts of the tally, with their counts and their
+decision (the answer, else the table's, else the same text's), then the kept gone texts with NA counts. With no answers it is a plain refresh of the
+counts. It refuses, writing nothing, when a decided text of the tally would be lost or a key doubled. `--report` compares it with
+HEAD and exits 1 when a decided text of the tally is lost: stop there too.
 
 ## 6. Check and commit
 ```bash
 pytest -p no:cacheprovider tests
 ```
-(`test_privacy_scan` scans the table; the pre-commit hook scans it again at `--commit`.)
-Then the engine on the small synthetic set before (HEAD) and after (`/engine-change` step 5 commands; the baseline
-from a worktree of HEAD, as the table is already changed): `release_diff --expect
-extracted::IS_POS,extracted::TEST_OUTCOME_TEXT,qc,QC_NOTES` checks that nothing else moved (qc and its notes: the
-outcome conflicts follow from IS_POS).
-The synthetic set has few of these texts: the real effect shows on the next real run; give the user the count to run
-there:
+Then the engine on the small synthetic set before (HEAD) and after (`/engine-change` step 5 commands; the baseline from a
+worktree of HEAD, as the table is already changed): `release_diff --expect
+extracted::IS_POS,extracted::TEST_OUTCOME_TEXT,qc,QC_NOTES` checks that nothing else moved (qc and its notes: the outcome
+conflicts follow from IS_POS). The synthetic set has few of these texts: the real effect shows on the next real run; give
+the user the count to run there:
 ```bash
 clickhouse local -q "SELECT \"extracted::IS_POS\" v, count() n FROM file('$RUN', Parquet) GROUP BY v ORDER BY v"
 ```
-Report: tally run, decisions carried over per moved concept (old → new), entries reviewed per pass and value (new /
-undecided), passed, values copied to test rows, IS_POS
-and DECIDED changes, counts refreshed, rows still undecided, checks.
+Report: tally run, changed texts carried over or given another value, texts reviewed per value, passed, copied, dropped,
+kept, IS_POS and DECIDED changes, undecided texts and their rows, checks.
 
 When every check passed, commit the table alone. This skill commits its own table (running it is the ask); it never
 pushes. The body is the report:
@@ -183,32 +204,21 @@ q --commit "<run name>" <<'EOF'
 <attribution lines, when the session asks for them>
 EOF
 ```
-`--commit` writes `data: pos_text_mapping from <run name>`, commits only the table (whatever else is staged), refuses
-on master or a detached HEAD, and moves `decisions.tsv` aside so the next review starts clean. A failed check: stop
-and report, no commit; the table stays written and `q --status` brings it up next time. Then offer the soft prune
-(step 7), and give the user the commit(s) and `git push` as the next command.
+`--commit` writes `data: pos_text_mapping from <run name>`, commits only the table (whatever else is staged), refuses on
+master or a detached HEAD, and moves `decisions.tsv` aside so the next review starts clean. A failed check: stop and
+report, no commit.
 
-## 7. Prune: old rows out of the table
-Never part of a review's commit. Rows that no longer match anything do no harm (the engine never matches them), but
-they count as evidence. Two prunes:
-- `soft`: the rows of concepts gone from the harmonisation table. Offered after every review, also one stopped early,
-  once it is committed: run `q --prune soft`; with no rows, or only "only here" rows the user kept before, say nothing;
-  when it prints `blocked:` (e.g. moved concepts left), say why it has to wait, in one line. Otherwise ask with
-  AskUserQuestion (header "Soft prune"; the counts and the "only here" rows in the question): "Drop <n>, keep the <m>
-  decided only here (Recommended)", "Choose per row" (then one question per "only here" row), "Not now".
-- `hard`: only when the user asks, after a release: every row whose key isn't in the tally of its final, full run. Ask
-  the user to confirm that the run `--run-info` names is that one (the script can't know).
+## 7. Freeze
+In a release, the table is frozen before the run whose summaries go to the OMOP mapping (README, Running a release, step
+1). Ask (header "Freeze"): "Freeze now", "Don't freeze yet".
 
+A frozen table can't change, so no gone text may still wait for an answer: `q --drop-gone` lists them. When there are
+some, show them and ask: "Answer them now (Recommended)" (step 2, then write and commit); "Drop them" (`q --drop-gone now`,
+then `q --commit "<run name>, gone texts dropped"`; the changed texts stay undecided); "Don't freeze yet".
+
+Then give the user the commands (the lock is a data commit of its own):
 ```bash
-q --prune soft
-q --prune soft --drop
+python -m kanta.refs freeze posneg <date>
+git commit -m "data: refs freeze posneg <date>" -- src/kanta/refs/refs.lock.tsv
 ```
-The first only lists: undecided rows, decided ones whose text has the same value on a row that stays ("copied"), and
-decisions found nowhere else ("only here"), numbered. For a hard prune, report the counts, then ask about each "only
-here" row (keep it, or drop it) and whether to go ahead. The second drops the first two kinds, plus the "only here"
-rows whose numbers are given (`--drop 1 3`). It refuses while an answer, an uncommitted table or a moved concept
-waits, when a row to drop is in the tally, and when the tally's run was a `--test` run or used another harmonisation
-table.
-
-Then the checks of step 6, and `q --commit "<run name>, <soft | hard> prune"` with the counts in the body
-(not `q --report`: it stops on any lost row).
+The freeze refuses while a gone text waits. After the release, `freeze posneg <later date>` lifts it.

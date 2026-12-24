@@ -419,44 +419,39 @@ def concept_names(table_file: Path | str | None = None) -> dict[str, str]:
 
 @lru_cache(maxsize=1)
 def get_pos_text_table() -> pd.Series:
-    """(MEASUREMENT_FREE_TEXT, OMOP_ID) -> extracted::IS_POS ("0"/"1") lookup. OMOP_ID config.POS_TEXT_ANY_TEST ("*")
-    means any test; a specific OMOP_ID is for texts whose meaning depends on the test.
+    """MEASUREMENT_FREE_TEXT -> extracted::IS_POS ("0"/"1") lookup, the same on every test.
 
-    MEASUREMENT_FREE_TEXT  OMOP_ID   ->  extracted::IS_POS
-    "NEGAT"                *         ->  "0"
-    "+"                    3011397   ->  "1"
+    "NEGAT"  ->  "0"
+    "+"      ->  "1"
 
     Read literally (no NA tokens, no quoting), as the table is written. Fails loud on a table the lookup could go wrong
-    on: a missing column, a duplicate (OMOP_ID, text) key (the join would fan out), an IS_POS other than 0 / 1 / NA, a
-    DECIDED other than 0 / 1 or a 0/1 value not decided, an OMOP_ID that is neither "*" nor a concept id, a DESC that
-    isn't "*" exactly on the any-test rows, or a text starting with a quote. Rows whose IS_POS is NA (reviewed, no
-    value) match nothing.
+    on: a missing column or the old key (OMOP_ID, text), a duplicate text, an IS_POS other than 0 / 1 / NA, a DECIDED
+    other than 0 / 1 or a 0/1 value not decided, or a text starting with a quote. Rows whose IS_POS is NA (reviewed
+    without a value, or DECIDED 0: nobody looked) match nothing.
     """
 
     def compute():
         path = config.POS_TEXT_MAP_FILE
         df = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
-        omop, text, pos = "harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT", "extracted::IS_POS"
-        need = {omop, text, pos, "DECIDED", "DESC"}
+        text, pos = "MEASUREMENT_FREE_TEXT", "extracted::IS_POS"
+        if "harmonization_omop::OMOP_ID" in df.columns:
+            raise ValueError(f"{path}: the old format, keyed by concept: the table has one row per text")
+        need = {text, pos, "DECIDED"}
         if need - set(df.columns):
             raise ValueError(f"{path}: missing columns {sorted(need - set(df.columns))}")
-        any_test = df[omop] == config.POS_TEXT_ANY_TEST
         checks = [
-            (df.duplicated([omop, text], keep=False), "duplicate (OMOP_ID, text) keys"),
+            (df.duplicated(text, keep=False), "duplicate texts"),
             (~df[pos].isin(["0", "1", "NA"]), "IS_POS must be 0, 1 or NA"),
             (~df["DECIDED"].isin(["0", "1"]), "DECIDED must be 0 or 1"),
             ((df[pos] != "NA") & (df["DECIDED"] != "1"), "a 0/1 value is a decision: DECIDED must be 1"),
-            (~any_test & ~df[omop].str.fullmatch(r"\d+"), "OMOP_ID must be '*' or a concept id"),
-            (any_test != (df["DESC"] == config.POS_TEXT_ANY_TEST), "DESC must be '*' exactly on the any-test rows"),
             (df[text].str.startswith('"'), "a text starting with a quote"),
         ]
         for bad, message in checks:
             if bad.any():
-                raise ValueError(f"{path}: {message}, e.g. {df.loc[bad, [omop, text, pos]].values.tolist()[:3]}")
+                raise ValueError(f"{path}: {message}, e.g. {df.loc[bad, [text, pos]].values.tolist()[:3]}")
         df = df[df[pos] != "NA"]
-        n_any = int((df[omop] == config.POS_TEXT_ANY_TEST).sum())
-        logger.info(f"[reference_data] pos_text_table: {n_any} any-test + {len(df) - n_any} test-specific texts")
-        return df.set_index([text, omop])[pos]
+        logger.info(f"[reference_data] pos_text_table: {len(df)} texts with a value")
+        return df.set_index(text)[pos]
 
     return _cached("pos_text_table", compute)
 

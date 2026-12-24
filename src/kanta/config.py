@@ -345,12 +345,12 @@ FREE_TEXT_UNIT_MIN_RECORDS = 100
 # mean "over"/"under" and get normalized to ">"/"<").
 STATUS_INDICATORS = ("<", ">", "yli", "alle")
 
-# (OMOP_ID, free text) -> pos/neg (extracted::IS_POS) mapping, reviewed by hand. OMOP_ID "*" (POS_TEXT_ANY_TEST): the
-# text means the same on every test (pos/neg texts, e.g. "NEGAT" -> "0"). A specific OMOP_ID: the meaning depends on
-# the test ("+"-style results, e.g. "+" on a urine test strip -> "1"). Only rows with IS_POS "0"/"1" are used; an NA
-# row was reviewed and left without a value.
+# Free text -> pos/neg (extracted::IS_POS), reviewed by hand (/update-posneg), the same on every test ("NEGAT" -> "0",
+# "+" -> "1"). Counts from the last run, texts of at least POS_TEXT_MIN_RECORDS
+# records only: the review sees no rarer one. Only IS_POS "0"/"1" is used;
+# NA: reviewed without a value (DECIDED 1), or nobody looked yet (DECIDED 0).
 POS_TEXT_MAP_FILE = DATA_DIR / "pos_text_mapping.tsv"
-POS_TEXT_ANY_TEST = "*"
+POS_TEXT_MIN_RECORDS = 100
 
 # Per-OMOP_ID abnormality reference range: LOW_LIMIT/HIGH_LIMIT plus LOW_PROBLEM/HIGH_PROBLEM
 # flags (whether crossing that limit is itself a problem, e.g. "L*" vs "L").

@@ -18,7 +18,7 @@ A skill `/<name>` is the procedure in `.claude/skills/<name>/SKILL.md`, which an
   the freezes so far. [Running a release](README.md#running-a-release)
 - **The engine's tables** (`src/kanta/engine/data/`) change only this way ([every table](README.md#reference-files)):
   - external files (THL, injection, harmonisation, organisation codes): `src/kanta/refs/AGENTS.md`
-  - `ref_text_limits.tsv`: `/update-ref`; `pos_text_mapping.tsv`: `/update-posneg`
+  - `ref_text_limits.tsv`: `/update-ref`; `pos_text_mapping.tsv`: `/update-posneg` (frozen: `src/kanta/refs/AGENTS.md`)
   - `abnormality_estimation.table.tsv` (a table a learner proposes whole): `src/kanta/learn/AGENTS.md`
   - `unit_mapping.txt` and `omop_qc.tsv`: by hand, as data commits (Testing, below); `unit_mapping.txt` in a freeze:
     `src/kanta/refs/AGENTS.md`

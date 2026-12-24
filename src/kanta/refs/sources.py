@@ -179,6 +179,23 @@ def diff_unit_mapping(old: bytes, new: bytes):
     return keyed_diff(_tsv(old), _tsv(new), ["OLD_UNIT"])
 
 
+def diff_posneg(old: bytes, new: bytes):
+    return keyed_diff(_tsv(old), _tsv(new), ["MEASUREMENT_FREE_TEXT"], ignore=("TESTS", "COUNT", "Npeople"))
+
+
+def posneg_leftovers(table: bytes) -> list[str]:
+    """Why the pos/neg table can't be frozen: texts gone from the last tally (NA counts) that were kept because a
+    changed text looks like them and nobody has answered whether it takes their value (/update-posneg)."""
+    df = _tsv(table)
+    left = df[df["COUNT"] == "NA"]
+    if left.empty:
+        return []
+    return [f"{len(left)} gone text(s) still wait for an answer:",
+            *(f"  {v}  {t[:100]}" for t, v in left[["MEASUREMENT_FREE_TEXT", "extracted::IS_POS"]].values[:20]),
+            *([f"  ... {len(left) - 20} more"] if len(left) > 20 else []),
+            "finish /update-posneg, or drop them (its --drop-gone)"]
+
+
 def diff_org_codes(old: bytes, new: bytes):
     """Organisation codes added or removed, and changes in name, maakunta, how...; what the engine would name
     differently. The committed file may not exist yet (old empty)."""
@@ -261,9 +278,11 @@ class Source:
     extra: Callable | None = None
     # a table built from other reference files, not downloaded: rebuilt whenever one of them is fetched
     built_from: tuple = ()
-    # a table edited in this repo, not fetched (unit_mapping): in the lock only to be frozen, and checked against it
+    # a table edited in this repo, not fetched (unit_mapping, posneg): in the lock only to be frozen, and checked against it
     # only while frozen; `fetch NAME --hotfix REASON` records an edit made in a freeze
     internal: bool = False
+    # a table edited here: its bytes -> why it can't be frozen as it is (empty: it can)
+    not_ready: Callable | None = None
 
 
 def _url(entry, opts):
@@ -304,6 +323,10 @@ SOURCES = {
         config.UNIT_MAP_FILE, lambda e, o: config.UNIT_MAP_FILE.read_bytes(), diff_unit_mapping, internal=True,
         then="the injection learns from the cleaned units: a new dry run and injection, then commit the file and "
              "the lock"),
+    "posneg": Source(
+        "free text -> positive / negative, reviewed with /update-posneg",
+        config.POS_TEXT_MAP_FILE, lambda e, o: config.POS_TEXT_MAP_FILE.read_bytes(), diff_posneg, internal=True,
+        not_ready=posneg_leftovers, then="commit the lock (and the file, when it changed)"),
     "org_codes": Source(
         "organisation code -> name and maakunta, built from sote and municipality_history (no download)",
         config.ORG_CODES_FILE, lambda e, o: orgs.build(), diff_org_codes, built_from=("sote", "municipality_history"),
@@ -314,14 +337,16 @@ SOURCES = {
 # order: the test names and cleaned units the injection learns from (THL's list names the national tests,
 # unit_mapping cleans the units), then the injection results, keyed by test name, then the harmonisation table, built
 # on the injected units. The files of a step freeze together. The coding tables (the organisation codes and what they
-# are built from) stay out of the chain, all three on one date.
+# are built from) stay out of the chain, all three on one date. The pos/neg table is keyed on the free text alone, so it
+# depends on none of them: it freezes on its own, before the run whose summaries go to the OMOP mapping.
 CHAIN = (("thl", "unit_mapping"), ("injection",), ("harmonisation",))
 CODING = ("sote", "municipality_history", "org_codes")
+ALONE = ("posneg",)
 CHAIN_NAMES = tuple(n for step in CHAIN for n in step)
 STEP = {n: i for i, step in enumerate(CHAIN) for n in step}  # name -> its step of the chain
 
 
 def freeze_unit(name: str) -> str:
-    """What `freeze` takes for a reference file: its own name for a file of the chain, else "coding"."""
-    return name if name in STEP else "coding"
+    """What `freeze` takes for a reference file: "coding" for a coding table, else its own name."""
+    return "coding" if name in CODING else name
 

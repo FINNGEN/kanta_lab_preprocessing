@@ -11,10 +11,7 @@ The run is read once into a slim table (test, unit, bin, hashed person, outcome,
 limit) in an on-disk database in out_cache, deleted at the end. test=True checks the _test tables on the same people as
 summaries --test (FINNGENID hashing to 0 in test_every).
 """
-import csv
 from pathlib import Path
-
-import pandas as pd
 
 from kanta import config
 from kanta import runs
@@ -23,26 +20,11 @@ from kanta.runs import duckdb_connect
 
 TABLES = ('Test', 'UnitSource', 'ValuesSource', 'Values', 'Outcomes', 'PosNeg', 'Reference')
 SIDES = ('low', 'high')
-
-
-def posneg_lookup(path=None):
-    """summaryPosNeg's pos/neg reading, the same on every test: free text -> "0" / "1", from the reviewed pos/neg table
-    (config.POS_TEXT_MAP_FILE). The any-test entries ("*", as the engine uses them), plus every test-specific text whose
-    decisions agree on every OMOP_ID it has one for (an entry with a 0/1 value, or marked DECIDED; undecided entries
-    without a value don't count). A text with an any-test entry keeps it; one with disagreeing decisions (or that all
-    say NA, e.g. "+/-") is left out. Returns (lookup with columns pn_text, pn_val; counts for the log)."""
-    omop, text, val = "harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT", "extracted::IS_POS"
-    t = pd.read_csv(path or config.POS_TEXT_MAP_FILE, sep="\t", usecols=[omop, text, val, "DECIDED"], dtype=str,
-                    keep_default_na=False, quoting=csv.QUOTE_NONE)
-    any_test = t[(t[omop] == config.POS_TEXT_ANY_TEST) & t[val].isin(["0", "1"])].drop_duplicates(text)
-    spec = t[(t[omop] != config.POS_TEXT_ANY_TEST) & (t[val].isin(["0", "1"]) | (t["DECIDED"] == "1"))]
-    votes = spec.groupby(text)[val].agg(lambda v: "/".join(sorted(set(v))))
-    agreed = votes[votes.isin(["0", "1"]) & ~votes.index.isin(any_test[text])]
-    lookup = pd.DataFrame({"pn_text": [*any_test[text], *agreed.index], "pn_val": [*any_test[val], *agreed]})
-    counts = {"texts_any_test": len(any_test), "texts_test_specific_agreed": len(agreed),
-              "texts_test_specific_disagree": int(votes.str.contains("/").sum()),
-              "texts_test_specific_all_na": int((votes == "NA").sum())}
-    return lookup, counts
+# summaryPosNeg's pos/neg reading, the same on every test and the engine's own: the texts with a value of the reviewed
+# pos/neg table (columns pn_text, pn_val "0" / "1")
+POSNEG_LOOKUP = f"""select MEASUREMENT_FREE_TEXT as pn_text, "extracted::IS_POS" as pn_val
+    from read_csv('{config.POS_TEXT_MAP_FILE}', delim = '\\t', header = true, all_varchar = true, quote = '', escape = '',
+                  nullstr = '') where "extracted::IS_POS" in ('0', '1')"""
 
 
 def check(input_file, summaries_dir, out_cache, adult_age=18, test=False, test_every=30, memory_limit=None,
@@ -97,9 +79,8 @@ def _check(con, input_file, summaries_dir, sfx, adult_age, test_every, log):
            f"when 'f' then 'Female' end")
     low = num(pick('REFERENCE_RANGE_LOWER_VALUE'))
     high = num(pick('REFERENCE_RANGE_UPPER_VALUE'))
-    # summaryPosNeg's reading: pos/neg from posneg_lookup() first (also next to a number), else with no number "<x" / ">x"
-    con.register('pn_df', posneg_lookup()[0])
-    con.sql("create table pn_lookup as select * from pn_df")
+    # summaryPosNeg's reading: pos/neg from the pos/neg table first (also next to a number), else with no number "<x" / ">x"
+    con.sql(f"create table pn_lookup as {POSNEG_LOOKUP}")
     otext = txt(pick('extracted::TEST_OUTCOME_TEXT'))
     no_value = f"{num(pick('MEASUREMENT_VALUE'))} is null"
     posneg = (f"case when pn_val = '1' then 'POS' when pn_val = '0' then 'NEG' "

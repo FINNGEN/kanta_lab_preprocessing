@@ -9,8 +9,9 @@ How to update an external reference file (`injection`, `harmonisation`, `thl`, `
   be reached from here (the THL files), give the user the command to run where it can.
 - **Ask before `fetch`**: it rewrites a tracked file and the lock. Then `verify` again, and report the steps it warns
   may be stale. Never edit `src/kanta/refs/data/` or the lock by hand.
-- **A freeze is the user's decision**: when `fetch` refuses, or `verify` fails on an edited `unit_mapping.txt`, stop and
-  ask: a fix for this release (`--hotfix REASON`, in their words) or the next release (`freeze ... --next-release`).
+- **A freeze is the user's decision**: when `fetch` refuses, or `verify` fails on an edited `unit_mapping.txt` or
+  `pos_text_mapping.tsv`, stop and ask: a fix for this release (`--hotfix REASON`, in their words) or the next release
+  (`freeze ... --next-release`; `coding` and `posneg`: just a later date).
 - **Organisation codes**: `fetch` of `sote` or `municipality_history` prints what changes in `org_codes.tsv.gz`. Review
   it with the user: changed names and maakunnat of codes that are in the data, and codes the register no longer
   resolves. After a change to the rules in `orgs.py`, `fetch org_codes`.

@@ -59,6 +59,30 @@ def test_count_column_names():
         assert not privacy.is_count_column(c), c
 
 
+PERSONAL = [("Tulos 13.08.26 16:55: negat", "date"), ("voimaan20.5.2019. neg", "date"), ("neg 13082026", "date"),
+            ("neg 130826", "date"), ("neg 2026-08-13", "date"), ("neg 13/8/2026", "date"),
+            ("Pyynnöt puh 040 000 0000.", "phone number"), ("neg 040-000 0000", "phone number"),
+            ("Neg. Maija NNNNN, sairaalamikrobiologi", "name"), ("Neg. (NNNNN Meikäläinen)", "name"),
+            ("neg maija@example.fi", "email"), ("010190-123A neg", "personal ID"), ("010105A123B neg", "personal ID"),
+            # not personal: masked names, lab codes, titres, ranges, decimals
+            ("Neg. NNNNN NNNNN, dos., mikrobiologi", ""), ("LAUSUNTO13324/S-MAT neg", ""), ("1:1000 pos", ""),
+            ("0.08-0.92 nmol/l", ""), ("150-360", ""), ("36-45/40-69 v", ""), ("0.12.5 Vaikuttava NNNNN", ""), ("Y1000.00S", "")]
+
+
+def test_personal_texts_in_python_and_in_duckdb(tmp_path):
+    """The same answer from both, and a finding of the scan, which never shows the text."""
+    import duckdb
+    df = pd.DataFrame(PERSONAL, columns=["free_text", "want"])
+    assert [privacy.personal(t) for t in df["free_text"]] == df["want"].tolist()
+    got = duckdb.sql(f"select free_text, {privacy.personal_sql('free_text')} from df").fetchall()
+    assert dict(got) == dict(PERSONAL)
+    df[["free_text"]].to_csv(tmp_path / "t.tsv", sep="\t", index=False)
+    df[["free_text"]].rename(columns={"free_text": "ref_text"}).to_csv(tmp_path / "ref.tsv", sep="\t", index=False)
+    assert not privacy.scan_file(tmp_path / "ref.tsv")  # the reference ranges: "1.1.2020 alkaen" is fine
+    found = "\n".join(privacy.scan_file(tmp_path / "t.tsv"))
+    assert "6 text(s) with a date" in found and "2 text(s) with a name" in found and "Maija" not in found
+
+
 def test_command_exit_code(tmp_path, capsys):
     (tmp_path / "ok.tsv").write_text("n\n7\n")
     assert privacy.main(["scan", str(tmp_path)]) == 0
@@ -93,5 +117,7 @@ def test_learned_table_has_people_on_every_row(name):
     df = pd.read_csv(LEARNED[name], sep="\t", dtype=str, keep_default_na=False, quoting=3)
     cols = [c for c in df.columns if privacy.is_count_column(c) and "people" in c.lower()]
     assert cols, f"{LEARNED[name].name}: no people count column"
+    if name == "pos_text":  # NA: a text gone from the last tally, kept until its changed form is decided
+        df = df[df[cols[0]] != "NA"]
     per_row = pd.to_numeric(df[cols[0]], errors="coerce")
     assert (per_row >= privacy.MIN_N).all(), f"{LEARNED[name].name}: column {cols[0]} not >= {privacy.MIN_N} on every row"

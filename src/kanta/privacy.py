@@ -261,6 +261,33 @@ EMBEDDED_COUNT = re.compile(r"""["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*:\s*(\d+)(?
 K_OF_N = re.compile(r"(\d+) of (\d+) (?:values|rows|people)")
 
 
+# What a free text may carry that must not be public, whatever the number of people behind it: dates (the event dates of
+# the data are shifted, the ones written in a text are not), phone numbers, half-masked names. Regexes for both Python
+# and duckdb. A name in plain words isn't found: that takes reading.
+_DAY, _MONTH, _YEAR = "(?:0?[1-9]|[12][0-9]|3[01])", "(?:0?[1-9]|1[0-2])", "(?:19|20)[0-9]{2}"
+_DD, _MM = "(?:0[1-9]|[12][0-9]|3[01])", "(?:0[1-9]|1[0-2])"
+_NAME = "[A-ZÅÄÖ][a-zåäöé]{2,}"
+_TITLE = "(?:dos|prof|erikoisl|sairaala|mikrobiologi|kemisti|ylil|LL|LT)"
+PERSONAL = {
+    "personal ID": r"\b[0-9]{6}[-+A-FU-Y][0-9]{3}[0-9A-Z]\b",  # starts with the birth date: before "date"
+    "date": rf"(?:^|[^0-9.,])(?:{_DAY}\.{_MONTH}\.(?:19|20)?[0-9]{{2}}|{_DAY}[/-]{_MONTH}[/-]{_YEAR}|{_YEAR}-{_MM}-{_DD}"
+            rf"|{_DD}{_MM}(?:19|20)?[0-9]{{2}}|{_YEAR}{_MM}{_DD})(?:[^0-9]|$)",
+    "phone number": r"(?i:\b(?:puh|puhelin|tel|gsm)\b)[^0-9]{0,4}[0-9][0-9 -]{4,}|\b0[0-9]{1,2}[ -][0-9]{3}[ -]?[0-9]{2,4}\b|\+358",
+    "name": rf"\((?:NNNNN {_NAME}|{_NAME} NNNNN)\)|(?:{_NAME} NNNNN|NNNNN {_NAME}|{_NAME} {_NAME}), ?{_TITLE}",
+    "email": r"[0-9A-Za-z_.]+@[0-9A-Za-z_]+\.[a-z]",
+}
+
+
+def personal(text) -> str:
+    """What the text seems to carry (the first of PERSONAL), or ''."""
+    return next((k for k, p in PERSONAL.items() if re.search(p, str(text))), "")
+
+
+def personal_sql(x) -> str:
+    """The same for a duckdb column."""
+    return "case " + " ".join(f"when regexp_matches({x}, '{p}') then '{k}'" for k, p in PERSONAL.items()) + " else '' end"
+
+
 def is_count_column(name) -> bool:
     name = str(name).strip()
     return bool(COUNT_COL.match(name)) and not NOT_COUNT.match(name)
@@ -280,7 +307,8 @@ def _rows(ix, limit=5) -> str:
 
 
 def scan_table(df, name="table") -> list[str]:
-    """Findings for a table: count columns with cells of 1..MIN_N-1, and "<k> of <n> rows" text that gives one away.
+    """Findings for a table: count columns with cells of 1..MIN_N-1, "<k> of <n> rows" text that gives one away, and
+    dates, phone numbers, names... (PERSONAL) in the free-text columns (named ..free_text..).
     Row numbers are 1-based data rows (the header is not counted)."""
     out = []
     for c in df.columns:
@@ -293,6 +321,12 @@ def scan_table(df, name="table") -> list[str]:
                       for k, n in K_OF_N.findall(txt) if _small(k) or _small(int(n) - int(k))})
         if bad:
             out.append(f"{name}: column {c}: {len(bad)} text cell(s) with 'k of n' under {MIN_N} (rows {_rows(bad)})")
+        if "free_text" in str(c).lower():  # a reference text is no place for personal data: "1.1.2020 alkaen" is fine
+            what = [(i + 1, personal(txt)) for i, txt in enumerate(df[c].tolist())]
+            for kind in PERSONAL:
+                bad = [i for i, k in what if k == kind]
+                if bad:
+                    out.append(f"{name}: column {c}: {len(bad)} text(s) with a {kind} (rows {_rows(bad)})")
     return out
 
 
@@ -365,7 +399,8 @@ def main(argv=None):
         prog="python -m kanta.privacy",
         description="Scan files for counts under the publication threshold before they are committed or published.",
         epilog="Count columns are found by name (n, n_*, *_n, count, *_records, *_subjects, *_people, rows, ...; not "
-               "ratio/pct/share). Findings name the file, column and row numbers, never the values. Exit 1 on any "
+               "ratio/pct/share). Free-text columns (*free_text*) are also checked for dates, phone numbers, "
+               "half-masked names, emails and personal IDs. Findings name the file, column and row numbers, never the values. Exit 1 on any "
                "finding. Not detected: people under the threshold behind enough rows, and back-calculation from "
                "totals or shares: those need the people gates upstream.")
     ap.add_argument("command", choices=["scan"], help="scan: check the files")

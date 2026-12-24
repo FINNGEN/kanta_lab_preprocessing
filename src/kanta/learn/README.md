@@ -46,7 +46,7 @@ Tally of the free texts the hand-reviewed pos/neg table [`pos_text_mapping.tsv`]
 
 ### Main
 
-**`kanta.learn.posneg`**: counts rows and people per key of the table: texts containing pos/neg over all tests (OMOP `*`), and texts containing `+` per test with an OMOP concept (not `NA` or `0`). Keys under 5 people are left out. Run by the WDL's `learn` task after each engine run. It doesn't compare anything: the `/update-posneg` skill reads the tally against the committed table, asks about the new keys and refreshes the counts.
+**`kanta.learn.posneg`**: counts rows and people per free text containing `pos`, `neg` or `+`, whatever the test, and names up to 5 tests that carry it (only tests with 5 people of their own on the text). Texts under 5 people are left out. It uses no OMOP concept, so it doesn't change with the harmonisation table. Run by the WDL's `learn` task after each engine run. It doesn't compare anything: the `/update-posneg` skill merges the tally into the committed table and asks about the undecided texts.
 
 ```
 python -m kanta.learn.posneg [<engine_output>.parquet] [--out DIR] [--test]
@@ -55,9 +55,9 @@ python -m kanta.learn.posneg [<engine_output>.parquet] [--out DIR] [--test]
 Writes `pos_text_tally.tsv`:
 
 ```
-harmonization_omop::OMOP_ID  MEASUREMENT_FREE_TEXT  DESC                                          COUNT  Npeople
-*                            positiivinen           *                                             52000  31000
-3011397                      ++                     Hemoglobin [Presence] in Urine by Test strip  9000   7000
+MEASUREMENT_FREE_TEXT  TESTS                       COUNT  Npeople
+positiivinen           s-boreaba; f-hb-ag          52000  31000
+++                     u-hb-o; u-prot-o            9000   7000
 ```
 
 ## ref_ranges

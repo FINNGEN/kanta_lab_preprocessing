@@ -2,6 +2,7 @@
 tables and made-up tallies in tmp_path: the write step rebuilds each committed table byte for byte, applies answers,
 refuses to lose rows; passes; status and commit on a throwaway git repository."""
 import argparse
+import contextlib
 import csv
 import importlib.util
 import io
@@ -29,13 +30,23 @@ def load(path, name):
 review = load(RUNNER, "review_runner")
 
 
-def run(spec, tmp_path, *args, stdin=""):
-    """The runner on tmp copies: --table tmp_path/table.tsv, --tally tmp_path/tally.tsv, --work tmp_path/work."""
-    cmd = [sys.executable, str(RUNNER), "--spec", str(SPECS[spec]), "--table", str(tmp_path / "table.tsv"),
-           "--tally", str(tmp_path / "tally.tsv"), "--work", str(tmp_path / "work"), *args]
-    done = subprocess.run(cmd, input=stdin, capture_output=True, text=True,
-                          env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin"})
-    return done
+def run(spec, tmp_path, *args, stdin="", process=False):
+    """The runner on tmp copies: --table tmp_path/table.tsv, --tally tmp_path/tally.tsv, --work tmp_path/work. In this
+    process (a new one takes a second to start), or as the skill runs it with process=True."""
+    argv = [str(RUNNER), "--spec", str(SPECS[spec]), "--table", str(tmp_path / "table.tsv"),
+            "--tally", str(tmp_path / "tally.tsv"), "--work", str(tmp_path / "work"), *args]
+    if process:
+        return subprocess.run([sys.executable, *argv], input=stdin, capture_output=True, text=True,
+                              env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin"})
+    out, code, err = io.StringIO(), 0, ""
+    with pytest.MonkeyPatch.context() as mp, contextlib.redirect_stdout(out):
+        mp.setattr(sys, "argv", argv)
+        mp.setattr(sys, "stdin", io.StringIO(stdin))
+        try:
+            review.main()
+        except SystemExit as e:
+            code, err = (1, e.code) if isinstance(e.code, str) else (e.code or 0, "")
+    return subprocess.CompletedProcess(argv, code, out.getvalue(), err)
 
 
 def read_tsv(path, escapechar=None):
@@ -50,7 +61,7 @@ def own_tally(spec, tmp_path):
     """The committed table copied to table.tsv, and a tally made of its own counts (and parse) as tally.tsv."""
     if spec == "posneg":
         table = read_tsv(config.POS_TEXT_MAP_FILE)
-        tally = table[["harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT", "DESC", "COUNT", "Npeople"]]
+        tally = table.loc[table["COUNT"] != "NA", ["MEASUREMENT_FREE_TEXT", "TESTS", "COUNT", "Npeople"]]
         esc = None
         src = config.POS_TEXT_MAP_FILE
     else:
@@ -65,7 +76,7 @@ def own_tally(spec, tmp_path):
 @pytest.mark.parametrize("spec", ["posneg", "ref"])
 def test_write_rebuilds_the_committed_table_byte_for_byte(spec, tmp_path):
     src = own_tally(spec, tmp_path)
-    done = run(spec, tmp_path, "--write")
+    done = run(spec, tmp_path, "--write", process=True)
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "table.tsv").read_bytes() == src.read_bytes()
     assert not list(tmp_path.glob(".*.writing"))
@@ -73,59 +84,298 @@ def test_write_rebuilds_the_committed_table_byte_for_byte(spec, tmp_path):
 
 # --- posneg on a made-up table ----------------------------------------------------------------------------------------
 
-POS_COLS = ["harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT", "extracted::IS_POS", "DECIDED", "DESC", "COUNT",
-            "Npeople", "NOTES"]
+POS_COLS = ["MEASUREMENT_FREE_TEXT", "extracted::IS_POS", "DECIDED", "TESTS", "COUNT", "Npeople", "NOTES"]
+TALLY_COLS = ["MEASUREMENT_FREE_TEXT", "TESTS", "COUNT", "Npeople"]
+BULK = ("NEGAT", "0", "1", "u-prot", "9000", "800", "NA")  # most of the rows, as in the real table
 
 
-def posneg_case(tmp_path):
-    table = pd.DataFrame([["*", "NEG", "0", "1", "*", "900", "800", "NA"],
-                          ["*", "pos?", "NA", "0", "*", "50", "40", "NA"],
-                          ["111", "++", "NA", "0", "Strip", "30", "20", "NA"]], columns=POS_COLS)
-    tally = pd.DataFrame([["*", "NEG", "*", "950", "850"],       # counts refreshed
-                          ["*", "pos?", "*", "60", "45"],
-                          ["111", "++", "Strip", "35", "25"],
-                          ["222", "NEG", "Other", "70", "60"],    # new test key of a decided '*' text: copied, no question
-                          ["*", "POSITIIVINEN", "*", "80", "70"],  # new '*' key
-                          ["333", "3+", "Genotype", "8", "6"]],   # new test key, left unanswered: stays out
-                         columns=POS_COLS[:2] + ["DESC", "COUNT", "Npeople"])
-    write_tsv(table, tmp_path / "table.tsv")
-    write_tsv(tally, tmp_path / "tally.tsv")
+@pytest.fixture(autouse=True)
+def any_count(monkeypatch, request):
+    """The made-up tables have small counts: no floor, but for the committed table and the floor's own test."""
+    if "byte_for_byte" not in request.node.name:
+        monkeypatch.setattr(config, "POS_TEXT_MIN_RECORDS", 1)
 
 
-def test_posneg_answers_are_written_with_the_copies_and_refreshed_counts(tmp_path):
-    posneg_case(tmp_path)
-    sql = "SELECT * FROM cand WHERE TEXT IN ('POSITIIVINEN', 'pos?', '++') ORDER BY TEXT"  # ++, POSITIIVINEN, pos?
-    assert run("posneg", tmp_path, "--save", "batch", stdin=sql).returncode == 0
-    done = run("posneg", tmp_path, "--decide", "1=1 2=1 3=NA", "--note", "3", "a question")
+def posneg_files(folder, table, tally):
+    """table: (text, IS_POS, DECIDED, count[, notes]); tally: (text, count). BULK is in both."""
+    rows = [BULK] + [(t, v, dec, "u-prot", n, "NA" if n == "NA" else "8", (*note, "NA")[0]) for t, v, dec, n, *note in table]
+    write_tsv(pd.DataFrame(rows, columns=POS_COLS), folder / "table.tsv")
+    write_tsv(pd.DataFrame([("NEGAT", "s-hiv", "9500", "850")] + [(t, "s-hiv", n, "9") for t, n in tally],
+                           columns=TALLY_COLS), folder / "tally.tsv")
+
+
+def posneg_table(folder):
+    """text -> (IS_POS, DECIDED, COUNT)"""
+    got = read_tsv(folder / "table.tsv")
+    return {t: (v, d, n) for t, v, d, n in got[["MEASUREMENT_FREE_TEXT", "extracted::IS_POS", "DECIDED", "COUNT"]].values}
+
+
+def ok(tmp_path, *args, **kw):
+    done = run("posneg", tmp_path, *args, **kw)
     assert done.returncode == 0, done.stderr
-    done = run("posneg", tmp_path, "--write")
-    assert done.returncode == 0, done.stderr
-    got = read_tsv(tmp_path / "table.tsv").set_index(["harmonization_omop::OMOP_ID", "MEASUREMENT_FREE_TEXT"])
-    assert got.loc[("111", "++"), ["extracted::IS_POS", "DECIDED"]].tolist() == ["1", "1"]
-    assert got.loc[("*", "POSITIIVINEN"), ["extracted::IS_POS", "DECIDED", "COUNT"]].tolist() == ["1", "1", "80"]
-    assert got.loc[("*", "pos?"), ["extracted::IS_POS", "DECIDED", "NOTES"]].tolist() == ["NA", "1", "a question"]
-    assert got.loc[("222", "NEG"), ["extracted::IS_POS", "DECIDED"]].tolist() == ["0", "1"]  # the '*' value
-    assert got.loc[("*", "NEG"), ["COUNT", "Npeople"]].tolist() == ["950", "850"]
-    assert ("333", "3+") not in got.index
-    assert list(got["COUNT"].astype(int)) == sorted(got["COUNT"].astype(int), reverse=True)
+    return done.stdout
 
 
-def test_a_pass_skips_an_entry_until_the_passes_are_cleared(tmp_path):
-    posneg_case(tmp_path)
-    first = run("posneg", tmp_path, "--next", "test").stdout
-    assert "++" in first
-    assert run("posneg", tmp_path, "--decide", "1=pass").returncode == 0
-    assert "3+" in run("posneg", tmp_path, "--next", "test").stdout  # the next one
-    assert run("posneg", tmp_path, "--clear-passes").returncode == 0
-    assert "++" in run("posneg", tmp_path, "--next", "test").stdout
-    run("posneg", tmp_path, "--decide", "1=pass")
-    run("posneg", tmp_path, "--write")  # a pass is no answer: nothing written for it
-    got = read_tsv(tmp_path / "table.tsv")
-    assert got.loc[got["MEASUREMENT_FREE_TEXT"] == "++", "DECIDED"].tolist() == ["0"]
+def test_write_merges_the_tally_with_the_decisions(tmp_path):
+    """Counts and tests from the tally, decisions and notes from the table; every tally text gets a row."""
+    posneg_files(tmp_path, [("pos?", "NA", "1", "50", "a question"), ("+", "NA", "0", "30"), ("HLA pos", "NA", "0", "9")],
+                 [("pos?", "60"), ("+", "300"), ("3+", "200")])
+    assert "+" in ok(tmp_path, "--next", "text")
+    ok(tmp_path, "--decide", "1=1", "--note", "1", "urine strips")
+    assert "3+" in ok(tmp_path, "--next", "text")  # new and undecided before: the same loop, most rows first
+    ok(tmp_path, "--decide", "1=pass")
+    assert "nothing left" in ok(tmp_path, "--next", "text")
+    ok(tmp_path, "--write")
+    assert posneg_table(tmp_path) == {"NEGAT": ("0", "1", "9500"), "+": ("1", "1", "300"), "3+": ("NA", "0", "200"),
+                                      "pos?": ("NA", "1", "60")}  # HLA pos: gone, undecided
+    got = read_tsv(tmp_path / "table.tsv").set_index("MEASUREMENT_FREE_TEXT")
+    assert got["NOTES"].to_dict() == {"NEGAT": "NA", "+": "urine strips", "3+": "NA", "pos?": "a question"}
+    assert got.loc["NEGAT", ["TESTS", "Npeople"]].tolist() == ["s-hiv", "850"]
+    ok(tmp_path, "--clear-passes")
+    assert "3+" in ok(tmp_path, "--next", "text")
+
+
+def test_the_same_text_takes_the_value_without_a_question(tmp_path):
+    """Capitals, spaces and . , : ; only: "-" and "/" count, so "+/-" is never "+"; decided both ways: asked."""
+    posneg_files(tmp_path, [("+", "1", "1", "50"), ("Tulos: neg", "0", "1", "40"), ("tulos:neg", "NA", "1", "30"),
+                            ("ei neg.", "NA", "1", "20")],
+                 [("+", "50"), ("Tulos: neg", "40"), ("tulos:neg", "30"), ("ei neg.", "20"), ("negat.", "10"), (" + ", "10"),
+                  ("+/-", "10"), ("-+", "10"), ("Ei Neg", "10"), ("TULOS NEG", "150")])
+    assert "TULOS NEG" in ok(tmp_path, "--next", "text")
+    ok(tmp_path, "--write")
+    got = posneg_table(tmp_path)
+    assert got["negat."] == ("0", "1", "10") and got[" + "] == ("1", "1", "10") and got["Ei Neg"] == ("NA", "1", "10")
+    assert got["+/-"] == got["-+"] == ("NA", "0", "10") and got["TULOS NEG"] == ("NA", "0", "150")
+    notes = read_tsv(tmp_path / "table.tsv").set_index("MEASUREMENT_FREE_TEXT")["NOTES"]
+    assert notes["negat."] == "same as: NEGAT"
+
+
+CHANGED_TABLE = [("Tutkimuksen tulos: NEGAT Matti", "0", "1", "40"), ("Lausunto: NEGAT Turku", "0", "1", "30"),
+                 ("Aivan muu teksti posit", "1", "1", "20")]  # the last: nothing like it in the tally
+CHANGED_TALLY = [("Tutkimuksen tulos: NEGAT NNNNN", "41"), ("Lausunto: NEGAT NNNNN", "29"), ("Lausunto: POSIT NNNNN", "9")]
+
+
+def test_changed_texts_answered_or_kept(tmp_path):
+    """An answered pair drops the gone row, with any value; one not answered keeps it, NA counts, and comes up again;
+    a gone text like nothing in the tally is dropped. Few rows don't matter; another pos/neg word is no pair."""
+    posneg_files(tmp_path, CHANGED_TABLE, CHANGED_TALLY)
+    ok(tmp_path, "--accept-tally")  # 1 of 4 decided texts gone: over the limit in a table this small
+    assert "Matti" in ok(tmp_path, "--next", "changed")
+    assert "GONE" in ok(tmp_path, "--card", "--propose", "0")
+    ok(tmp_path, "--decide", "carry")
+    assert "Turku" in ok(tmp_path, "--next", "changed")
+    ok(tmp_path, "--decide", "1=pass")
+    assert "nothing left" in ok(tmp_path, "--next", "changed")
+    seen = ok(tmp_path, "--preview")
+    assert "NOTHING LIKE IT" in seen and "Aivan muu teksti posit" in seen.split("gone texts kept")[0] and "Turku" in seen.split("gone texts kept")[1]
+    ok(tmp_path, "--write")
+    want = {"NEGAT": ("0", "1", "9500"), "Tutkimuksen tulos: NEGAT NNNNN": ("0", "1", "41"),
+            "Lausunto: NEGAT NNNNN": ("NA", "0", "29"), "Lausunto: POSIT NNNNN": ("NA", "0", "9"),
+            "Lausunto: NEGAT Turku": ("0", "1", "NA")}
+    assert posneg_table(tmp_path) == want
+    (tmp_path / "work" / "decisions.tsv").unlink()  # the next review, on the same data
+    ok(tmp_path, "--write")
+    assert posneg_table(tmp_path) == want
+    assert "Turku" in ok(tmp_path, "--next", "changed")
+    ok(tmp_path, "--decide", "1=NA")
+    ok(tmp_path, "--write")
+    got = posneg_table(tmp_path)
+    assert "Lausunto: NEGAT Turku" not in got and got["Lausunto: NEGAT NNNNN"] == ("NA", "1", "29")
+
+
+def test_a_changed_text_like_two_gone_ones_says_when_they_disagree(tmp_path):
+    posneg_files(tmp_path, [("Lausunto: NEGAT Turku", "0", "1", "30"), ("Lausunto: NEGAT Turun", "NA", "1", "30")],
+                 [("Lausunto: NEGAT NNNNN", "60")])
+    ok(tmp_path, "--next", "changed")
+    card = ok(tmp_path, "--card", "--propose", "0")
+    assert "Lausunto: NEGAT Turun" in card.split("PROPOSED")[0]  # the closest one, by a letter
+    assert "MIXED" in card and '"Lausunto: NEGAT Turku"=0' in card
+
+
+def test_gone_texts_decided_both_ways_are_asked_never_lost(tmp_path):
+    """Short and rare, the same text but for punctuation: no value is copied, and both rows stay until it is answered."""
+    posneg_files(tmp_path, [("abc pos.", "1", "1", "20", "seen"), ("abc pos,", "NA", "1", "20")], [("abc pos", "40")])
+    ok(tmp_path, "--write")
+    assert posneg_table(tmp_path) == {"NEGAT": ("0", "1", "9500"), "abc pos": ("NA", "0", "40"), "abc pos.": ("1", "1", "NA"),
+                                      "abc pos,": ("NA", "1", "NA")}
+    ok(tmp_path, "--next", "changed")
+    assert "MIXED" in ok(tmp_path, "--card", "--propose", "1")
+    ok(tmp_path, "--decide", "1=1")
+    ok(tmp_path, "--write")
+    assert posneg_table(tmp_path) == {"NEGAT": ("0", "1", "9500"), "abc pos": ("1", "1", "40")}
+
+
+def test_texts_under_the_floor_do_not_exist(tmp_path, monkeypatch):
+    """Under 100 rows: not listed, asked, copied, evidence or written, decided or not; and no partial-run alarm."""
+    monkeypatch.setattr(config, "POS_TEXT_MIN_RECORDS", 100)
+    posneg_files(tmp_path, [("pos?", "NA", "1", "150"), ("+", "1", "1", "99"), ("Neg Turku", "0", "1", "60"), ("ks pos", "NA", "0", "20")],
+                 [("pos?", "160"), ("+", "99"), (" + ", "100"), ("neg.", "99"), ("Neg NNNNN", "60")])
+    assert " + " in ok(tmp_path, "--next", "text")  # nothing to copy: "+" is too rare now
+    listed = ok(tmp_path, "--todo") + ok(tmp_path, "--next", "changed")
+    assert "Turku" not in listed and "NNNNN" not in listed
+    assert "dropped: 3" in ok(tmp_path, "--preview")
+    ok(tmp_path, "--write")
+    assert posneg_table(tmp_path) == {"NEGAT": ("0", "1", "9500"), "pos?": ("NA", "1", "160"), " + ": ("NA", "0", "100")}
+    ok(tmp_path, "--report")
+
+
+def test_clear_texts_are_one_screen_with_their_values(tmp_path):
+    """Similar decided texts that agree: proposed together; disagreeing, several results or nothing similar: alone."""
+    posneg_files(tmp_path, [("Tulos: 1+", "1", "1", "90"), ("Lausunto neg Oulu", "0", "1", "80"), ("Koe neg x", "0", "1", "70"), ("KOE NEG, X", "NA", "1", "60")],
+                 [("Tulos: 1+", "90"), ("Lausunto neg Oulu", "80"), ("Koe neg x", "70"), ("KOE NEG, X", "60"), ("Tulos: ++", "50"), ("Tulos: +-", "40"),
+                  ("Lausunto pos Oulu", "30"), ("+02:00", "25"), ("koe neg.x", "20"), ("aivan uusi pos", "10")])
+    card = ok(tmp_path, "--next", "clear", "--card")
+    batch = read_tsv(tmp_path / "work" / "batch.tsv")
+    assert dict(zip(batch["TEXT"], batch["carry"])) == {"Tulos: ++": "1", "Tulos: +-": "NA", "Lausunto pos Oulu": "1", "+02:00": "NA"}
+    assert '"Tulos: 1+" = 1 (90 rows)' in card and "4, similar" in card
+    nxt = ok(tmp_path, "--decide", "carry", "--next", "text", "--card")  # answer and the next card in one call
+    assert "TEXT   koe neg.x" in nxt and "PROPOSED   ?" in nxt and "MIXED  1:0 0:1 NA:1" in nxt
+    assert "PROPOSED   ?   no similar" in ok(tmp_path, "--decide", "1=0", "--next", "text", "--card")
+    assert "PROPOSED   1   my reason" in ok(tmp_path, "--card", "--propose", "1", "--why", "my reason")
+    ok(tmp_path, "--decide", "1=pass")
+    ok(tmp_path, "--write")
+    got = posneg_table(tmp_path)
+    assert got["Tulos: ++"][0] == got["Lausunto pos Oulu"][0] == "1" and got["+02:00"] == ("NA", "1", "25")
+    assert got["koe neg.x"] == ("0", "1", "20") and got["aivan uusi pos"] == ("NA", "0", "10")
+
+
+def test_a_screen_fits_in_a_question(tmp_path):
+    texts = [(f"Tulos {'x' * i} kommentti {'pitkä ' * 30}: 2+", str(100 + i)) for i in range(20)]
+    base = [(t.replace("2+", "3+"), "1", "1", n) for t, n in texts]
+    posneg_files(tmp_path, base, [(t, n) for t, _, _, n in base] + texts)
+    seen, more = [], ok(tmp_path, "--next", "clear", "--card")
+    while "nothing left" not in more:
+        assert len(more) < review.QUESTION - 50 and "NOTE" not in more
+        seen += read_tsv(tmp_path / "work" / "batch.tsv")["TEXT"].tolist()
+        more = ok(tmp_path, "--decide", "carry", "--next", "clear", "--card").split("decisions.tsv", 1)[1]
+    assert sorted(seen) == sorted(t for t, _ in texts)
+
+
+def test_a_short_changed_text_names_the_gone_one(tmp_path):
+    """Too short to be paired as a changed text: still asked alone, with the gone text's value in the reason."""
+    posneg_files(tmp_path, [("negat Lomake", "0", "1", "117")], [("negat Blankett", "117")])
+    ok(tmp_path, "--accept-tally")
+    assert 'gone from the data: "negat Lomake" = 0 (117 rows)' in ok(tmp_path, "--next", "text", "--card")
+
+
+def test_a_decision_against_its_similar_texts_comes_up_until_kept(tmp_path):
+    texts = [("Tulos: neg", "0", "1", "90"), ("tulos neg", "0", "1", "80"), ("TULOS: NEG", "NA", "1", "70")]
+    posneg_files(tmp_path, texts, [(t, n) for t, _, _, n in texts])
+    assert "NA -> 0" in ok(tmp_path, "--next", "odd", "--card")
+    assert read_tsv(tmp_path / "work" / "batch.tsv")["TEXT"].tolist() == ["TULOS: NEG"]
+    ok(tmp_path, "--decide", "1=NA", "--note", "1", "kept: another form")
+    ok(tmp_path, "--write")
+    (tmp_path / "work" / "decisions.tsv").unlink()  # the next review
+    assert "nothing left" in ok(tmp_path, "--next", "odd")
+
+
+def test_a_text_that_became_rare_is_not_gone(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "POS_TEXT_MIN_RECORDS", 100)
+    posneg_files(tmp_path, [("Vastaus: neg Lomake", "0", "1", "242")], [("Vastaus: neg Lomake", "95"), ("Vastaus: neg Lomakf", "150")])
+    assert "gone from the data\n(no rows)" in ok(tmp_path, "--todo")
+    assert "nothing left" in ok(tmp_path, "--next", "changed")  # it is still there: the other is no change of it
+    seen = ok(tmp_path, "--preview")
+    assert "their rows are dropped: 0" in seen and "now or before: dropped: 1" in seen and "95" in seen
+    ok(tmp_path, "--write")
+    assert "Vastaus: neg Lomake" not in posneg_table(tmp_path)
+
+
+@pytest.mark.parametrize("gone, now", [("Resultat virtsa: +", "Resultat virtsa: +-"), ("Resultat virtsa: +", "Resultat virtsa: +/-"),
+                                       ("Resultat virtsa: 1+", "Resultat virtsa: 2+"),
+                                       ("KOE_TULOS_NEG_ABCDEF", "KOE_TULOS_POS_ABCDEF"),
+                                       ("HPV16 neg HPV18 pos", "HPV16 pos HPV18 neg")])
+def test_another_result_is_no_changed_spelling(tmp_path, gone, now):
+    posneg_files(tmp_path, [(gone, "1", "1", "20")], [(now, "20")])
+    ok(tmp_path, "--accept-tally")
+    assert "nothing left" in ok(tmp_path, "--next", "changed")
+    assert "NOTHING LIKE IT" in ok(tmp_path, "--preview")
+
+
+def test_a_text_that_was_rare_can_replace_a_gone_one(tmp_path):
+    """It has no row in the table, whether or not it was in the last run; one with a row was there next to the gone one."""
+    posneg_files(tmp_path, [("Lausunto ABC neg", "0", "1", "500", "a note"), ("Lausunto ABD neg", "NA", "0", "180")],
+                 [("Lausunto ABE neg", "90"), ("Lausunto ABD neg", "180")])
+    ok(tmp_path, "--accept-tally")
+    ok(tmp_path, "--next", "changed")
+    batch = read_tsv(tmp_path / "work" / "batch.tsv")
+    assert batch["TEXT"].tolist() == ["Lausunto ABE neg"]
+    ok(tmp_path, "--decide", "carry")
+    ok(tmp_path, "--write")
+    got = read_tsv(tmp_path / "table.tsv").set_index("MEASUREMENT_FREE_TEXT")
+    assert got.loc["Lausunto ABE neg", ["extracted::IS_POS", "NOTES"]].tolist() == ["0", "a note"]
+
+
+def test_texts_changed_the_same_way_are_one_question(tmp_path):
+    old = [(f"näyte {i} otettu, tulos {w}", v, "1", "20") for i, w, v in (("yksi", "neg", "0"), ("kaksi", "posit", "1"))]
+    posneg_files(tmp_path, old, [(t.replace("ä", "?"), n) for t, _, _, n in old])
+    ok(tmp_path, "--next", "changed")
+    card = ok(tmp_path, "--card", "--propose", "carry both over")
+    assert "2, changed the same way" in card and "'ä' -> '?'" in card
+    grp = read_tsv(tmp_path / "work" / "batch.tsv")["grp"][0]
+    ok(tmp_path, "--next", f"one:{grp}")  # opened one by one, then the rest as a group again
+    assert "GONE" in ok(tmp_path, "--card", "--propose", "0")
+    ok(tmp_path, "--next", "changed")
+    ok(tmp_path, "--decide", "carry")
+    ok(tmp_path, "--write")
+    assert posneg_table(tmp_path) == {"NEGAT": ("0", "1", "9500"), "n?yte yksi otettu, tulos neg": ("0", "1", "20"),
+                                      "n?yte kaksi otettu, tulos posit": ("1", "1", "20")}
+
+
+def test_a_rare_text_next_to_a_changed_one_is_no_question(tmp_path):
+    """Lomake became Blankett; "NEGAT tuloste" was there all along, too rare for a row in the table."""
+    posneg_files(tmp_path, [("Resultat: NEGAT Lomake", "0", "1", "90")],
+                 [("Resultat: NEGAT Blomkett", "90"), ("Resultat: NEGAT L-kaavake", "9")])
+    ok(tmp_path, "--next", "changed")
+    assert read_tsv(tmp_path / "work" / "batch.tsv")["TEXT"].tolist() == ["Resultat: NEGAT Blomkett"]
+
+
+def test_a_tally_with_a_personal_text_is_refused(tmp_path):
+    posneg_files(tmp_path, [], [("Tulos 13.08.26 16:55: negat", "150")])
+    for args in (["--todo"], ["--write"]):
+        done = run("posneg", tmp_path, *args)
+        assert done.returncode != 0 and "1 text(s) with a date" in done.stderr and "13.08" not in done.stderr
+
+
+def test_leftovers_are_dropped_only_when_told(tmp_path):
+    posneg_files(tmp_path, [("Lausunto: NEGAT Turku", "0", "1", "NA")], [])
+    before = (tmp_path / "table.tsv").read_bytes()
+    assert "Turku" in ok(tmp_path, "--drop-gone")
+    assert (tmp_path / "table.tsv").read_bytes() == before
+    ok(tmp_path, "--drop-gone", "now")
+    assert list(posneg_table(tmp_path)) == ["NEGAT"]
+
+
+def test_a_partial_tally_stops_until_accepted(tmp_path):
+    """Fewer rows, or as many but with decided texts missing; the word given holds for that file only."""
+    rare = [(f"{w} pos", "1", "1", "10") for w in ("a", "b", "c")]
+    posneg_files(tmp_path, rare, [(t, n) for t, _, _, n in rare])
+    ok(tmp_path, "--todo")
+    small = read_tsv(tmp_path / "tally.tsv")
+    before = (tmp_path / "table.tsv").read_bytes()
+    for tally, why in ((small.replace("9500", "8000"), "-11.1%"), (small.iloc[:3], "1 of 4 gone")):
+        write_tsv(tally, tmp_path / "tally.tsv")
+        for args in (["--todo"], ["--next", "text"], ["--write"]):
+            done = run("posneg", tmp_path, *args)
+            assert done.returncode != 0 and why in done.stderr, done.stderr
+    assert (tmp_path / "table.tsv").read_bytes() == before
+    ok(tmp_path, "--accept-tally")
+    ok(tmp_path, "--write")
+    write_tsv(small.iloc[:2], tmp_path / "tally.tsv")
+    assert "partial run" in run("posneg", tmp_path, "--write").stderr
+
+
+def test_the_tally_of_a_test_run_is_refused(tmp_path):
+    posneg_files(tmp_path, [], [])
+    (tmp_path / "run.log").write_text("2026-12-23 10:00:00 - INFO     - META args chunk_size=1 test=True\n")
+    for args in (["--todo"], ["--accept-tally"], ["--write"]):
+        done = run("posneg", tmp_path, *args)
+        assert done.returncode != 0 and "--test run" in done.stderr
+    (tmp_path / "run.log").write_text("2026-12-23 10:00:00 - INFO     - META args chunk_size=1 test=False\n")
+    ok(tmp_path, "--todo")
 
 
 def test_write_refuses_to_lose_a_row(tmp_path):
-    posneg_case(tmp_path)
+    posneg_files(tmp_path, [("pos?", "NA", "1", "50")], [("pos?", "60")])
     before = (tmp_path / "table.tsv").read_bytes()
     S = review.load_spec(str(SPECS["posneg"]))
     S.WRITE = "SELECT * FROM m WHERE TEXT<>'pos?'"
@@ -135,121 +385,6 @@ def test_write_refuses_to_lose_a_row(tmp_path):
     with pytest.raises(SystemExit, match="1 row.s. of the table would be lost"):
         review.write_table(S, args, review.connect(S, args))
     assert (tmp_path / "table.tsv").read_bytes() == before
-
-
-def test_a_moved_concept_is_carried_over_as_one_group(repo, capsys):
-    """Concept 111's texts turn up under 222 with about the same rows: one group, each text with its old value, also
-    after an answer inside it. 333 shares the texts but not the rows, 444 only two texts: no groups."""
-    S, root, table, work, git = repo
-    old = [["111", "+", "1", "1", "Protein by strip", "900"], ["111", "++", "1", "1", "Protein by strip", "300"],
-           ["111", "+/-", "NA", "1", "Protein by strip", "50"], ["*", "NEG", "0", "1", "*", "9"]]
-    write_tsv(pd.DataFrame([[*r, "8", "NA"] for r in old], columns=POS_COLS), table)
-    git("commit", "-qam", "table")
-    new = [["222", "+", "920"], ["222", "++", "310"], ["222", "+/-", "55"], ["222", "3+", "20"],
-           ["333", "+", "30"], ["333", "++", "20"], ["333", "+/-", "10"], ["444", "+", "900"], ["444", "++", "300"]]
-    tally = table.parent / "tally.tsv"
-    write_tsv(pd.DataFrame([[o, x, "Protein", n, "8"] for o, x, n in new],
-                           columns=POS_COLS[:2] + ["DESC", "COUNT", "Npeople"]), tally)
-    args = argparse.Namespace(table=str(table), tally=str(tally), work=str(work), next="move", note=None,
-                              propose="carry", why=None)
-    con = review.connect(S, args)
-    assert con.sql("SELECT OMOP, old_omop FROM moves").fetchall() == [("222", "111")]
-    review.next_entry(S, args, con)
-    batch = read_tsv(work / "batch.tsv")
-    assert dict(zip(batch["TEXT"], batch["carry"])) == {"+": "1", "++": "1", "+/-": "NA"}
-    text = "\n".join(S.card(batch.iloc[0].to_dict(), con, args, review.box, review.lines))
-    assert "previous decisions probably still hold" in text and "1 more on this concept" in text
-
-    args.next = "one:222"  # opened one by one: the first text gets another value, the rest stays a group
-    review.next_entry(S, args, con)
-    args.decide = "1=NA"
-    review.decide(S, args)
-    args.next = "move"
-    review.next_entry(S, args, review.connect(S, args))
-    args.decide = "carry"
-    review.decide(S, args)
-    capsys.readouterr()
-    con = review.connect(S, args)
-    review.next_entry(S, args, con)
-    assert "nothing left in the move pass" in capsys.readouterr().out
-    review.write_table(S, args, con)
-    got = read_tsv(table)
-    got = got[got["harmonization_omop::OMOP_ID"] == "222"]
-    assert dict(zip(got["MEASUREMENT_FREE_TEXT"], got["extracted::IS_POS"])) == {"+": "NA", "++": "1", "+/-": "NA"}
-    title, sql = next(q for q in S.REPORT if "carried over" in q[0])
-    assert review.connect(S, args).sql(sql).fetchall() == [("111", "222", 2, 1)]
-
-
-def test_prune_lists_then_drops_only_what_is_safe(repo, tmp_path, monkeypatch, capsys):
-    """Concept 999 is gone from the harmonisation table (soft); 222's 4+ is only missing from the tally (hard)."""
-    _, root, table, work, git = repo
-    harmonisation = tmp_path / "harmonisationTable.tsv"
-    harmonisation.write_text("concept_id\tconcept_name\n222\tProtein\n")
-    monkeypatch.setattr(config, "HARMONISATION_TABLE_FILE", harmonisation)
-    S = review.load_spec(str(SPECS["posneg"]))
-    S.TABLE_FILE = table
-    rows = [["*", "NEG", "0", "1", "*"], ["222", "+", "1", "1", "Protein"], ["222", "4+", "1", "1", "Protein"],
-            ["999", "+", "1", "1", "Old"], ["999", "++", "NA", "0", "Old"], ["999", "+++", "1", "1", "Old"]]
-    write_tsv(pd.DataFrame([[*r, "9", "8", "NA"] for r in rows], columns=POS_COLS), table)
-    before = table.read_bytes()
-    tally = tmp_path / "tally" / "tally.tsv"
-    tally.parent.mkdir()
-    write_tsv(pd.DataFrame([["*", "NEG", "*", "9", "8"], ["222", "+", "Protein", "9", "8"]],
-                           columns=POS_COLS[:2] + ["DESC", "COUNT", "Npeople"]), tally)
-    log = tally.parent / "run.log"
-
-    def write_log(test, sha):
-        meta = [f"META args {'chunk_size=1 test=' + test}", f"META table engine/data/harmonisationTable.tsv sha256 {sha}"]
-        log.write_text("".join(f"2026-12-23 10:00:00 - INFO     - {x}\n" for x in meta))
-
-    def prune(kind, drop=None):
-        args = argparse.Namespace(table=str(table), tally=str(tally), work=str(work), prune=kind, drop=drop)
-        review.prune(S, args, review.connect(S, args))
-        return capsys.readouterr().out
-
-    sha = review.refs_lock.sha256(harmonisation)
-    write_log("True", "other")
-    (work / "decisions.tsv").write_text("OMOP\tTEXT\tIS_POS\tNOTES\n*\tNEG\tpass\t\n")
-    out = prune("soft")  # listing always works, and says what blocks the drop
-    assert "soft prune: 3 of 6 rows: 1 undecided, 1 decided and also on a row that stays, 1 decided only here" in out
-    for reason in ("answers or passes", "differs from HEAD", "full one", "another harmonisation table"):
-        assert reason in out
-    with pytest.raises(SystemExit, match="not dropped"):
-        prune("soft", [])
-    assert table.read_bytes() == before
-
-    git("commit", "-qam", "table")
-    (work / "decisions.tsv").unlink()
-    write_log("False", sha)
-    with pytest.raises(SystemExit, match="not the number of a row decided only here"):
-        prune("soft", ["2"])
-    assert table.read_bytes() == before
-    assert "dropped 2, 4 rows left" in prune("soft", [])
-    left = read_tsv(table)[POS_COLS[:2]].values.tolist()
-    assert left == [["*", "NEG"], ["222", "+"], ["222", "4+"], ["999", "+++"]]  # 999's +++: decided nowhere else
-
-    git("commit", "-qam", "soft prune")
-    assert "hard prune: 2 of 4 rows" in prune("hard")
-    assert "dropped 1, 3 rows left" in prune("hard", ["1"])
-
-
-def test_prune_waits_for_the_moved_concepts(repo, tmp_path, monkeypatch, capsys):
-    _, root, table, work, git = repo
-    harmonisation = tmp_path / "harmonisationTable.tsv"
-    harmonisation.write_text("concept_id\n222\n")
-    monkeypatch.setattr(config, "HARMONISATION_TABLE_FILE", harmonisation)
-    S = review.load_spec(str(SPECS["posneg"]))
-    S.TABLE_FILE = table
-    write_tsv(pd.DataFrame([["111", x, "1", "1", "Old", "90", "8", "NA"] for x in ("+", "++", "+++")],
-                           columns=POS_COLS), table)
-    git("commit", "-qam", "table")
-    tally = tmp_path / "tally.tsv"
-    write_tsv(pd.DataFrame([["222", x, "New", "90", "8"] for x in ("+", "++", "+++")],
-                           columns=POS_COLS[:2] + ["DESC", "COUNT", "Npeople"]), tally)
-    args = argparse.Namespace(table=str(table), tally=str(tally), work=str(work), prune="soft", drop=[])
-    with pytest.raises(SystemExit, match="1 moved concept"):
-        review.prune(S, args, review.connect(S, args))
-    assert len(read_tsv(table)) == 3
 
 
 # --- ref ---------------------------------------------------------------------------------------------------------------
@@ -282,7 +417,7 @@ def repo(tmp_path, monkeypatch):
     root = tmp_path / "repo"
     (root / "data").mkdir(parents=True)
     table = root / "data" / "pos_text_mapping.tsv"
-    write_tsv(pd.DataFrame([["*", "NEG", "0", "1", "*", "9", "8", "NA"]], columns=POS_COLS), table)
+    write_tsv(pd.DataFrame([["NEG", "0", "1", "u-prot", "9", "8", "NA"]], columns=POS_COLS), table)
     (root / "other.txt").write_text("x\n")
     git = lambda *a: subprocess.run(["git", "-C", str(root), *a], check=True, capture_output=True)
     git("init", "-q", "-b", "master")
@@ -304,7 +439,7 @@ def test_status_says_where_the_last_review_stands(repo, capsys):
     args = argparse.Namespace(work=str(work))
     review.show_status(S, args)
     assert "clean: start the review" in capsys.readouterr().out
-    (work / "decisions.tsv").write_text("OMOP\tTEXT\tIS_POS\tNOTES\n*\tNEG\t0\t\n")
+    (work / "decisions.tsv").write_text("TEXT\tIS_POS\tNOTES\nNEG\t0\t\n")
     review.show_status(S, args)
     assert "stopped before writing" in capsys.readouterr().out
     table.write_text(table.read_text().replace("\t9\t8\t", "\t10\t8\t"))
@@ -317,7 +452,7 @@ def test_quiet_status_speaks_only_when_a_review_is_open(repo, capsys):
     args = argparse.Namespace(work=str(work), quiet=True)
     review.show_status(S, args)
     assert capsys.readouterr().out == ""
-    (work / "decisions.tsv").write_text("OMOP\tTEXT\tIS_POS\tNOTES\n*\tNEG\tpass\t\n")
+    (work / "decisions.tsv").write_text("TEXT\tIS_POS\tNOTES\nNEG\tpass\t\n")
     review.show_status(S, args)
     assert "0 answered, 1 passed" in capsys.readouterr().out
 
@@ -346,7 +481,7 @@ def test_commit_takes_the_table_alone_and_never_on_master(repo, monkeypatch, cap
     table.write_text(table.read_text().replace("\t9\t8\t", "\t10\t8\t"))
     (root / "other.txt").write_text("staged too\n")
     git("add", "other.txt")
-    (work / "decisions.tsv").write_text("OMOP\tTEXT\tIS_POS\tNOTES\n")
+    (work / "decisions.tsv").write_text("TEXT\tIS_POS\tNOTES\n")
     monkeypatch.setattr("sys.stdin", io.StringIO("the report"))
     with pytest.raises(SystemExit, match="on master"):
         review.commit(S, args)
@@ -365,21 +500,21 @@ def test_commit_takes_the_table_alone_and_never_on_master(repo, monkeypatch, cap
 def test_a_tally_with_a_small_count_is_refused(tmp_path):
     """The tally's counts go into a committed table: a key under the people threshold stops every command that reads
     it, so the gate holds even if the skill's scan step is skipped."""
-    posneg_case(tmp_path)
+    posneg_files(tmp_path, [], [])
     tally = read_tsv(tmp_path / "tally.tsv")
-    tally.loc[len(tally)] = ["*", "NEGAT ks. lausunto", "*", "40", "3"]
+    tally.loc[len(tally)] = ["NEGAT ks. lausunto", "u-prot", "40", "3"]
     write_tsv(tally, tmp_path / "tally.tsv")
     before = (tmp_path / "table.tsv").read_bytes()
-    for args in (["--next", "any"], ["--write"], ["--todo"]):
+    for args in (["--next", "text"], ["--write"], ["--todo"]):
         done = run("posneg", tmp_path, *args)
         assert done.returncode != 0 and "under the people threshold" in done.stderr, args
     assert (tmp_path / "table.tsv").read_bytes() == before
 
 
 def test_a_tally_with_a_doubled_key_is_refused_before_the_review(tmp_path):
-    posneg_case(tmp_path)
+    posneg_files(tmp_path, [], [])
     tally = read_tsv(tmp_path / "tally.tsv")
-    tally.loc[len(tally)] = ["111", "++", "Strip", "12", "9"]
+    tally.loc[len(tally)] = ["NEGAT", "u-prot", "12", "9"]
     write_tsv(tally, tmp_path / "tally.tsv")
-    done = run("posneg", tmp_path, "--next", "test")
+    done = run("posneg", tmp_path, "--next", "text")
     assert done.returncode != 0 and "share a key" in done.stderr

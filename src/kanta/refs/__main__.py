@@ -2,7 +2,7 @@
 checked against the refs lock (src/kanta/refs/refs.lock.tsv).
 
   python -m kanta.refs verify [--brief]       each file: matches the lock?, source, fetch date, freeze date; the
-                                              freezes of the chain and the coding tables; warnings for the steps of the
+                                              freezes of the chain, the coding tables and posneg; warnings for the steps of the
                                               chain that may be stale (fetched before the step before them). Exit 1
                                               when a file doesn't match the lock, a built table isn't a rebuild of its
                                               inputs, or the freeze dates are out of order (CI, the image build, a run).
@@ -20,11 +20,13 @@ checked against the refs lock (src/kanta/refs/refs.lock.tsv).
                                               release, recorded in the lock's note (the freeze date stays)
   python -m kanta.refs freeze NAME DATE [--next-release]
                                               set the freeze date (YYYY-MM-DD, the first day fetch refuses to change
-                                              the files: today freezes at once) of a file of the chain or of coding
+                                              the files: today freezes at once) of a file of the chain, of coding or of
+                                              posneg (refused while gone texts wait for an answer: /update-posneg)
 
 Freezes: the chain (thl, unit_mapping) -> injection -> harmonisation freezes step by step, in that order; the coding
-tables (sote, municipality_history, org_codes) on one date (`freeze coding DATE`). The rules (what moves with what,
---next-release, hotfixes): README.md, "Reference files and freezes". unit_mapping is edited here, not fetched: its lock
+tables (sote, municipality_history, org_codes) on one date (`freeze coding DATE`); the pos/neg table
+(posneg) alone. The rules (what moves with what,
+--next-release, hotfixes): README.md, "Reference files and freezes". unit_mapping and posneg are edited here, not fetched: their lock
 row is checked only from its freeze date on; freeze records its sha256 when the date is today or earlier (for a later
 date, on that day verify asks for the same freeze command, which records it then).
 
@@ -35,7 +37,7 @@ For the files on GitHub (injection, harmonisation) check and fetch also resolve 
 injection results read the settings they were made with (the injection repo's data/injection_metadata.json at that
 commit, which must name the downloaded file by its sha256); fetch records both in the lock (commit, settings).
 
-Names: injection, harmonisation, thl, sote, municipality_history, and org_codes: the engine's organisation-code
+Names: injection, harmonisation, thl, unit_mapping, posneg, sote, municipality_history, and org_codes: the engine's organisation-code
 table, built from sote and municipality_history (kanta.refs.orgs), never downloaded.
 Fetching one of its inputs rebuilds it; `fetch org_codes` rebuilds it alone (after a change to kanta.refs.orgs), and
 verify also checks it matches a rebuild. The THL files
@@ -54,7 +56,7 @@ from kanta import config
 from kanta.refs import lock as L
 from kanta.refs import orgs
 from kanta.refs.lock import is_frozen
-from kanta.refs.sources import CHAIN, CHAIN_NAMES, CODING, SOURCES, STEP, freeze_unit
+from kanta.refs.sources import ALONE, CHAIN, CHAIN_NAMES, CODING, SOURCES, STEP, freeze_unit
 
 
 def _date(text):
@@ -144,6 +146,9 @@ def cmd_verify(args, lock):
     coding = [n for n in CODING if n in lock]
     if coding:
         print(f"  coding  {_freeze_text(lock[coding[0]], today)} ({', '.join(coding)})")
+    for n in ALONE:
+        if n in lock:
+            print(f"  {n:7} {_freeze_text(lock[n], today)}")
     for line in stale_steps(lock):
         print(f"ACT   {line}")
     problems = mismatch + stale_built(lock) + freeze_problems(lock)
@@ -155,13 +160,24 @@ def cmd_verify(args, lock):
     return 1 if problems else 0
 
 
+def _refuse_unfinished(name, e, end):
+    """Stop when a table edited here can't be pinned as it is (its Source.not_ready)."""
+    why = SOURCES[name].not_ready(L.file_of(e).read_bytes()) if SOURCES[name].not_ready else []
+    if why:
+        raise SystemExit(f"{L.file_of(e).name}: " + "\n".join([*why, end]))
+
+
 def cmd_freeze(args, lock):
-    """Set the freeze date of a step of the chain (and of the steps before it with no date or a later one), or of the
-    coding tables. For a table edited here its sha256 is recorded when the date is today or earlier (the file as it is
+    """Set the freeze date of a step of the chain (and of the steps before it with no date or a later one), of the
+    coding tables, or of the pos/neg table (refused while gone texts wait for an answer). For a table edited here
+    its sha256 is recorded when the date is today or earlier (the file as it is
     now), and left empty for a later date (edits stay free until then; on that day the same command records it)."""
     when = args.date
     if args.step == "coding":
         names = [n for n in CODING if n in lock]
+    elif args.step in ALONE:
+        names = [args.step]
+        lock[args.step] = _entry(args.step, lock)
     else:
         i = STEP[args.step]
         later = lambda: [n for n in CHAIN_NAMES if STEP[n] > i and n in lock]  # noqa: E731
@@ -178,6 +194,9 @@ def cmd_freeze(args, lock):
             names = same
         names += [n for n in CHAIN_NAMES if STEP[n] < i and n in lock
                   and (not lock[n]["frozen_from"] or lock[n]["frozen_from"] > when)]
+    for n in names:  # a table edited here that isn't finished: refused before anything is written
+        if is_frozen({"frozen_from": when}):
+            _refuse_unfinished(n, lock[n], "Nothing frozen.")
     moved = [n for n in names if lock[n]["frozen_from"] != when]
     for n in moved:
         print(f"{n}: frozen_from {lock[n]['frozen_from'] or 'none'} -> {when}")
@@ -330,7 +349,8 @@ def _entry(name, lock):
     if name in lock:
         return lock[name]
     rel = SOURCES[name].file.resolve().relative_to(L.PACKAGE_DIR.resolve()).as_posix()
-    return dict.fromkeys(L.FIELDS, "") | {"name": name, "path": rel}
+    return dict.fromkeys(L.FIELDS, "") | {"name": name, "path": rel,
+                                          "source": L.INTERNAL_SOURCE if SOURCES[name].internal else ""}
 
 
 def _write(name, e, new, url, fields, lock, args, note=""):
@@ -372,6 +392,8 @@ def cmd_fetch(args, lock):
                          f"python -m kanta.refs freeze {freeze_unit(name)} YYYY-MM-DD --next-release, then fetch.")
     if args.hotfix and not frozen:
         raise SystemExit(f"{name} isn't frozen: fetch it without --hotfix")
+    if frozen:
+        _refuse_unfinished(name, e, "Nothing recorded.")
     for b, src in SOURCES.items():  # a table rebuilt from this one refuses too, before anything is written
         if name in src.built_from and is_frozen(_entry(b, lock), today) and not args.hotfix:
             raise SystemExit(f"{b} (built from {name}) is frozen since {lock[b]['frozen_from']} but {name} isn't: "
@@ -422,9 +444,10 @@ def main(argv=None):
         p.add_argument("--branch", help="injection / harmonisation: the branch to take (default: the lock's)")
         p.add_argument("--url", help="download from this URL instead of the lock's source")
         p.add_argument("--show", type=int, default=40, help="changed rows to print (default 40)")
-    z = sub.add_parser("freeze", help="set the freeze date of a step of the chain or of the coding tables")
-    z.add_argument("step", metavar="NAME", choices=[*CHAIN_NAMES, "coding"],
-                   help=f"a file of the chain {CHAIN_TEXT} (its step freezes), or coding")
+    z = sub.add_parser("freeze", help="set the freeze date of a step of the chain, of the coding tables or of "
+                       "the pos/neg table")
+    z.add_argument("step", metavar="NAME", choices=[*CHAIN_NAMES, "coding", *ALONE],
+                   help=f"a file of the chain {CHAIN_TEXT} (its step freezes), coding, or posneg")
     z.add_argument("date", type=_date, help="YYYY-MM-DD: the first day fetch refuses (today: at once)")
     z.add_argument("--next-release", action="store_true",
                    help="a step of the chain: also move every step after it to DATE (a new release)")
