@@ -1,8 +1,8 @@
 {
     "engine.test": false,
     "engine.tidied_parquet": "gs://fg-3/kanta_v4/dev/intake/finngen_R15_kanta_laboratory_responses_internal_1.0/finngen_R15_kanta_laboratory_responses_internal_1.0.parquet",
-    "engine.engine_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:9bf147e-new-harm-tables",
-    "engine.qc_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:eafb7ed_harm-update_portal",
+    "engine.engine_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:ad5187a_engine-dev_merry-xmas",
+    "engine.qc_docker": "europe-west1-docker.pkg.dev/finngen-refinery-dev/fg-refinery-registry/kanta:ad5187a_engine-dev_merry-xmas",
     "engine.prefix": "kanta_R15_dev",
     "engine.chunk_size": 200000,
     "engine.run_portal": true,

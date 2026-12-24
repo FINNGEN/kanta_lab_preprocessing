@@ -54,7 +54,7 @@ image only use the package (`python -m kanta.<...>`).
 | `kanta.products` | datasets delivered with a run (metabolomics, OID map) | WDL tasks `products`, `intake.tidyup` |
 | `kanta.qc_portal` | value QC by Service Provider, the reference-range audit and the static portal | `python -m kanta.qc_portal run`, WDL task `portal` |
 | `published/` | what has left the secure environment (aggregates only): `published/summaries/` | |
-| `scripts/dev/`, `scripts/analysis/` | dev tooling (synthetic data, run comparison, the commit-rule check) and research; never imported, never in a WDL | |
+| `scripts/dev/`, `scripts/analysis/` | dev tooling (synthetic data, the commit-rule check) and research; never imported, never in a WDL | |
 
 Dependencies point one way, and `tests/test_layers.py` checks it: `scripts/` → `kanta`, never back; `learn`, `report`,
 `products`, `qc_portal` and `refs` never import each other; they and the pipeline share code only through the core
@@ -114,7 +114,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `harmonization_omop::MAPPING_STATUS` | NA | Status of the row's mapping | The table's `mapping_status`: MAPPED, NOT-MAPPED, UNDECIDED, IGNORE or `ERROR:<reason>` (tables from before 2026-12 said APPROVED / NOT-APPROVED: read as MAPPED / NOT-MAPPED). |
 | `harmonization_omop::GROUP_CONCEPT_ID` | `GROUP_CONCEPT_ID` | LOINC group(s) of the OMOP concept | From the harmonisation table, MAPPED rows only; `;`-joined when the concept is in several groups. |
 | `harmonization_omop::GROUP_CONCEPT_NAME` | `GROUP_CONCEPT_NAME` | Name(s) of those LOINC groups | `;`-joined in the same order as `GROUP_CONCEPT_ID`. |
-| `harmonization_omop::VOCABULARY_ID` | NA | Vocabulary of the OMOP concept | `LOINC` or `SNOMED`; MAPPED rows only. |
+| `harmonization_omop::VOCABULARY_ID` | NA | Vocabulary of the OMOP concept | `LOINC` or `SNOMED` (rarely `CPT4`, `Cancer Modifier` or `OMOP Extension`); MAPPED rows only. |
 | `TEST_OUTCOME` | `TEST_OUTCOME` | Outcome sent by the lab (H high, L low, N normal, A abnormal, ...) | AR/LABRA exception codes ([AR/LABRA - Poikkeustilanneviestit](https://91.202.112.142/codeserver/pages/publication-view-page.xhtml?distributionKey=10329&versionKey=324&returnLink=fromVersionPublicationList), following HL7 v2 table 0078); `<` and `>` are rewritten to `L` and `H`. N.B. clinicians report it is generated automatically and not always reliable, e.g. on panels it can apply to the whole panel while the free text differs per test. Conflicts with `OUTCOME_POS_EXTRACTED` are flagged in `QC_NOTES`; in general prefer the extracted columns. |
 | `extracted::TEST_OUTCOME_TEXT` | `TEST_OUTCOME_TEXT_EXTRACTED` | Out-of-range result from the free text, standardised | `<comparator><value><unit>`, e.g. `YLI 3.0 ml` → `>3ml`: only texts with `<`, `>`, `yli` or `alle`, unit kept only if it is a known unit (as for `IS_UNIT_EXTRACTED`). For `+`-style results (`+`, `++`, `3+`, mostly urine strips) the whitelisted text itself. |
 | `imputed::TEST_OUTCOME` | `TEST_OUTCOME_IMPUTED` | Outcome imputed from the harmonized value | `L` / `H` / `N` from per-OMOP limits in [`abnormality_estimation.table.tsv`](/src/kanta/engine/data/abnormality_estimation.table.tsv), learned from rows that have both a value and a lab outcome (WDL `learn`), in the harmonized units of the run they were learned from: rebuild them when the target units change. `*` (`L*`, `H*`): the limit was hard to estimate, use with caution. See the [handbook](https://docs.finngen.fi/finngen-data-specifics/red-library-data-individual-level-data/what-phenotype-files-are-available-in-sandbox-1/kanta-lab-values/data). |
@@ -130,7 +130,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `REFERENCE_RANGE_GROUP` | `REFERENCE_RANGE_GROUP` | Reference range group, as text | Used, after `REFERENCE_RANGE_TEXT`, to fill the numeric limits (see [Reference ranges](#reference-ranges)). |
 | `REFERENCE_RANGE_LOWER_VALUE` | `REFERENCE_RANGE_LOW_VALUE` | Lower reference limit | Sent by the lab, or filled from the reference text when the lab sent none. On the scale the lab reported (not harmonized). |
 | `REFERENCE_RANGE_LOWER_UNIT` | `REFERENCE_RANGE_LOW_UNIT` | Unit of the lower limit | As sent; empty for limits filled from text. |
-| `REFERENCE_RANGE_UPPER_VALUE` | `REFERENCE_RANGE_HIGH_VALUE` | Upper reference limit | As `REFERENCE_RANGE_LOW_VALUE`. |
+| `REFERENCE_RANGE_UPPER_VALUE` | `REFERENCE_RANGE_HIGH_VALUE` | Upper reference limit | As `REFERENCE_RANGE_LOW_VALUE`. A `0` sent with a lower limit above 0 is removed (see [Reference ranges](#reference-ranges)). |
 | `REFERENCE_RANGE_UPPER_UNIT` | `REFERENCE_RANGE_HIGH_UNIT` | Unit of the upper limit | As `REFERENCE_RANGE_LOW_UNIT`. |
 | `REFERENCE_RANGE_TEXT` | `REFERENCE_RANGE_TEXT` | Reference range as text (e.g. `117-155`, `<4`) | From the free-text file. |
 | `REFERENCE_RANGE_SOURCE` | NA | Where the row's limits come from | `num`: sent by the lab; `text`: parsed from the reference text, used in the curated table (`use` = yes); `NA`: no limits. |
@@ -144,7 +144,7 @@ Columns in engine-output order. **Release name** = the column's name in the rele
 | `cleaned-post-inj::MEASUREMENT_UNIT` | NA | Unit after primary injection, before the harmonisation table's unit fix | The unit the harmonisation table is keyed on (with the test name), and the one the `summaries` report. |
 | `_rowid_source` | NA | Row number in the source file | Links a row back to the raw data (the intake's `oid_map` bridge to the statement data). |
 
-The engine also writes, next to the main file, `_errors.parquet` (rows dropped or flagged, with the check and the
+The engine also writes, next to the main file, `_errors.parquet` (the rows dropped, with the check and the
 offending value, keyed by `ROWID`) and `_unit_lookup.tsv` (every unit spelling of >= 5 people and what the cleaning
 makes of it).
 
@@ -213,7 +213,8 @@ both files have the same number of rows and agree on their shared columns; the p
 ### Duplicate removal and sorting
 The intake's tidy-up step ([`kanta.intake.tidyup`](/src/kanta/intake/tidyup.py), WDL `intake.tidyup`):
 - keeps only the columns the engine needs (renamed from `main.` / `freetext.`), plus `_rowid_source`;
-- optionally keeps only the FINNGENIDs in `--include-ids-file` (e.g. the genotype-QC sample list);
+- optionally keeps only the FINNGENIDs in `--include-ids-file` (e.g. the genotype-QC sample list), with the rows and
+  people before and after in `<prefix>_include_filter.tsv`;
 - sorts the rows by the key columns (FINNGENID, date, time, lab IDs, status, value, unit, outcome, service provider,
   free text; `COLUMNS_UNIQUENESS_SORT`) and keeps the first row per key, writing the dropped duplicates to
   `<prefix>_duplicates.parquet` (partitioned in buckets to spread the work);
@@ -244,26 +245,28 @@ way). `--help` on each describes every option.
 - all types of NA/missing values (`Puuttuu`, `_`, `NULL`, `-1` outside the value column, etc.) are replaced with `NA`
 - rows with a problematic measurement status (K, W, X, I, D, P) are dropped (and logged)
 - `TEST_ID` and `TEST_ID_IS_NATIONAL` are derived from the national and local lab IDs
-- `TEST_NAME_ABBREVIATION` is mapped for national IDs [through the THL table](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt)
+- `TEST_NAME_ABBREVIATION` is lower-cased, and mapped for national IDs [through the THL table](/src/kanta/engine/data/thl_lab_id_abbrv_map.txt)
+  (an ID missing from it becomes the name itself)
 - `CODING_SYSTEM_MAP` (organization name) and `CODING_SYSTEM_MAAKUNTA` (its maakunta) are looked up by the
   organization code in the OID in [`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz), built from THL's sote
   register by [`kanta.refs.orgs`](/src/kanta/refs/orgs.py)
 - test names with problematic characters are edited (`ABBREVIATION_DELETION_PATTERNS` / `ABBREVIATION_REPLACEMENTS`
-  in the config; logged)
+  in the config)
 - `MEASUREMENT_METHOD` codes are mapped to `LAB` / `POC` / `SELF`
 
 ### [Reference ranges](/src/kanta/engine/filters/ref_range.py)
 <a name="reference-ranges"></a>
 Labs send numeric reference limits for only ~13% of rows, but most rows carry the range as text (`REFERENCE_RANGE_TEXT`, else `REFERENCE_RANGE_GROUP`, e.g. `117-155`, `<4`, `tavoite <3`). Right after the minimal step (test name and texts are final there):
+- an upper limit of 0 with a lower limit above 0 is removed: some labs send a one-sided range (HDL `> 1.0`) that way;
 - each row's text is cleaned into a key (`ref_key()` in [reference_data.py](/src/kanta/engine/reference_data.py)) and looked up with its test name in the curated table [`ref_text_limits.tsv`](/src/kanta/engine/data/ref_text_limits.tsv);
-- rows without numeric limits from the lab get the table's limits when the pair has `use` = yes (one-sided texts fill one side); lab-sent limits are never changed;
+- rows without numeric limits from the lab get the table's limits when the pair has `use` = yes (one-sided texts fill one side); a row with any limit from the lab is never filled;
 - `REFERENCE_RANGE_SOURCE` records `num` / `text`. Coverage goes from ~13% to ~77% of rows.
 
 The table has one row per test name × text: the limits parsed from the text (plus sex/age written in it) by [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md), which also checks them against the rows of a run (values mostly inside, ages and sexes as written) in its tally, and the decision: `use` (yes = used, no = not used, empty = not decided yet, so not used), `lower_override`/`upper_override` (used instead of the parse), `NOTES`. Every pair is decided by a person with the `/update-ref` skill, from the learner's tally of a run (the parse and its checks are the proposal); therapeutic ranges (e.g. INR 2-3 on warfarin), labels and texts without a number are not used. The engine only reads the table.
 
 ### [Unit](/src/kanta/engine/filters/fix_unit.py)
 - stray characters are removed from the unit, which is lower-cased
-- units are fixed [through a mapping](/src/kanta/engine/data/unit_mapping.txt), then by regex (`UNIT_REPLACEMENTS` in the config); both logged
+- units are fixed [through a mapping](/src/kanta/engine/data/unit_mapping.txt), then by regex (`UNIT_REPLACEMENTS` in the config); what each spelling becomes is in `_unit_lookup.tsv`
 - `TEST_OUTCOME` is made consistent with the AR/LABRA standard: `<` → `L`, `>` → `H`
 
 ### [Harmonization](/src/kanta/engine/filters/harmonization.py)
@@ -313,7 +316,8 @@ The table has one row per test name × text: the limits parsed from the text (pl
   examination date, which is otherwise shifted ± 2 weeks); logged
 - [per-concept rules](/src/kanta/engine/data/omop_qc.tsv) on the harmonized value: impossible or implausible values,
   or units the pipeline can't resolve, get `QC_PASS` `0` and a note in `QC_NOTES`; rows of concepts with rules that
-  pass get `1`, all others stay `2` (unchecked)
+  pass get `1`, all others stay `2` (unchecked). A concept can have several limits per side, each with its own note: a
+  value gets the note of the outermost one it fails
 - rows whose `TEST_OUTCOME` contradicts the extracted positive/negative status get `QC_PASS` `0` and
   `OUTCOME_EXTRACT_CONFLICT`
 
@@ -379,9 +383,9 @@ external ones fetched and frozen with `kanta.refs`, the others learned or edited
 [Reference files and freezes](#reference-files) says how each is made.
 
 Then commit and rebuild the engine image before the next run: `python docker/build_docker.py --push [--version v4]`
-builds the image from the commit (`kanta:<short sha>[-<version>]`; uncommitted changes are left out), checks the
-reference tables against the refs lock inside the build (a mismatch stops it), reports what changed upstream (frozen
-files too, for the next release), and prints the image to put in `wdl/engine.json` and `wdl/intake.json`. Where
+builds the image from the commit (`kanta:<short sha>[_<branch>][_<version>]`; uncommitted changes are left out), checks
+the reference tables against the refs lock inside the build (a mismatch stops it), and prints the image to put in
+`wdl/engine.json` and `wdl/intake.json`. It doesn't look upstream: `python -m kanta.refs check` does. Where
 there is no git (a copy of the files without `.git`), it builds the pushed commit on GitHub whose files are exactly
 the ones there, and stops if no branch has them; `build_docker.py BRANCH` builds a given branch or commit.
 
@@ -437,7 +441,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 | `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |
 | `pos_text_mapping.tsv` | internal | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg` | (OMOP concept, or `*` for any test; free text) → positive or negative (`extracted::IS_POS`) |
 | `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → [rules](/src/kanta/learn/AGENTS.md) | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
-| `omop_qc.tsv` | internal | by hand | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
+| `omop_qc.tsv` | internal | by hand, then `python -m kanta.engine.data_format` to sort it (a test checks the order) | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
 
 ## WDL
 
@@ -448,8 +452,8 @@ the engine on the tidied parquet, then builds the QC and reference tables for th
 |---|---|
 | `run_engine` | The engine output, the release file, `_errors.parquet`, `_unit_lookup.tsv` and the log (its `META` lines at the top: a hash of the code, each `engine/data` table's sha256, the refs lock; [`kanta.log_utils`](/src/kanta/log_utils.py)) |
 | `learn` | The tables and tallies for the next run: the per-concept abnormality limits, for `abnormality_estimation.table.tsv` ([`kanta.learn.abnormality`](/src/kanta/learn/README.md)), `pos_text_tally.tsv` (free texts `pos_text_mapping.tsv` can map, `/update-posneg`; [`kanta.learn.posneg`](/src/kanta/learn/README.md)) and `ref_text_tally.tsv` (reference limits from text, `/update-ref`; [`kanta.learn.ref_text_limits`](/src/kanta/learn/README.md)) |
-| `report` | The reports on the engine output ([`kanta.report`](/src/kanta/report/README.md)), in two lanes side by side. Reruns each new day (it takes the release name) and names its files with it: the summary tables per test name × unit, for the OMOP mappings (`summaries`; the published ones are in [`published/summaries/`](/published/summaries/)); `<release>_release_diff.html`, what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded (`release_diff`); `<release>_unit_mapping_review.tsv`, `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) (`unit_review`) |
-| `products` | The data products unpacked from the engine output ([`kanta.products`](/src/kanta/products/README.md)), named with the release name like `report`: the Nightingale metabolomics panel and risk scores, from free text (`metabolomics`) |
+| `report` | The reports on the engine output ([`kanta.report`](/src/kanta/report/README.md)), in two lanes side by side. Reruns each new day (it takes the release name): the summary tables per test name × unit, for the OMOP mappings, with the settings behind them in `upstreamSettings.yaml` (`summaries`; the published ones are in [`published/summaries/`](/published/summaries/)); `<release>_release_diff.html`, what changed since the earlier run (`old_engine_parquet`; its `_errors.parquet` next to it unless `old_errors_parquet` is given) and why, per OMOP concept, test × unit mapping and reference limits, figures embedded (`release_diff`); `<release>_unit_mapping_review.tsv`, `unit_mapping.txt` rule by rule with the records, people, test names and OMOP IDs each rule changed in the run, plus the spellings only the regexes changed (≥ 5 people) (`unit_review`) |
+| `products` | The data products unpacked from the engine output ([`kanta.products`](/src/kanta/products/README.md)), named with the release name: the Nightingale metabolomics panel and risk scores, from free text (`metabolomics`) |
 | `portal` | Only with `run_portal` (default on): the QC portal on the engine output ([`kanta.qc_portal`](/src/kanta/qc_portal/README.md)), one job per concept, as many at once as fit in `portal_memory_gb` (default 48; `portal_cpus` 64). Out come the site, `<run>_qc_portal.tar.gz` (unpack it where it is served), and its logs, `<run>_qc_portal_logs.tar.gz` (per-concept timings and peak memory); the caches and intermediate tables stay in the task |
 | `release` | The engine outputs named with the release name (`<prefix>_<YYYY_MM_DD>`); it starts as soon as `run_engine` ends |
 
