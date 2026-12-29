@@ -351,7 +351,7 @@ Ottotapa: KeskisuihkuRakkoaika: 3Bakteeri- ja leukosyyttilaskentaan perustuva se
 Tehty S -ENA: SeulontanegatiivisestaENAAb/ENAAbLa-näytteestäei analysoida spesifisiä vasta-aineita.(NNNNN NNNNN)	0	1	s-enaab	150	147	NA
 02+.05+	NA	1	b-hlakeli; b-hla-keli	149	148	HLA genotype
 ENA vasta-aineseulonta (RNP,Sm,SSA,SSB,Jo1,Scl70,Cent) negatiivinenSpesifisiä vasta-aineita ei määritetä.	0	1	tuma,liukoisetantigeenit,vasta-aineet	149	125	NA
-+,ei varm.	NA	0	u-bendi-o; trisyklisetantidepressantit(kval),virtsasta; u-trisy-o; u-amfet-o; u-trama-o	147	50	NA
++,ei varm.	NA	1	u-bendi-o; trisyklisetantidepressantit(kval),virtsasta; u-trisy-o; u-amfet-o; u-trama-o	147	50	NA
 -negatiivinen	0	1	-covid-19-koronavirustauti,antigeeni; sars-cov-2antigenrapidtest,roche(sdbiosensor); -cv19ag5	146	132	NA
 Provresultat: 1+ Lomake	1	1	u-leuk-o; u-eryt-o; u-alb-o; u-prot-o; u-keto-o	146	99	NA
 - negatiivinen	0	1	-covid-19-koronavirustauti,antigeeni; sars-cov-2antigenrapidtest,roche(sdbiosensor)	144	122	NA
