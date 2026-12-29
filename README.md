@@ -342,11 +342,11 @@ below all start from its tidied parquet.
    `pos_text_tally.tsv` with `/update-posneg` into [`pos_text_mapping.tsv`](/src/kanta/engine/data/pos_text_mapping.tsv)
    (keyed on the free text alone, so neither the injection nor the OMOP mapping changes it). The coding systems need nothing: their
    organisations come from THL's register ([`org_codes.tsv.gz`](/src/kanta/engine/data/org_codes.tsv.gz)), which
-   changes only with `python -m kanta.refs fetch sote`. **Step 1 ends by freezing THL's lab list with the unit mapping, the
-   coding tables and the pos/neg table** (`python -m kanta.refs freeze thl <date>`, which freezes `unit_mapping.txt` too, `freeze coding
-   <date>` and `freeze posneg <date>`): the injection learns under this run's test names from its cleaned units, and the
-   summaries of step 2 read the pos/neg table (they warn when one of these isn't frozen, and `upstreamSettings.yaml`
-   records the freeze dates). The unit regexes and the other
+   changes only with `python -m kanta.refs fetch sote`. **Step 1 ends by freezing THL's lab list with the unit mapping, and the
+   coding tables** (`python -m kanta.refs freeze thl <date>`, which freezes `unit_mapping.txt` too, and `freeze coding
+   <date>`): the injection learns under this run's test names from its cleaned units. Freezing the pos/neg table
+   (`freeze posneg <date>`) is optional: do it when its values must stay the same from the summaries of step 2 to the
+   release. The summaries warn when one of these isn't frozen, and `upstreamSettings.yaml` records the freeze dates. The unit regexes and the other
    text rules in `config.py` (`UNIT_REPLACEMENTS`, the test-name and free-text rules) are code, not frozen: leave them
    alone after step 1 too.
 2. **Dry run with the new injection** (`refs fetch injection`) and the reference limits of step 1. Its `summaries`
@@ -368,7 +368,7 @@ below all start from its tidied parquet.
 flowchart TD
   run1["1. Dry run"] -->|unit lookup,<br/>unit review| uval["Unit cleaning validation<br/>unit_mapping.txt + regexes"]
   uval -->|rules changed:<br/>rerun| run1
-  uval -->|cleaned units;<br/>freeze thl + unit mapping,<br/>coding, posneg| inj["Unit injection<br/>kanta_lab_injection"]
+  uval -->|cleaned units;<br/>freeze thl + unit mapping,<br/>coding, optionally posneg| inj["Unit injection<br/>kanta_lab_injection"]
   run1 -->|reference limits,<br/>pos/neg texts,<br/>manual review| data["All tables<br/>src/kanta/engine/data<br/> up to date"]
   data -->|reference limits,<br/>pos/neg texts<br/>plugged in| run2
   inj -->|refs fetch injection| run2["2. Dry run"]
@@ -444,7 +444,7 @@ inputs of the organisation codes in [`src/kanta/refs/data/`](/src/kanta/refs/dat
 | `org_codes.tsv.gz`, built from `refs/data/`: `sote.txt.gz`, `municipality_history.tsv` | external: THL's sote organisation register and Statistics Finland's municipality classifications (coding) | `kanta.refs fetch sote` / `municipality_history`. Either fetch rebuilds `org_codes` (`kanta.refs.orgs`; `fetch org_codes` after a change to its rules) | organisation code → name and maakunta (`CODING_SYSTEM_MAP`, `CODING_SYSTEM_MAAKUNTA`); the engine reads only `org_codes`, the other two are its inputs |
 | `unit_mapping.txt` | internal (chain, step 1) | by hand, reviewed on a dry run with `kanta.report.unit_review`; frozen with `freeze thl` / `unit_mapping` | raw unit spelling → clean unit; global rules only (a fix that depends on the test is secondary injection) |
 | `ref_text_limits.tsv` | internal | `kanta.learn.ref_text_limits` (WDL `learn`) → `/update-ref` | reference-range text → numeric low and high limits, where the lab sent text only |
-| `pos_text_mapping.tsv` | internal (frozen alone, step 1) | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg`; `freeze posneg` | free text → positive or negative (`extracted::IS_POS`), the same on every test; with the counts of the last run; only texts of ≥ 100 records |
+| `pos_text_mapping.tsv` | internal (freeze optional, alone, step 1) | `kanta.learn.posneg` (WDL `learn`) → `/update-posneg`; `freeze posneg` | free text → positive or negative (`extracted::IS_POS`), the same on every test; with the counts of the last run; only texts of ≥ 100 records |
 | `abnormality_estimation.table.tsv` | internal | `kanta.learn.abnormality` (WDL `learn`) → [rules](/src/kanta/learn/AGENTS.md) | low and high limits per OMOP concept, for `TEST_OUTCOME_IMPUTED`; learned on the final OMOP mapping |
 | `omop_qc.tsv` | internal | by hand, then `python -m kanta.engine.data_format` to sort it (a test checks the order) | QC thresholds per OMOP concept (impossible or implausible values, wrong units), for `QC_PASS` |
 
